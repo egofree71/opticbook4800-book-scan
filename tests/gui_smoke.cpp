@@ -36,13 +36,16 @@ int main(int argc,char** argv) try {
     QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
     const auto output=dir.filePath("pages"); require(QDir().mkpath(output),"Output directory");
     {
-        QSettings settings; settings.setValue("folder",output); settings.setValue("crop",QRectF(1,2,30,40)); settings.setValue("rotation",4); settings.sync();
+        QSettings settings; settings.setValue("folder",output); settings.setValue("crop",QRectF(1,2,30,40)); settings.setValue("rotation",4); settings.setValue("next",99); settings.sync();
     }
     book::MainWindow window; window.show();
     auto* color=widget<QPushButton>(window,"scan0"); auto* gray=widget<QPushButton>(window,"scan1"); auto* bw=widget<QPushButton>(window,"scan2");
     auto* preview=widget<QPushButton>(window,"previewButton"); auto* remove=widget<QPushButton>(window,"deleteLast");
     auto* cancel=widget<QPushButton>(window,"cancelScan"); auto* retry=widget<QPushButton>(window,"retrySave");
     auto* next=widget<QSpinBox>(window,"nextNumber"); auto* folder=widget<QLineEdit>(window,"outputFolder");
+    auto* prefix=widget<QLineEdit>(window,"outputPrefix");
+    auto* cropView=widget<QPushButton>(window,"cropView"); auto* pageView=widget<QPushButton>(window,"pageView");
+    auto* colorDpi=widget<QComboBox>(window,"dpi0");
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
     until([&]{return color->isEnabled();},"Scanner did not open");
     if(app.arguments().contains("--buttons")) {
@@ -53,14 +56,17 @@ int main(int argc,char** argv) try {
     } else {
         require(next->value()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Unexpected automatic scan");
         preview->click(); until([&]{return color->isEnabled();},"Preview failed");
-        require(QDir(output).entryList(QDir::Files).isEmpty() && next->value()==1,"Preview consumed a page");
+        require(QDir(output).entryList(QDir::Files).isEmpty() && next->value()==1 && cropView->isChecked() && !pageView->isEnabled(),"Preview consumed a page or view state incorrect");
         color->click(); until([&]{return next->value()==2 && color->isEnabled();},"Color scan not saved");
         QImage first(file(1)); require(first.size()==QSize(354,472),"Saved scan did not use the persisted crop");
         require(qRound(first.dotsPerMeterX()*0.0254)==300,"DPI metadata");
-        preview->click(); until([&]{return color->isEnabled();},"Second preview failed");
+        require(pageView->isChecked() && cropView->isEnabled(),"Saved page did not select page view");
+        cropView->click(); require(cropView->isChecked() && color->isEnabled() && next->value()==2,"Cached preview triggered a scan");
+        pageView->click(); require(pageView->isChecked() && color->isEnabled() && next->value()==2,"Cached page triggered a scan");
+        cropView->click();
         auto* view=widget<book::ImageView>(window,"imageView");
         // Resize the right edge of the single rectangle by a known screen displacement.
-        const double scale=std::min(double(view->width()-20)/850,double(view->height()-20)/1170);
+        const double scale=std::min(double(view->width()-8)/850,double(view->height()-8)/1170);
         const QPointF offset((view->width()-850*scale)/2,(view->height()-1170*scale)/2);
         const QPoint edge(qRound(offset.x()+31*850*scale/215.9),qRound(offset.y()+22*1170*scale/297.18));
         QTest::mousePress(view,Qt::LeftButton,Qt::NoModifier,edge);
@@ -73,15 +79,23 @@ int main(int argc,char** argv) try {
         bw->click(); until([&]{return next->value()==4 && color->isEnabled();},"B&W scan not saved");
         QImage mono(file(3)); require(!mono.isNull() && mono.depth()==1,"B&W format not packed");
         remove->click(); until([&]{return next->value()==3 && color->isEnabled();},"Delete did not roll back number");
-        require(!QFile::exists(file(3)) && !remove->isEnabled(),"Deleted page still present or repeated deletion enabled");
+        require(!QFile::exists(file(3)) && !remove->isEnabled() && !pageView->isEnabled(),"Deleted page still present or repeated deletion enabled");
         bw->click(); until([&]{return next->value()==4 && color->isEnabled();},"Rescan failed");
         require(QImage(file(3))==mono,"Rescan did not preserve orientation");
         color->click(); cancel->click(); until([&]{return color->isEnabled();},"Cancel did not finish");
         require(next->value()==4 && !QFile::exists(file(4)),"Cancellation committed a page");
         next->setValue(1); color->click(); QTest::qWait(300);
         require(next->value()==1 && QImage(file(1))==first,"Existing file overwritten");
+        prefix->setText("book_"); require(next->value()==1 && !remove->isEnabled(),"New prefix did not reset numbering");
+        require(colorDpi->isEditable() && colorDpi->findText("600")>=0,"Resolution presets missing");
+        colorDpi->setEditText("325"); color->click();
+        until([&]{return next->value()==2 && color->isEnabled();},"Custom resolution scan failed");
+        const QImage custom(QDir(output).filePath("book_0001.png"));
+        require(!custom.isNull() && qRound(custom.dotsPerMeterX()*0.0254)==325,"Custom resolution was not used");
+        prefix->setText("scan_"); require(next->value()==4,"Returning to an existing prefix did not discover next number");
+        colorDpi->setCurrentIndex(colorDpi->findText("300"));
         const auto failure=dir.filePath("failure"); require(QDir().mkpath(failure),"Failure fixture directory");
-        folder->setText(failure); color->click(); require(QDir().rmdir(failure),"Cannot remove fixture directory");
+        folder->setText(failure); require(next->value()==1,"New folder did not reset numbering"); color->click(); require(QDir().rmdir(failure),"Cannot remove fixture directory");
         until([&]{return retry->isVisible();},"Save error did not retain page");
         require(next->value()==1 && !color->isEnabled(),"Save error advanced number or enabled scan");
         require(QDir().mkpath(failure),"Cannot repair failure fixture"); retry->click();

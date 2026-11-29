@@ -3,6 +3,7 @@
  */
 #include "Page.h"
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QImageWriter>
 #include <QTemporaryFile>
@@ -81,6 +82,35 @@ QString pagePath(const QString& folder, const QString& prefix, int digits, int n
     if (folder.isEmpty() || prefix.contains('/') || prefix.contains('\\') || prefix.contains(QChar(0)) || digits<1 || digits>9 || number<1 || number>=999999999 ||
         (format!="png" && format!="jpg" && format!="tif")) throw std::invalid_argument("Invalid output settings");
     return QDir(folder).absoluteFilePath(prefix+QString::number(number).rightJustified(digits,'0')+'.'+format);
+}
+int discoverNextNumber(const QString& folder, const QString& prefix) {
+    if (folder.isEmpty() || !QDir(folder).exists()) return 1;
+    constexpr int limit = 999999998;
+    int highest = 0;
+    QDirIterator files(folder, QDir::Files | QDir::Hidden | QDir::System);
+    while (files.hasNext()) {
+        files.next();
+        const QString name = files.fileName();
+        if (!name.startsWith(prefix)) continue;
+        const auto dot = name.lastIndexOf('.');
+        if (dot <= prefix.size()) continue;
+        const QString extension = name.mid(dot + 1).toLower();
+        if (extension != "png" && extension != "jpg" && extension != "jpeg" &&
+            extension != "tif" && extension != "tiff") continue;
+        const QString number = name.mid(prefix.size(), dot - prefix.size());
+        if (!std::all_of(number.cbegin(), number.cend(), [](QChar c) {
+            return c >= QChar('0') && c <= QChar('9');
+        })) continue;
+        // Saturate rather than wrapping if a directory contains an oversized number.
+        int value = 0;
+        for (QChar c : number) {
+            const int digit = c.unicode() - '0';
+            if (value > (limit - digit) / 10) { value = limit; break; }
+            value = value * 10 + digit;
+        }
+        highest = std::max(highest, value);
+    }
+    return highest >= limit - 1 ? limit : highest + 1;
 }
 void savePage(const QImage& image, const QString& path, const QString& format, int quality) {
     if (QFile::exists(path)) throw std::runtime_error("Destination file already exists");

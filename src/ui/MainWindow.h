@@ -35,6 +35,7 @@ private:
     void status(QString text);
     void chooseFolder();
     void outputChanged();
+    void discoverOutputNumber();
     void updateNextName();
     void finishOrClose();
     QSettings settings_;
@@ -52,7 +53,8 @@ private:
     int pendingNumber_=0, pendingQuality_=95;
     ImageView* view_;
     QWidget* scanSettings_; QWidget* outputSettings_;
-    std::array<QSpinBox*,3> dpi_{};
+    std::array<QComboBox*,3> dpi_{};
+    std::array<int,3> dpiValues_{300,300,300};
     QSpinBox *threshold_, *digits_, *next_, *quality_;
     QLineEdit *folder_, *prefix_;
     QComboBox *format_, *rotation_;

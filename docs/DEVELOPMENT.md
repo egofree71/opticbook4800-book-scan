@@ -15,7 +15,7 @@ ctest --test-dir build --output-on-failure
 
 The default CTest suite is independent of scanner hardware. It covers
 frame conversion, rotation and metadata, sequence commits and deletion
-rollback, path validation, file encoding and no-replace publication,
+rollback, next-number discovery across prefixes, formats and widths, path validation, file encoding and no-replace publication,
 including simultaneous attempts to publish the same path.
 
 For integration with the separately supplied **simulation** backend:
@@ -33,7 +33,8 @@ run the integration executables directly against a hardware backend.
 
 The integration checks cover opening, cropped color/gray/mono scans,
 full-platen preview, cancellation before acquisition and retry, four scripted
-buttons, the GUI's crop edit and save, deletion and same-number rescan,
+buttons, the GUI's crop edit and save, cached view switching, custom resolution,
+prefix and folder changes, deletion and same-number rescan,
 existing-file collision, induced save failure and retry, and window shutdown.
 The GUI smoke test uses temporary settings and output files.
 

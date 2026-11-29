@@ -13,17 +13,24 @@ Post-processing is left to external applications such as ScanTailor.
 - Open the scanner without automatically acquiring an image. A failed open
   permits an explicit connection retry.
 - Expose independent 100–1200 dpi resolutions for color, grayscale and
-  black-and-white, plus the backend's 0–255 binary threshold.
+  black-and-white, plus the backend's 0–255 binary threshold. Provide
+  common resolution presets and allow entering any integer within that range.
 - Preview explicitly: color, 100 dpi, full platen, no file and no number
   consumed. Keep one movable/resizable rectangle in scanner coordinates,
   including across new previews and restarts. The user may reset it to the
-  full platen. Return to cached preview without scanning again.
+  full platen. Return to cached preview or the last page without scanning
+  again, using clearly marked view controls.
 - Each manual or physical mode button acquires the selected area using its
   own resolution. The last acquired page is displayed after successful saving.
 - Zoom and pan in both views. The preview remains unrotated, independent of
   output rotation. No scan or processing is triggered by adjusting settings.
 - Output settings: existing destination directory, prefix, minimum number
-  width, explicit next number, PNG/JPEG/optional TIFF, JPEG quality, rotation.
+  width, next number, PNG/JPEG/optional TIFF, JPEG quality, rotation.
+- On startup and when folder, prefix, number width or format changes, discover
+  the highest existing numeric suffix for the exact prefix across PNG, JPEG
+  and TIFF extensions (case-insensitive) and number widths. Start at one if
+  there are no matches. Allow manual override for filling a gap. Do not reuse
+  gaps automatically or silently renumber at acquisition time.
 - Rotation options: none, clockwise 90°, counterclockwise 90°, 180° for even
   or odd output numbers. Alternating rotation follows the actual file number,
   not a separate toggle. Changing the rotation affects future acquisitions.
@@ -40,8 +47,9 @@ Post-processing is left to external applications such as ScanTailor.
 - Save failure: retain the oriented image in memory, block new acquisitions,
   offer retry at the same path or explicit discard. No number is consumed.
 - Store output, rotation, crop, acquisition settings and window geometry
-  using QSettings. Start with PNG and 300 dpi per mode; initial next number 1.
+  using QSettings. Start with PNG and 300 dpi per mode; derive the next number
+  from the files rather than persisting a stale global counter.
 
 The interface is initially in English. Localization, additional image
-adjustments, automatic output-number discovery and multi-level undo are not
+adjustments and multi-level undo are not
 part of this version. These can be revisited after physical usage feedback.

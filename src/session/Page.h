@@ -26,6 +26,11 @@ QImage toImage(Frame frame);
 void rotatePage(QImage& image, Rotation rotation, int number);
 /** Construct a single output filename. The prefix must not contain path separators. */
 QString pagePath(const QString& folder, const QString& prefix, int digits, int number, const QString& format);
+/** Return one past the highest numbered image for an exact prefix in the folder.
+ * Recognizes PNG, JPEG and TIFF regardless of extension case or number width.
+ * Returns 1 if no match exists, or the reserved limit if numbers are exhausted.
+ */
+int discoverNextNumber(const QString& folder, const QString& prefix);
 /** Encode into a temporary file, then publish atomically without replacing an existing file.
  * Throws on failure; the destination is never partially written.
  */

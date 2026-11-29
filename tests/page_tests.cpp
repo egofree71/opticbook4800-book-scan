@@ -39,6 +39,17 @@ int main(int argc,char** argv) try {
     sequence.saved("scan_0043.png",43); sequence.reset(100);
     require(sequence.next()==100 && sequence.lastPath().isEmpty(),"Output sequence change");
     QTemporaryDir dir; require(dir.isValid(),"Temporary directory");
+    require(discoverNextNumber(dir.path(),"book_")==1,"Empty folder number discovery");
+    for(const auto* name:{"scan_0001.png","book_0002.png","book_0005.JPG","book_12.tiff",
+                          "book_999.pdf","book_999.png.partial","book_99x.png","book_other_99.png"}) {
+        QFile fixture(dir.filePath(name)); require(fixture.open(QIODevice::WriteOnly),"Number discovery fixture");
+    }
+    require(discoverNextNumber(dir.path(),"book_")==13,"Highest matching image number across formats and widths");
+    require(discoverNextNumber(dir.path(),"scan_")==2,"Independent prefix numbering");
+    require(discoverNextNumber(dir.path(),"new_")==1,"New prefix must start at one");
+    require(discoverNextNumber(dir.filePath("missing"),"book_")==1,"Missing folder must start at one");
+    { QFile oversized(dir.filePath("limit_999999999999999999999.png")); require(oversized.open(QIODevice::WriteOnly),"Oversized fixture"); }
+    require(discoverNextNumber(dir.path(),"limit_")==999999998,"Number exhaustion must not overflow");
     const auto path=pagePath(dir.path(),"scan_",4,43,"png"); require(path.endsWith("scan_0043.png"),"Filename");
     QImage image(12,9,QImage::Format_RGB888); image.fill(Qt::red); image.setDotsPerMeterX(11811); image.setDotsPerMeterY(11811);
     savePage(image,path,"png",95); QImage loaded(path); require(!loaded.isNull() && loaded.pixelColor(0,0)==Qt::red,"Saved image incorrect");

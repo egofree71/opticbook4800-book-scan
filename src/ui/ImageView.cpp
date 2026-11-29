@@ -32,7 +32,7 @@ QPointF ImageView::toMillimeters(QPointF p) const {
 }
 void ImageView::fitImage() {
     if (image_.isNull()) return;
-    scale_=std::min(double(std::max(1,width()-20))/image_.width(),double(std::max(1,height()-20))/image_.height());
+    scale_=std::min(double(std::max(1,width()-8))/image_.width(),double(std::max(1,height()-8))/image_.height());
     offset_={(width()-image_.width()*scale_)/2,(height()-image_.height()*scale_)/2};
 }
 void ImageView::fit() { fit_=true; fitImage(); update(); }
@@ -45,7 +45,7 @@ void ImageView::zoom(double factor) { zoomAt(scale_*factor,rect().center()); }
 void ImageView::actualSize() { zoomAt(1,rect().center()); }
 void ImageView::resizeEvent(QResizeEvent*) { if (fit_) fitImage(); }
 void ImageView::paintEvent(QPaintEvent*) {
-    QPainter painter(this); painter.fillRect(rect(),palette().color(QPalette::Mid));
+    QPainter painter(this); painter.fillRect(rect(),palette().color(QPalette::Window));
     if (image_.isNull()) {
         painter.setPen(palette().color(QPalette::WindowText));
         painter.drawText(rect(),Qt::AlignCenter,tr("No image")); return;

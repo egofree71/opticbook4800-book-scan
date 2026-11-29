@@ -15,7 +15,10 @@ all hardware operations and scanner recovery.
 - `src/session/Page`: ownership transfer to QImage, rotation, file naming,
   output sequence and atomic no-replace file publication. The sequence
   records a single successful deletion target. File I/O failures do not
-  mutate the sequence.
+  mutate the sequence. Number discovery examines directory entry names for
+  the selected prefix and supported image extensions, without decoding
+  images. The UI recomputes the sequence on startup or output identity
+  changes; deletion eligibility is never inferred from directory contents.
 - `src/ui/Worker`: owns Scanner on a QThread; performs acquisition, rotation,
   saving and deletion off the graphical thread. `MainWindow` serializes
   work, coordinates user commands and physical buttons, and owns QSettings.

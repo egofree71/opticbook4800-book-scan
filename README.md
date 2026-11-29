@@ -23,9 +23,10 @@ root. Close other SANE frontends and button pollers before starting it.
 
 ## Workflow
 
-1. Choose a destination folder, prefix, number width, next number, format,
-   rotation and the resolution for each acquisition mode.
-2. Select **New preview** to acquire the entire platen in color at 100 dpi.
+1. Choose a destination folder, prefix, number width, format,
+   rotation and the resolution for each acquisition mode. The next number
+   is discovered from existing files with that prefix; it can be edited.
+2. Select **Acquire preview** to acquire the entire platen in color at 100 dpi.
    Move or resize the single rectangle. It is reused across subsequent scans.
 3. Press Color, Gray or B/W on the scanner (or in the application). A page
    is acquired, oriented, saved automatically and displayed. The file number
@@ -34,14 +35,16 @@ root. Close other SANE frontends and button pollers before starting it.
    session and reuse its number. The image display becomes empty; the crop
    and cached preview remain available.
 
-Use the mouse wheel for zoom, Fit or 100% to change scale, and drag with
+Use **Crop preview** and **Last page** to switch between the cached images
+without scanning again. Use the mouse wheel for zoom, Fit or 100% to change scale, and drag with
 the middle/right mouse button to pan (left drag also pans in page view).
 Settings are retained across launches. No acquisition occurs on launch or
 while editing settings. PNG is the default; JPEG and optional TIFF are
 available. Existing files are never overwritten: choose a different next
 number, prefix or destination if a collision is reported.
 
-This is an initial development version, validated offline against the
-simulation backend. Physical testing and ergonomic feedback are still needed.
+This is an early development version. The initial version was exercised
+on the physical scanner by the project owner; this update has been tested
+with the simulation backend. See the project state for remaining validation.
 See [project state](docs/PROJECT_STATE.md), [requirements](docs/REQUIREMENTS.md),
 [architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md).
