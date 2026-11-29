@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run only against the driver's isolated, synthetic backend, never the installed scanner.
+set -euo pipefail
+if [[ $# -lt 1 || $# -gt 2 ]]; then
+    echo "Usage: $0 /path/to/opticbook4800-linux [application-build-directory]" >&2
+    exit 2
+fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+driver=$(cd "$1" && pwd)
+build=$(realpath "${2:-$root/build}")
+lib="$driver/build/simulation/libsane-opticbook4800.so.1"
+if [[ ! -f "$lib" ]]; then
+    (cd "$driver" && ./tools/build_sane_backend.sh --simulation)
+fi
+[[ -f "$lib" && -x "$build/scanner_smoke" && -x "$build/gui_smoke" ]] || {
+    echo "Build the application with BUILD_TESTING=ON and the simulation backend first." >&2; exit 1;
+}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+printf 'opticbook4800\n' > "$work/dll.conf"
+export SANE_CONFIG_DIR="$work"
+export LD_LIBRARY_PATH="$(dirname "$lib")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export QT_QPA_PLATFORM=offscreen
+export OPTICBOOK4800_SIM_BUTTONS='8=color,16=gray,24=bw,32=delete'
+mkdir -m 700 "$work/scanner" "$work/gui" "$work/buttons"
+OPTICBOOK4800_SIM_STATE_DIR="$work/scanner" "$build/scanner_smoke"
+OPTICBOOK4800_SIM_STATE_DIR="$work/gui" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke"
+OPTICBOOK4800_SIM_STATE_DIR="$work/buttons" "$build/gui_smoke" --buttons

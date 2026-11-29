@@ -1,0 +1,63 @@
+#pragma once
+#include "Worker.h"
+#include "ImageView.h"
+#include <QMainWindow>
+#include <QThread>
+#include <QTimer>
+#include <QSettings>
+#include <array>
+class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
+namespace book {
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    MainWindow();
+    ~MainWindow() override;
+protected:
+    void closeEvent(QCloseEvent* event) override;
+private:
+    enum class State { Disconnected, Connecting, Ready, Scanning, Saving, SaveFailed, Removing };
+    void buildUi();
+    void restoreSettings();
+    void remember();
+    void updateControls();
+    void updateCropLabel();
+    void connectScanner();
+    void tick();
+    void startScan(Mode mode, bool preview=false);
+    void onAcquired(QImage image, QString error, bool cancelled);
+    void savePending();
+    void onSaved(QString error);
+    void deleteLast();
+    void onRemoved(QString error);
+    void showPreview();
+    void showPage();
+    void status(QString text);
+    void chooseFolder();
+    void outputChanged();
+    void updateNextName();
+    void finishOrClose();
+    QSettings settings_;
+    QThread thread_;
+    Worker* worker_;
+    QTimer timer_;
+    State state_=State::Disconnected;
+    bool pollPending_=false, previewRequest_=false, cancelRequested_=false, closing_=false;
+    bool choosingFolder_=false;
+    bool restoring_=false, shutdownStarted_=false, shutdownComplete_=false;
+    QRectF bounds_, crop_;
+    QImage preview_, page_, pending_;
+    PageSequence sequence_;
+    QString pendingPath_, pendingFormat_, pageInfo_;
+    int pendingNumber_=0, pendingQuality_=95;
+    ImageView* view_;
+    QWidget* scanSettings_; QWidget* outputSettings_;
+    std::array<QSpinBox*,3> dpi_{};
+    QSpinBox *threshold_, *digits_, *next_, *quality_;
+    QLineEdit *folder_, *prefix_;
+    QComboBox *format_, *rotation_;
+    QPushButton *connect_, *previewButton_, *previewView_, *pageView_, *cancel_, *remove_, *retry_, *discard_, *resetCrop_;
+    std::array<QPushButton*,3> scanButtons_{};
+    QLabel *cropLabel_, *info_, *nextName_, *status_;
+};
+}

@@ -1,0 +1,55 @@
+# Development and testing
+
+Build instructions are in the root README. Minimum Qt version: 6.4.
+Development dependencies: a C++17 compiler, CMake 3.20, pkg-config, Qt 6
+Widgets and Test (when tests are built), libsane; JPEG/TIFF image plugins
+for their optional formats. No driver headers are included by the app.
+
+## Offline tests
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j"$(nproc)"
+ctest --test-dir build --output-on-failure
+```
+
+The default CTest suite is independent of scanner hardware. It covers
+frame conversion, rotation and metadata, sequence commits and deletion
+rollback, path validation, file encoding and no-replace publication,
+including simultaneous attempts to publish the same path.
+
+For integration with the separately supplied **simulation** backend:
+
+```sh
+bash tools/test_simulation.sh /path/to/opticbook4800-linux build
+```
+
+The script uses the driver's `build/simulation` library (building it with
+`--simulation` if missing), an isolated `dll.conf`, private state directories
+and the offscreen Qt platform. The simulation backend cannot operate USB
+hardware. The application is linked against standard libsane; the loader
+selects the simulation backend through the isolated environment. Do not
+run the integration executables directly against a hardware backend.
+
+The integration checks cover opening, cropped color/gray/mono scans,
+full-platen preview, cancellation before acquisition and retry, four scripted
+buttons, the GUI's crop edit and save, deletion and same-number rescan,
+existing-file collision, induced save failure and retry, and window shutdown.
+The GUI smoke test uses temporary settings and output files.
+
+## Initial physical validation
+
+Use the already validated installed backend, as an ordinary user. Exit
+other frontends. Build and run the application on the target Linux system.
+Select a new empty output directory. Confirm that startup does not scan.
+Acquire a preview; adjust the rectangle; test a few pages in each mode,
+using physical buttons and GUI controls. Check the saved images, crop,
+rotation and numbering, then Delete and rescan the same number. Cancel a
+scan and verify that no file or number is consumed. Close and reopen;
+check persisted settings and the absence of an automatic scan. Keep the
+existing driver diagnostics available if anything fails.
+
+The simulation checks do not prove real scanner timing, in-flight physical
+cancellation, USB button latency or long-session performance. Validate these
+proportionately after the first physical trial. Do not repeat full driver
+qualification unless a relevant problem arises.

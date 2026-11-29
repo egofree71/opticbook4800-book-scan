@@ -1,0 +1,25 @@
+#include "ui/MainWindow.h"
+#include <QApplication>
+#include <QDir>
+#include <QLockFile>
+#include <QMessageBox>
+#include <QStandardPaths>
+int main(int argc,char** argv) {
+    QApplication app(argc,argv);
+    QCoreApplication::setOrganizationName("OpticBook4800");
+    QCoreApplication::setApplicationName("OpticBook4800Scanner");
+    const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    if (config.isEmpty() || !QDir().mkpath(config)) {
+        QMessageBox::critical(nullptr, QObject::tr("OpticBook 4800 Scanner"), QObject::tr("Cannot create the application configuration directory."));
+        return 1;
+    }
+    QLockFile lock(QDir(config).filePath("instance.lock"));
+    lock.setStaleLockTime(0);
+    if (!lock.tryLock(0)) {
+        QMessageBox::warning(nullptr, QObject::tr("OpticBook 4800 Scanner"), QObject::tr("Another instance is running or the application lock is unavailable."));
+        return 1;
+    }
+    book::MainWindow window;
+    window.show();
+    return app.exec();
+}

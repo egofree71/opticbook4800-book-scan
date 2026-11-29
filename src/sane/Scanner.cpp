@@ -1,0 +1,191 @@
+/** @file
+ * @brief SANE session, targeted option access and validated single-frame acquisition.
+ */
+#include "Scanner.h"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <limits>
+
+namespace book {
+namespace {
+void check(SANE_Status status, const char* operation) {
+    if (status != SANE_STATUS_GOOD) throw ScanError(operation, status);
+}
+const char* modeName(Mode mode) {
+    switch (mode) {
+    case Mode::Color: return "Color";
+    case Mode::Gray: return "Gray";
+    case Mode::Binary: return "Black & White";
+    }
+    throw std::invalid_argument("Invalid scan mode");
+}
+}
+ScanError::ScanError(const std::string& operation, SANE_Status status)
+    : std::runtime_error(operation + ": " + sane_strstatus(status)), status_(status) {}
+Scanner::~Scanner() { close(); }
+void Scanner::open() {
+    close();
+    SANE_Int version = 0;
+    check(sane_init(&version, nullptr), "Initialize SANE");
+    initialized_ = true;
+    try {
+        if (SANE_VERSION_MAJOR(version) != SANE_CURRENT_MAJOR)
+            throw std::runtime_error("Unsupported SANE API version");
+        const SANE_Device** devices = nullptr;
+        check(sane_get_devices(&devices, SANE_TRUE), "Discover scanners");
+        std::string name;
+        for (auto p = devices; p && *p; ++p) {
+            const std::string candidate = (*p)->name;
+            if (candidate.rfind("opticbook4800:", 0) == 0 || candidate == "opticbook4800") {
+                name = candidate;
+                break;
+            }
+        }
+        if (name.empty()) throw std::runtime_error("OpticBook 4800 backend not found");
+        std::lock_guard<std::mutex> lock(handleMutex_);
+        check(sane_open(name.c_str(), &handle_), "Open OpticBook 4800");
+    } catch (...) { close(); throw; }
+}
+void Scanner::close() noexcept {
+    std::lock_guard<std::mutex> lock(handleMutex_);
+    if (handle_) { sane_close(handle_); handle_ = nullptr; }
+    if (initialized_) { sane_exit(); initialized_ = false; }
+}
+const SANE_Option_Descriptor& Scanner::descriptor(const char* name, SANE_Int& index) const {
+    if (!handle_) throw std::runtime_error("Scanner is not open");
+    for (index = 1;; ++index) {
+        const auto* d = sane_get_option_descriptor(handle_, index);
+        if (!d) break;
+        if (d->name && std::strcmp(d->name, name) == 0) return *d;
+    }
+    throw std::runtime_error(std::string("Missing SANE option: ") + name);
+}
+Area Scanner::platen() const {
+    auto range = [this](const char* name) {
+        SANE_Int index;
+        const auto& d = descriptor(name, index);
+        if (d.type != SANE_TYPE_FIXED || d.unit != SANE_UNIT_MM || d.constraint_type != SANE_CONSTRAINT_RANGE || !d.constraint.range)
+            throw std::runtime_error("Unexpected scanner geometry descriptor");
+        return *d.constraint.range;
+    };
+    const auto x = range("tl-x"), y = range("tl-y");
+    return {SANE_UNFIX(x.min), SANE_UNFIX(y.min), SANE_UNFIX(x.max), SANE_UNFIX(y.max)};
+}
+void Scanner::setWord(const char* name, SANE_Word value, SANE_Value_Type type) {
+    checkCancel();
+    SANE_Int index, info = 0;
+    const auto& d = descriptor(name, index);
+    if (d.type != type || d.size != sizeof(value) || !SANE_OPTION_IS_ACTIVE(d.cap) || !SANE_OPTION_IS_SETTABLE(d.cap))
+        throw std::runtime_error(std::string("Unexpected writable option: ") + name);
+    const auto requested = value;
+    check(sane_control_option(handle_, index, SANE_ACTION_SET_VALUE, &value, &info), name);
+    // Descriptors are rediscovered on every access, including after RELOAD_OPTIONS.
+    if (value != requested || (info & SANE_INFO_INEXACT))
+        throw std::runtime_error(std::string("Backend adjusted option: ") + name);
+}
+void Scanner::setMode(Mode mode) {
+    SANE_Int index, info = 0;
+    const auto& d = descriptor("mode", index);
+    const char* text = modeName(mode);
+    if (d.type != SANE_TYPE_STRING || d.size <= 0 || std::strlen(text) >= static_cast<size_t>(d.size) || !SANE_OPTION_IS_SETTABLE(d.cap))
+        throw std::runtime_error("Unexpected mode option");
+    std::vector<char> value(static_cast<size_t>(d.size), 0);
+    std::strcpy(value.data(), text);
+    check(sane_control_option(handle_, index, SANE_ACTION_SET_VALUE, value.data(), &info), "Set mode");
+    if (info & SANE_INFO_INEXACT) throw std::runtime_error("Backend adjusted mode");
+}
+Button Scanner::poll() {
+    const std::array<const char*,4> names{"button-color", "button-gray", "button-bw", "button-delete"};
+    const std::array<Button,4> buttons{Button::Color, Button::Gray, Button::Binary, Button::Delete};
+    Button event = Button::None;
+    for (size_t i=0; i<names.size(); ++i) {
+        SANE_Int index;
+        const auto& d = descriptor(names[i], index);
+        if (d.type != SANE_TYPE_BOOL || d.size != sizeof(SANE_Word) || !SANE_OPTION_IS_ACTIVE(d.cap))
+            throw std::runtime_error("Unexpected button descriptor");
+        SANE_Word value = SANE_FALSE;
+        const auto status = sane_control_option(handle_, index, SANE_ACTION_GET_VALUE, &value, nullptr);
+        if (status == SANE_STATUS_DEVICE_BUSY) return Button::None;
+        check(status, names[i]);
+        if (value == SANE_TRUE && event == Button::None) event = buttons[i];
+    }
+    return event;
+}
+void Scanner::requestCancel() noexcept {
+    cancelled_.store(true);
+    std::lock_guard<std::mutex> lock(handleMutex_);
+    if (handle_ && acquiring_.load()) sane_cancel(handle_);
+}
+void Scanner::checkCancel() const {
+    if (cancelled_.load()) throw ScanError("Scan cancelled", SANE_STATUS_CANCELLED);
+}
+Frame Scanner::acquire(const Request& request) {
+    checkCancel();
+    const Area bounds = platen();
+    const Area area = request.preview ? bounds : request.area;
+    if (!(area.left >= bounds.left && area.top >= bounds.top && area.right <= bounds.right && area.bottom <= bounds.bottom && area.right-area.left >= 1 && area.bottom-area.top >= 1))
+        throw std::invalid_argument("Invalid scan rectangle");
+    const Mode mode = request.preview ? Mode::Color : request.mode;
+    const int dpi = request.preview ? 100 : request.dpi;
+    if (dpi < 100 || dpi > 1200 || request.threshold < 0 || request.threshold > 255)
+        throw std::invalid_argument("Invalid scan settings");
+    setMode(mode);
+    setWord("resolution", dpi, SANE_TYPE_INT);
+    if (mode == Mode::Binary) setWord("threshold", request.threshold, SANE_TYPE_INT);
+    setWord("preview", request.preview ? SANE_TRUE : SANE_FALSE, SANE_TYPE_BOOL);
+    setWord("tl-x", SANE_FIX(bounds.left), SANE_TYPE_FIXED);
+    setWord("tl-y", SANE_FIX(bounds.top), SANE_TYPE_FIXED);
+    setWord("br-x", SANE_FIX(area.right), SANE_TYPE_FIXED);
+    setWord("br-y", SANE_FIX(area.bottom), SANE_TYPE_FIXED);
+    setWord("tl-x", SANE_FIX(area.left), SANE_TYPE_FIXED);
+    setWord("tl-y", SANE_FIX(area.top), SANE_TYPE_FIXED);
+    checkCancel();
+    // SANE 1.06 §4.4 requires cancel even after EOF. This guard also covers failures.
+    struct EndScan { Scanner& scanner; ~EndScan() {
+        std::lock_guard<std::mutex> lock(scanner.handleMutex_);
+        sane_cancel(scanner.handle_); scanner.acquiring_.store(false);
+    } } end{*this};
+    acquiring_.store(true);
+    checkCancel();
+    check(sane_start(handle_), "Start scan");
+    checkCancel();
+    SANE_Parameters p{};
+    check(sane_get_parameters(handle_, &p), "Read scan parameters");
+    const int channels = mode == Mode::Color ? 3 : 1;
+    const int depth = mode == Mode::Binary ? 1 : 8;
+    if (p.format != (channels == 3 ? SANE_FRAME_RGB : SANE_FRAME_GRAY) || p.depth != depth || !p.last_frame || p.pixels_per_line <= 0 || p.lines <= 0 || p.pixels_per_line > 20000 || p.lines > 20000)
+        throw std::runtime_error("Unsupported frame parameters");
+    const int payload = depth == 1 ? (p.pixels_per_line+7)/8 : p.pixels_per_line*channels;
+    if (p.bytes_per_line < payload || p.bytes_per_line > payload+4096)
+        throw std::runtime_error("Invalid frame stride");
+    const int stride = (payload+3)&~3;
+    const size_t total = static_cast<size_t>(stride)*p.lines;
+    if (total > 600ULL*1024*1024) throw std::runtime_error("Image exceeds supported allocation limit");
+    Frame result{p.pixels_per_line,p.lines,stride,dpi,mode,std::vector<unsigned char>(total)};
+    // Read each row directly into the final aligned buffer, discarding backend padding.
+    std::array<unsigned char,4096> padding{};
+    auto readExact = [&](unsigned char* target, int count) {
+        while (count > 0) {
+            checkCancel();
+            SANE_Int got = 0;
+            check(sane_read(handle_, target, count, &got), "Read image");
+            if (got <= 0 || got > count) throw std::runtime_error("Invalid image read length");
+            target += got; count -= got;
+        }
+    };
+    for (int y=0; y<p.lines; ++y) {
+        readExact(result.pixels.data()+static_cast<size_t>(y)*stride, payload);
+        readExact(padding.data(), p.bytes_per_line-payload);
+    }
+    unsigned char extra = 0;
+    SANE_Int got = 0;
+    const auto status = sane_read(handle_, &extra, 1, &got);
+    if (status != SANE_STATUS_EOF || got != 0) {
+        if (status != SANE_STATUS_GOOD) check(status, "Finish image");
+        throw std::runtime_error("Unexpected data after complete image");
+    }
+    checkCancel();
+    return result;
+}
+}
