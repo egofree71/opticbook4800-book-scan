@@ -6,24 +6,10 @@
 
 namespace book {
 enum class Rotation { None, Right, Left, Even, Odd };
-/** Tracks the next file number and the single page eligible for deletion.
- * Call saved() or deleted() only after successful filesystem operations.
- * Changing the output sequence invalidates the previous deletion target.
- */
-class PageSequence {
-public:
-    void reset(int next) noexcept { next_=next; lastPath_.clear(); last_=0; }
-    int next() const noexcept { return next_; }
-    const QString& lastPath() const noexcept { return lastPath_; }
-    void saved(QString path, int number);
-    void deleted() noexcept;
-private:
-    int next_=1, last_=0;
-    QString lastPath_;
-};
 /** Convert the scanner's owned buffer to an image without copying the pixels. */
 QImage toImage(Frame frame);
 /** Rotate according to the output number; retain image resolution metadata. */
+void rotate180(QImage& image);
 void rotatePage(QImage& image, Rotation rotation, int number);
 /** Construct a single output filename. The prefix must not contain path separators. */
 QString pagePath(const QString& folder, const QString& prefix, int digits, int number, const QString& format);
@@ -32,10 +18,26 @@ QString pagePath(const QString& folder, const QString& prefix, int digits, int n
  * Returns 1 if no match exists, or the reserved limit if numbers are exhausted.
  */
 int discoverNextNumber(const QString& folder, const QString& prefix);
+/** Immutable output settings for one acquisition. */
+struct OutputSettings {
+    QString folder, prefix, format;
+    int digits = 4;
+};
+struct PageDestination {
+    QString path;
+    int number;
+};
+/** Resolve the next filename on the filesystem; never opens or replaces an image. */
+PageDestination preparePage(const OutputSettings& output);
 /** Filesystem identity of a successfully published page. */
 struct PageFileIdentity {
     struct stat metadata{};
+    bool directorySynced = true; ///< False if publication succeeded but directory sync failed.
 };
+/** Capture the process umask before starting any threads. */
+void initializePagePermissions();
+/** Delete only the page matching the stored identity; concurrent edits are unsupported. */
+void removePage(const QString& path, const PageFileIdentity& expected);
 /** Encode and publish atomically without replacing an existing file.
  * Throws on failure; returns the identity of the published file on success.
  */

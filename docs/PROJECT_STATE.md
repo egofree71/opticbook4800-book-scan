@@ -1,10 +1,24 @@
 # Project state
 
-## Version 0.1.3 — streamlined scanning workspace
+## Version 0.1.4 — reliability and audit corrections
+
+Requires driver revision `frontend-busy-status` (read-only `scan-busy`).
+Cancelled or failed acquisitions retain an interlock until worker release;
+physical buttons are not polled during that interval. No cancellation dialog.
+I/O errors include action guidance and the driver log location. File deletion
+checks identity, permissions follow umask and are retained on rotation,
+publication syncs the directory (a post-commit sync error is a warning), TIFF
+uses LZW, and minimum crop rounding is tolerated. Crop settings persist on
+mouse release; text edits are coalesced. The last-page record is owned by the
+worker and directory discovery runs outside the GUI thread. The old
+`PageSequence` abstraction is removed. Closing during an error dialog is
+remembered. No new document-management feature.
+
+## Existing scanning workspace
 
 The dedicated Qt 6 Widgets frontend implements full-platen preview, single
 persistent crop, independent mode resolutions, physical/GUI scan buttons,
-automatic saving and display, rotation, last-page deletion with rollback,
+automatic saving and display, rotation, last-page deletion with number rediscovery,
 settings and cancellation. No automatic acquisition on startup or configuration.
 
 The initial viewport is sized for the portrait platen, including a one-time
@@ -23,6 +37,15 @@ before every final scan, including changes made outside the application.
 
 ## Validation
 
+- 0.1.4: GCC 14.2, Qt 6.8.2, Debian 13 x86-64. Release build and CTest
+  passed (page tests and isolated simulation integration, eight executable
+  runs). Integration covers normal scans, physical button scripts, in-flight
+  cancel/restart, injected I/O fault, power-off/on recovery, and close during
+  acquisition/save. The driver API contract test passed, including busy
+  status before, during and after worker release and absence of sensor reads.
+  TIFF compression, permissions, external replacement refusal and crop
+  persistence were exercised offline. Physical validation remains pending.
+
 - The owner reported successful physical use of 0.1.0 on Linux Mint, including
   preview, crop adjustment and image files saved to disk. 0.1.1 added editable
   resolution presets, cached view indicators and automatic number discovery.
@@ -40,17 +63,15 @@ before every final scan, including changes made outside the application.
 
 ## Next priorities
 
-1. Check the streamlined layout, automatic numbering and activity overlay on Mint.
-2. Obtain an independent review of thread lifetime, file operations and maintainability.
-3. Validate physical buttons, cancellation and high-resolution memory/encoding
-   as needed; review thread lifetime and output reliability before sustained use.
+1. Install the matching driver and check physical mid-scan cancellation,
+   automatic re-enabling of commands, physical button restart and scanner-off
+   error guidance on Mint. No full driver validation campaign is needed.
+2. Verify the remaining ordinary physical workflow as needed.
 
 Current limits: single deletion/rotation target in the current sequence and
 session; no advanced image processing or document management. Retry uses the
 original path; discard is explicit. Atomic new-file publication requires
-no-replace rename or hard links. Manual replacement checks file identity, but
-concurrent edits from another application are unsupported. Directory discovery
-runs immediately before final acquisition in the GUI thread and is intended for ordinary
-local output folders. Very large or slow network folders, high-resolution
+no-replace rename or hard links. Manual replacement and deletion check file identity, but
+concurrent edits from another application are unsupported. Directory discovery runs on the worker immediately before acquisition. Very large or slow network folders, high-resolution
 manual rotation memory use, other distributions and long physical sessions
 remain unverified.

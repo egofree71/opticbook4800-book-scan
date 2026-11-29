@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Run only against the driver's isolated, synthetic backend, never the installed scanner.
 set -euo pipefail
+if [[ ${1:-} == --ctest ]]; then
+    shift
+    [[ -n ${1:-} ]] || { echo "Simulation driver path not configured"; exit 77; }
+fi
 if [[ $# -lt 1 || $# -gt 2 ]]; then
     echo "Usage: $0 /path/to/opticbook4800-linux [application-build-directory]" >&2
     exit 2
@@ -22,7 +26,18 @@ export SANE_CONFIG_DIR="$work"
 export LD_LIBRARY_PATH="$(dirname "$lib")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export QT_QPA_PLATFORM=offscreen
 export OPTICBOOK4800_SIM_BUTTONS='8=color,16=gray,24=bw,32=delete'
-mkdir -m 700 "$work/scanner" "$work/gui" "$work/buttons"
+mkdir -m 700 "$work/scanner" "$work/gui" "$work/buttons" "$work/cancel" "$work/fault" "$work/power" "$work/close-scan" "$work/close-save"
 OPTICBOOK4800_SIM_STATE_DIR="$work/scanner" "$build/scanner_smoke"
 OPTICBOOK4800_SIM_STATE_DIR="$work/gui" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke"
 OPTICBOOK4800_SIM_STATE_DIR="$work/buttons" "$build/gui_smoke" --buttons
+OPTICBOOK4800_SIM_STATE_DIR="$work/cancel" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 "$build/gui_smoke" --cancel-inflight
+OPTICBOOK4800_SIM_STATE_DIR="$work/fault" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_FAULT=main-disconnect:1 "$build/gui_smoke" --fault
+printf 'on' > "$work/power.flag"
+OPTICBOOK4800_SIM_STATE_DIR="$work/power" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_POWER_FILE="$work/power.flag" "$build/gui_smoke" --power
+OPTICBOOK4800_SIM_STATE_DIR="$work/close-scan" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 "$build/gui_smoke" --close-scan
+OPTICBOOK4800_SIM_STATE_DIR="$work/close-save" OPTICBOOK4800_SIM_BUTTONS='' \
+    "$build/gui_smoke" --close-save

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(OpticBook4800Scanner VERSION 0.1.3 LANGUAGES CXX)
+project(OpticBook4800Scanner VERSION 0.1.4 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -32,5 +32,8 @@ if(BUILD_TESTING)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
     add_executable(gui_smoke tests/gui_smoke.cpp)
     target_link_libraries(gui_smoke PRIVATE scanner_ui Qt6::Test)
-    # Integration tests require explicit simulation configuration; never run against hardware by default.
+    set(OPTICBOOK4800_SIMULATION_DRIVER "" CACHE PATH "Path to the driver source for isolated integration tests")
+    add_test(NAME simulation_integration COMMAND bash ${CMAKE_SOURCE_DIR}/tools/test_simulation.sh
+        --ctest "${OPTICBOOK4800_SIMULATION_DRIVER}" ${CMAKE_BINARY_DIR})
+    set_tests_properties(simulation_integration PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
 endif()

@@ -13,13 +13,11 @@ all hardware operations and scanner recovery.
   each scan reapplies its explicit mode, geometry and resolution. Unexpected
   option adjustments or frame layouts fail explicitly.
 - `src/session/Page`: ownership transfer to QImage, rotation, file naming,
-  output sequence and atomic no-replace file publication. The sequence
-  records a single successful deletion target. File I/O failures do not
-  mutate the sequence. Number discovery examines directory entry names for
-  the selected prefix and supported image extensions, without decoding
-  images. The UI rediscovers the number immediately before each final scan
-  and fixes it until save or discard. Output identity changes clear the
-  deletion target; deletion eligibility is never inferred from directory contents.
+  destination resolution and atomic no-replace publication. The worker
+  resolves the output path before acquisition and fixes it until save or
+  discard. Number discovery examines names, not image contents. The worker
+  owns one `LastPage` record; the GUI keeps display metadata and eligibility
+  only. Output changes invalidate the worker target, never infer one from files.
 - `src/ui/Worker`: owns Scanner on a QThread; performs acquisition, rotation,
   saving, manual rotation and deletion off the graphical thread. `MainWindow` serializes
   work, coordinates user commands and physical buttons, and owns QSettings.
@@ -42,17 +40,24 @@ After EOF (or failure) the frontend calls `sane_cancel` as required by
 SANE 1.06 §4.4. Shutdown waits asynchronously for work to finish and closes
 the handle on the worker thread before the window exits.
 
-The controller has disconnected, connecting, ready, scanning, saving,
+The controller has disconnected, connecting, ready, scanning, returning, saving,
 save-failed, removing and rotating states. No scan queue. Physical button sensors are
 polled approximately every 220 ms while ready, with at most one queued poll.
 The backend owns its endpoint caching, stale-event draining and HOME return.
+After a cancelled or failed acquisition, the GUI enters Returning, querying
+only `scan-busy` until false. It then re-enables controls (or displays the
+failure); status query failure requires reconnection. `scan-busy` is a software
+activity indicator, not a health check. No extra scan or USB poll is issued.
+Crop coordinates are persisted on mouse release, independently of other
+settings; text changes are coalesced. Directory discovery runs on the worker.
 The GUI ignores poll results when its state no longer permits a new action,
 including while a folder, preferences or error dialog is open.
 A per-user lock prevents concurrent instances of this application.
 
 ## Images and files
 
-The frame reader validates dimensions, stride, total byte count and EOF.
+The frame reader compares dimensions with the configured SANE parameters
+and validates stride, total byte count and EOF.
 It reads into one aligned, owned buffer and transfers that buffer to QImage.
 RGB888 and Gray8 avoid four-byte RGB expansion; mono1 remains packed.
 Alternating 180° rotation swaps pixels in place; 90° rotation can allocate
@@ -65,7 +70,11 @@ flushes it, and publishes with Linux `renameat2(RENAME_NOREPLACE)` or a
 hard-link fallback. Either primitive rejects a concurrently created target.
 If neither is supported, saving fails rather than using an unsafe rename.
 The temporary file is cleaned up on ordinary failures. This is atomic
-publication, not a full power-loss recovery journal.
+publication, not a full power-loss recovery journal. The file and directory
+are synchronized; failure to sync the directory after publication produces
+a warning rather than a retry (the file is already committed). New file mode
+is 0666 masked by the startup umask; rotation preserves existing mode bits.
+TIFF uses LZW compression.
 
 Manual rotation keeps the original page in memory until the rotated image has
 been encoded and published. The worker retains the identity (device, inode,
@@ -75,4 +84,6 @@ changed or replaced target is refused. This is not a compare-and-swap filesystem
 operation: concurrent external edits of that file during replacement are not
 supported. The replacement is encoded from the cached acquisition, including
 for JPEG, so repeated rotations do not accumulate JPEG recompression losses.
-The number and automatic rotation settings do not change.
+The number and automatic rotation settings do not change. Deletion checks
+the same file identity before unlinking; neither operation supports concurrent
+external edits.

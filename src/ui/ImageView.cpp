@@ -101,5 +101,10 @@ void ImageView::mouseMoveEvent(QMouseEvent* e) {
     }
     crop_=c; update(); emit cropChanged(c);
 }
-void ImageView::mouseReleaseEvent(QMouseEvent*) { dragging_=false; unsetCursor(); }
+void ImageView::mouseReleaseEvent(QMouseEvent*) {
+    const bool changed = dragging_ && !panning_ && crop_ != originalCrop_;
+    dragging_ = false;
+    unsetCursor();
+    if (changed) emit cropCommitted();
+}
 }

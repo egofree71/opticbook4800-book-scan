@@ -52,7 +52,7 @@ Post-processing is left to external applications such as ScanTailor.
   rotation is an explicit replacement of the eligible page only. Advance the number only after successful
   file publication. An acquisition cancellation or failure consumes no number.
 - Delete (physical or GUI) permanently removes the last successfully saved
-  eligible page and clears its display only on successful removal. The next
+  eligible page after checking its identity and clears its display only on successful removal. The next
   scan rediscovers the highest remaining number, normally reusing the deleted
   number and orientation when the directory and rotation setting are unchanged. Preserve the crop and scan settings.
 - Initial implementation: only the most recent file from the current output
@@ -67,6 +67,9 @@ Post-processing is left to external applications such as ScanTailor.
   Show an indeterminate activity indicator centered over the image while
   working, and a dismissible dialog for operation errors. Suppress repeated
   identical polling errors until a successful poll or a different error.
+- After cancellation, disable scan and deletion commands and ignore physical
+  buttons until the backend worker is no longer busy. No cancellation popup,
+  queued scan or fixed return delay.
 - Store output, rotation, crop, acquisition settings and window geometry
   using QSettings. Start with PNG and 300 dpi per mode; derive the next number
   from the files rather than persisting a stale global counter.

@@ -16,7 +16,11 @@ public:
 protected:
     void closeEvent(QCloseEvent* event) override;
 private:
-    enum class State { Disconnected, Connecting, Ready, Scanning, Saving, SaveFailed, Removing, Rotating };
+    // Only Ready accepts new acquisitions or physical panel events. Scanning
+    // includes preparation; Returning waits for the cancelled/failed worker
+    // to release its resources. Saving must commit or enter SaveFailed, where
+    // retry/discard is required before any new scan or shutdown.
+    enum class State { Disconnected, Connecting, Ready, Scanning, Returning, Saving, SaveFailed, Removing, Rotating };
     void buildUi();
     void restoreSettings();
     void compactInitialLayout();
@@ -25,6 +29,7 @@ private:
     void onRotated(QImage image, QString error);
     void updatePageInfo(const QString& path);
     void remember();
+    void rememberCrop();
     void updateControls();
     void updateCropLabel();
     void connectScanner();
@@ -40,22 +45,28 @@ private:
     void activity(QString text);
     void showError(const QString& text);
     void chooseFolder();
-    void outputChanged();
+    void outputChanged(bool persist = true);
     void finishOrClose();
     QSettings settings_;
     QThread thread_;
     Worker* worker_;
     QTimer timer_;
     State state_=State::Disconnected;
-    bool pollPending_=false, previewRequest_=false, cancelRequested_=false, closing_=false;
+    bool pollPending_=false; ///< At most one queued button or busy-status poll.
+    bool previewRequest_=false;
+    bool cancelRequested_=false; ///< Repeated until the acquisition result arrives.
+    bool closing_=false; ///< Deferred close request; never abandons an unsaved page.
     bool modalOpen_=false;
     QString lastPollError_;
     bool restoring_=false, shutdownStarted_=false, shutdownComplete_=false;
     QRectF bounds_, crop_;
     QImage preview_, page_, pending_;
-    PageSequence sequence_;
+    QString displayedPagePath_; ///< Display metadata only; Worker owns the deletion target.
+    bool lastPageEligible_ = false;
+    QString returnError_;
+    QTimer settingsTimer_;
     QString pendingPath_, pendingFormat_, pageInfo_;
-    int pendingNumber_=0, pendingQuality_=95;
+    int pendingQuality_=95;
     ImageView* view_;
     QWidget* scanSettings_; QWidget* outputSettings_;
     std::array<QComboBox*,3> dpi_{};

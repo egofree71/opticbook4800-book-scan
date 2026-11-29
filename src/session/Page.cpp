@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QImageWriter>
 #include <QTemporaryFile>
 #include <algorithm>
@@ -17,18 +18,6 @@
 #include <linux/fs.h>
 
 namespace book {
-void PageSequence::saved(QString path, int number) {
-    if (number != next_ || path.isEmpty()) throw std::logic_error("Unexpected page sequence commit");
-    lastPath_=std::move(path);
-    last_=number;
-    ++next_;
-}
-void PageSequence::deleted() noexcept {
-    if (lastPath_.isEmpty()) return;
-    next_=last_;
-    last_=0;
-    lastPath_.clear();
-}
 QImage toImage(Frame frame) {
     auto owned = std::make_unique<Frame>(std::move(frame));
     const auto format = owned->mode == Mode::Color ? QImage::Format_RGB888 :
@@ -52,6 +41,9 @@ void rotatePage(QImage& image, Rotation rotation, int number) {
         return;
     }
     if (!((rotation == Rotation::Odd && number % 2) || (rotation == Rotation::Even && number % 2 == 0))) return;
+    rotate180(image);
+}
+void rotate180(QImage& image) {
     // Swap opposing pixels, not entire scanline padding. Keep mono images packed.
     const int w = image.width(), h = image.height();
     auto* data = image.bits();
@@ -112,18 +104,39 @@ int discoverNextNumber(const QString& folder, const QString& prefix) {
     }
     return highest >= limit - 1 ? limit : highest + 1;
 }
+PageDestination preparePage(const OutputSettings& output) {
+    if (!QFileInfo(output.folder).isDir()) throw std::runtime_error("Destination folder does not exist");
+    const int next = discoverNextNumber(output.folder, output.prefix);
+    if (next >= 999999998) throw std::runtime_error("Page number limit reached");
+    const auto path = pagePath(output.folder, output.prefix, output.digits, next, output.format);
+    if (QFileInfo::exists(path)) throw std::runtime_error("Destination file already exists; retry the scan");
+    return {path, next};
+}
 namespace {
-PageFileIdentity encodePage(QTemporaryFile& temp, const QImage& image, const QString& format, int quality) {
+mode_t newPageMode = 0600;
+// Publication has already committed: a sync failure must not turn it into a retry.
+bool syncDirectory(const QString& path) {
+    const auto dir = QFile::encodeName(QFileInfo(path).absolutePath());
+    const int fd = ::open(dir.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) return false;
+    int result;
+    do { result = ::fsync(fd); } while (result < 0 && errno == EINTR);
+    ::close(fd);
+    return result == 0;
+}
+PageFileIdentity encodePage(QTemporaryFile& temp, const QImage& image, const QString& format, int quality, mode_t mode) {
     if (!temp.open()) throw std::runtime_error(temp.errorString().toStdString());
     QImageWriter writer(&temp, format.toLatin1());
     if (format == "jpg") writer.setQuality(quality);
+    if (format == "tif") writer.setCompression(1);
     if (!writer.write(image)) throw std::runtime_error(writer.errorString().toStdString());
+    if (::fchmod(temp.handle(), mode) != 0) throw std::runtime_error("Cannot set image permissions");
     if (!temp.flush() || ::fsync(temp.handle()) != 0) throw std::runtime_error("Cannot flush image to disk");
     PageFileIdentity identity;
     if (::fstat(temp.handle(), &identity.metadata) != 0) throw std::runtime_error("Cannot identify saved image");
     return identity;
 }
-void checkIdentity(const QByteArray& path, const PageFileIdentity& expected) {
+struct stat checkIdentity(const QByteArray& path, const PageFileIdentity& expected) {
     struct stat actual{};
     const auto& saved=expected.metadata;
     if (::lstat(path.constData(), &actual) != 0 || !S_ISREG(actual.st_mode) ||
@@ -131,12 +144,24 @@ void checkIdentity(const QByteArray& path, const PageFileIdentity& expected) {
         actual.st_size != saved.st_size || actual.st_mtim.tv_sec != saved.st_mtim.tv_sec ||
         actual.st_mtim.tv_nsec != saved.st_mtim.tv_nsec)
         throw std::runtime_error("Last page was removed or modified outside the application");
+    return actual;
 }
+}
+void initializePagePermissions() {
+    const mode_t mask = ::umask(0);
+    ::umask(mask);
+    newPageMode = 0666 & ~mask;
+}
+void removePage(const QString& path, const PageFileIdentity& expected) {
+    const auto target = QFile::encodeName(path);
+    checkIdentity(target, expected);
+    if (::unlink(target.constData()) != 0)
+        throw std::runtime_error(std::string("Cannot delete page: ") + std::strerror(errno));
 }
 PageFileIdentity savePage(const QImage& image, const QString& path, const QString& format, int quality) {
     if (QFile::exists(path)) throw std::runtime_error("Destination file already exists");
     QTemporaryFile temp(path+".partial.XXXXXX");
-    const auto identity=encodePage(temp,image,format,quality);
+    auto identity=encodePage(temp,image,format,quality,newPageMode);
     // Atomic no-replace publication also works on filesystems without hard links
     // when renameat2 is supported. Never fall back to an overwriting rename.
     const auto source = QFile::encodeName(temp.fileName());
@@ -144,6 +169,7 @@ PageFileIdentity savePage(const QImage& image, const QString& path, const QStrin
 #ifdef SYS_renameat2
     if (::syscall(SYS_renameat2, AT_FDCWD, source.constData(), AT_FDCWD, target.constData(), RENAME_NOREPLACE) == 0) {
         temp.setAutoRemove(false);
+        identity.directorySynced = syncDirectory(path);
         return identity;
     }
     if (errno != ENOSYS && errno != EINVAL && errno != EOPNOTSUPP)
@@ -151,14 +177,16 @@ PageFileIdentity savePage(const QImage& image, const QString& path, const QStrin
 #endif
     if (::link(source.constData(), target.constData()) != 0)
         throw std::runtime_error(std::string("Cannot publish image: ")+std::strerror(errno));
+    if (::unlink(source.constData()) == 0) temp.setAutoRemove(false);
+    identity.directorySynced = syncDirectory(path);
     return identity;
 }
 PageFileIdentity replacePage(const QImage& image, const QString& path, const QString& format,
                              int quality, const PageFileIdentity& expected) {
     const auto target=QFile::encodeName(path);
-    checkIdentity(target,expected);
+    const auto original = checkIdentity(target,expected);
     QTemporaryFile temp(path+".partial.XXXXXX");
-    const auto identity=encodePage(temp,image,format,quality);
+    auto identity=encodePage(temp,image,format,quality,original.st_mode & 0777);
     // The original remains readable until a complete replacement is ready.
     // Do not edit the same file concurrently in another application.
     checkIdentity(target,expected);
@@ -166,6 +194,7 @@ PageFileIdentity replacePage(const QImage& image, const QString& path, const QSt
     if (::rename(source.constData(),target.constData()) != 0)
         throw std::runtime_error(std::string("Cannot replace rotated page: ")+std::strerror(errno));
     temp.setAutoRemove(false);
+    identity.directorySynced = syncDirectory(path);
     return identity;
 }
 }

@@ -22,7 +22,7 @@ int main() try {
         request.mode=mode;
         scanner.arm();
         auto frame=scanner.acquire(request);
-        require(frame.width>0 && frame.height>0 && frame.pixels.size()==static_cast<size_t>(frame.stride)*frame.height,"Invalid frame");
+        require(frame.width==354 && frame.height==472 && frame.pixels.size()==static_cast<size_t>(frame.stride)*frame.height,"Invalid frame");
         require(frame.mode==mode,"Unexpected frame mode");
         std::cout << "Scan: " << static_cast<int>(mode) << ' ' << frame.width << 'x' << frame.height << '\n';
     }
@@ -39,6 +39,10 @@ int main() try {
     scanner.arm();
     scanner.acquire(request);
     std::cout << "Pre-start cancellation and retry: OK\n";
+    request.area = {1.23456789, 2, 2.23456789, 3};
+    scanner.arm();
+    auto tiny = scanner.acquire(request);
+    require(tiny.width > 0 && tiny.height > 0, "Minimum crop rejected");
     std::set<Button> received;
     for(int i=0;i<48 && received.size()<4;++i) {
         auto button=scanner.poll();

@@ -23,6 +23,16 @@ const char* modeName(Mode mode) {
 }
 ScanError::ScanError(const std::string& operation, SANE_Status status)
     : std::runtime_error(operation + ": " + sane_strstatus(status)), status_(status) {}
+bool Scanner::busy() const {
+    SANE_Int index;
+    const auto& d = descriptor("scan-busy", index);
+    if (d.type != SANE_TYPE_BOOL || d.size != sizeof(SANE_Word) ||
+        !SANE_OPTION_IS_ACTIVE(d.cap) || SANE_OPTION_IS_SETTABLE(d.cap))
+        throw std::runtime_error("Invalid scan-busy option; update the OpticBook 4800 driver");
+    SANE_Word value = SANE_FALSE;
+    check(sane_control_option(handle_, index, SANE_ACTION_GET_VALUE, &value, nullptr), "Read scanner activity");
+    return value != SANE_FALSE;
+}
 Scanner::~Scanner() { close(); }
 void Scanner::open() {
     close();
@@ -45,6 +55,7 @@ void Scanner::open() {
         if (name.empty()) throw std::runtime_error("OpticBook 4800 backend not found");
         std::lock_guard<std::mutex> lock(handleMutex_);
         check(sane_open(name.c_str(), &handle_), "Open OpticBook 4800");
+        busy(); // Require the matching driver before allowing acquisitions.
     } catch (...) { close(); throw; }
 }
 void Scanner::close() noexcept {
@@ -59,7 +70,7 @@ const SANE_Option_Descriptor& Scanner::descriptor(const char* name, SANE_Int& in
         if (!d) break;
         if (d->name && std::strcmp(d->name, name) == 0) return *d;
     }
-    throw std::runtime_error(std::string("Missing SANE option: ") + name);
+    throw std::runtime_error(std::string("Missing SANE option: ") + name + "; update the OpticBook 4800 driver");
 }
 Area Scanner::platen() const {
     auto range = [this](const char* name) {
@@ -124,7 +135,7 @@ Frame Scanner::acquire(const Request& request) {
     checkCancel();
     const Area bounds = platen();
     const Area area = request.preview ? bounds : request.area;
-    if (!(area.left >= bounds.left && area.top >= bounds.top && area.right <= bounds.right && area.bottom <= bounds.bottom && area.right-area.left >= 1 && area.bottom-area.top >= 1))
+    if (!(area.left >= bounds.left && area.top >= bounds.top && area.right <= bounds.right && area.bottom <= bounds.bottom && area.right-area.left >= 1 - 1e-9 && area.bottom-area.top >= 1 - 1e-9))
         throw std::invalid_argument("Invalid scan rectangle");
     const Mode mode = request.preview ? Mode::Color : request.mode;
     const int dpi = request.preview ? 100 : request.dpi;
@@ -146,12 +157,16 @@ Frame Scanner::acquire(const Request& request) {
         std::lock_guard<std::mutex> lock(scanner.handleMutex_);
         sane_cancel(scanner.handle_); scanner.acquiring_.store(false);
     } } end{*this};
+    SANE_Parameters expected{};
+    check(sane_get_parameters(handle_, &expected), "Read requested scan parameters");
     acquiring_.store(true);
     checkCancel();
     check(sane_start(handle_), "Start scan");
     checkCancel();
     SANE_Parameters p{};
     check(sane_get_parameters(handle_, &p), "Read scan parameters");
+    if (p.pixels_per_line != expected.pixels_per_line || p.lines != expected.lines)
+        throw std::runtime_error("Backend frame dimensions differ from requested parameters");
     const int channels = mode == Mode::Color ? 3 : 1;
     const int depth = mode == Mode::Binary ? 1 : 8;
     if (p.format != (channels == 3 ? SANE_FRAME_RGB : SANE_FRAME_GRAY) || p.depth != depth || !p.last_frame || p.pixels_per_line <= 0 || p.lines <= 0 || p.pixels_per_line > 20000 || p.lines > 20000)

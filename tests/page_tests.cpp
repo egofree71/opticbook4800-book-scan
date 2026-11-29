@@ -2,6 +2,7 @@
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QImageReader>
 #include <QImageWriter>
 #include <atomic>
@@ -11,6 +12,8 @@
 using namespace book;
 void require(bool ok,const char* message) { if(!ok) throw std::runtime_error(message); }
 int main(int argc,char** argv) try {
+    ::umask(0022);
+    book::initializePagePermissions();
     QCoreApplication app(argc,argv);
     for(auto mode:{Mode::Color,Mode::Gray,Mode::Binary}) {
         const int stride=mode==Mode::Color?16:mode==Mode::Gray?8:4;
@@ -33,15 +36,6 @@ int main(int argc,char** argv) try {
         rotatePage(image,Rotation::Left,1);
         require(image.size()==QSize(5,3) && image.pixel(0,0)==first,"90 degree inverse");
     }
-    PageSequence sequence;
-    sequence.reset(43);
-    require(sequence.next()==43 && sequence.lastPath().isEmpty(),"Initial sequence");
-    sequence.saved("scan_0043.png",43);
-    require(sequence.next()==44 && sequence.lastPath()=="scan_0043.png","Save commit");
-    sequence.deleted(); require(sequence.next()==43 && sequence.lastPath().isEmpty(),"Deletion rollback");
-    sequence.deleted(); require(sequence.next()==43,"Repeated deletion changed number");
-    sequence.saved("scan_0043.png",43); sequence.reset(100);
-    require(sequence.next()==100 && sequence.lastPath().isEmpty(),"Output sequence change");
     QTemporaryDir dir; require(dir.isValid(),"Temporary directory");
     require(discoverNextNumber(dir.path(),"book_")==1,"Empty folder number discovery");
     for(const auto* name:{"scan_0001.png","book_0002.png","book_0005.JPG","book_12.tiff",
@@ -57,16 +51,26 @@ int main(int argc,char** argv) try {
     const auto path=pagePath(dir.path(),"scan_",4,43,"png"); require(path.endsWith("scan_0043.png"),"Filename");
     QImage image(12,9,QImage::Format_RGB888); image.fill(Qt::red); image.setDotsPerMeterX(11811); image.setDotsPerMeterY(11811);
     auto identity=savePage(image,path,"png",95); QImage loaded(path); require(!loaded.isNull() && loaded.pixelColor(0,0)==Qt::red,"Saved image incorrect");
+    struct stat mode{};
+    require(::stat(QFile::encodeName(path).constData(), &mode) == 0 && (mode.st_mode & 0777) == 0644,
+            "New file did not respect umask");
+    require(::chmod(QFile::encodeName(path).constData(), 0640) == 0, "Change fixture permissions");
     image.fill(Qt::blue); bool rejected=false; try {savePage(image,path,"png",95);} catch(const std::exception&) {rejected=true;}
     require(rejected && QImage(path).pixelColor(0,0)==Qt::red,"Existing file overwritten");
     identity=replacePage(image,path,"png",95,identity);
     require(QImage(path).pixelColor(0,0)==Qt::blue,"Manual replacement failed");
+    require(::stat(QFile::encodeName(path).constData(), &mode) == 0 && (mode.st_mode & 0777) == 0640,
+            "Replacement changed permissions");
     rejected=false; try {replacePage(image,path,"invalid",95,identity);} catch(const std::exception&) {rejected=true;}
     require(rejected && QImage(path).pixelColor(0,0)==Qt::blue,"Failed replacement damaged file");
     require(QFile::remove(path),"Remove replacement fixture");
-    image.fill(Qt::green); savePage(image,path,"png",95);
+    image.fill(Qt::green); const auto externalIdentity = savePage(image,path,"png",95);
     rejected=false; try {replacePage(loaded,path,"png",95,identity);} catch(const std::exception&) {rejected=true;}
     require(rejected && QImage(path).pixelColor(0,0)==Qt::green,"Externally replaced file overwritten");
+    rejected=false; try {removePage(path,identity);} catch(const std::exception&) {rejected=true;}
+    require(rejected && QImage(path).pixelColor(0,0)==Qt::green,"Externally replaced file deleted");
+    removePage(path,externalIdentity);
+    require(!QFile::exists(path),"Eligible page not deleted");
     rejected=false; try {pagePath(dir.path(),"../bad",4,1,"png");} catch(const std::exception&) {rejected=true;} require(rejected,"Unsafe prefix accepted");
     rejected=false; try {savePage(image,dir.path()+"/missing/test.png","png",95);} catch(const std::exception&) {rejected=true;} require(rejected,"Missing directory accepted");
     const auto race=dir.filePath("race.png");
@@ -81,6 +85,15 @@ int main(int argc,char** argv) try {
         savePage(image,target,format,95);
         require(QImage(target).size()==image.size(),"Optional image format round trip");
         std::cout<<"Format "<<format.toStdString()<<" passed\n";
+    }
+    require(preparePage({dir.path(), "book_", "png", 4}).number == 13, "Prepared output number");
+    if (formats.contains("tif") || formats.contains("tiff")) {
+        QImage uniform(512, 512, QImage::Format_RGB888);
+        uniform.fill(Qt::white);
+        const auto target = dir.filePath("compressed.tif");
+        savePage(uniform, target, "tif", 95);
+        require(QFileInfo(target).size() < uniform.sizeInBytes() / 4, "TIFF compression inactive");
+        require(QImage(target).pixelColor(0,0) == Qt::white, "Compressed TIFF pixels");
     }
     std::cout<<"Page tests passed\n";
 } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }

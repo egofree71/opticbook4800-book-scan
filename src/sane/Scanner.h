@@ -33,7 +33,7 @@ public:
 private:
     SANE_Status status_;
 };
-/** Owns one SANE session. Call all methods on one worker thread except requestCancel().
+/** Owns one SANE session. Call all methods on one worker thread except requestCancel() and arm().
  * The object must outlive any concurrent cancellation request.
  */
 class Scanner {
@@ -42,11 +42,18 @@ public:
     ~Scanner();
     Scanner(const Scanner&) = delete;
     Scanner& operator=(const Scanner&) = delete;
+    /** Open the dedicated backend and verify the required scan-busy option. @throws std::exception */
     void open();
     void close() noexcept;
+    /** Return full platen bounds in millimeters. @throws std::exception */
     Area platen() const;
+    /** Consume one prioritized panel event; only call when idle. */
     Button poll();
-    /** Acquire one complete frame. No partial image is returned on failure. */
+    /** Read software activity without touching the hardware. False is not a health check. */
+    bool busy() const;
+    /** Acquire one complete frame; no partial image is returned on failure.
+     * @throws ScanError for SANE errors including cancellation; std::exception for invalid data.
+     */
     Frame acquire(const Request& request);
     /** Thread-safe: cancellation only, never closes the handle. */
     void requestCancel() noexcept;

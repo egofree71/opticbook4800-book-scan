@@ -18,7 +18,9 @@ ctest --test-dir build --output-on-failure
 ```
 
 The TIFF image plugin is optional. Install the OpticBook 4800 SANE backend
-separately and use its ordinary-user setup. Do not run this application as
+separately and use its ordinary-user setup. Version 0.1.4 requires the driver
+revision `frontend-busy-status` or a compatible newer revision exposing
+`scan-busy`. Update the driver before starting the application. Do not run this application as
 root. Close other SANE frontends and button pollers before starting it.
 
 ## Workflow
@@ -49,6 +51,12 @@ a collision; numbering will be rediscovered. A failed save retains the acquired
 page for retry at its original path or explicit discard.
 The image footer shows its metadata. An indeterminate activity indicator is
 centered over the image during work; operation failures appear in a dialog.
+After cancellation, controls remain disabled until the driver has released its
+worker. Panel presses during that interval are ignored; cancellation itself is
+not an error. TIFF uses lossless LZW compression. JPEG is best avoided for
+packed black-and-white pages. New files respect the startup umask; rotation
+preserves existing Unix permission bits. At 1200 dpi, color can require over
+1 GiB of working memory (additional memory for 90-degree rotation).
 
 This is an early development version. The initial version was exercised
 on the physical scanner by the project owner; this update has been tested

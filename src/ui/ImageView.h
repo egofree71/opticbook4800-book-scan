@@ -9,6 +9,7 @@ class ImageView : public QWidget {
     Q_OBJECT
 public:
     explicit ImageView(QWidget* parent=nullptr);
+    /** Display cached pixels; bounds and crop are scanner millimeters in crop mode. */
     void showImage(QImage image, bool cropMode, QRectF bounds, QRectF crop);
     void fit();
     void zoom(double factor);
@@ -17,6 +18,7 @@ public:
     void setCropEditable(bool enabled) { cropEditable_=enabled; }
 signals:
     void cropChanged(QRectF crop);
+    void cropCommitted();
 protected:
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;

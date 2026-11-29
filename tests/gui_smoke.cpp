@@ -35,6 +35,7 @@ template<class T> T* widget(book::MainWindow& window,const char* name) {
 int main(int argc,char** argv) try {
     // A separate simulation state directory is mandatory. Never run this test on hardware.
     require(qEnvironmentVariableIsSet("OPTICBOOK4800_SIM_STATE_DIR"),"Simulation state directory required");
+    book::initializePagePermissions();
     QApplication app(argc,argv);
     QCoreApplication::setOrganizationName("OpticBook4800Test"); QCoreApplication::setApplicationName("GuiSmoke");
     QTemporaryDir dir; require(dir.isValid(),"Temporary directory");
@@ -63,7 +64,69 @@ int main(int argc,char** argv) try {
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
     until([&]{return color->isEnabled();},"Scanner did not open");
     require(!activity->isVisible() && progress->minimum()==0 && progress->maximum()==0,"Incorrect idle progress");
-    if(app.arguments().contains("--buttons")) {
+    if (app.arguments().contains("--close-scan")) {
+        color->click();
+        QTest::qWait(150);
+        require(cancel->isEnabled(), "Acquisition finished before close test");
+        window.close();
+        until([&]{return !window.isVisible();}, "Close during acquisition failed");
+        require(QDir(output).entryList(QDir::Files).isEmpty(), "Close during scan published an image");
+        std::cout << "Close during acquisition passed\n";
+        return 0;
+    } else if (app.arguments().contains("--close-save")) {
+        // A larger full-platen frame makes the save interval observable.
+        auto* full = window.findChild<QPushButton*>("fullArea");
+        require(full != nullptr, "Missing full-area control");
+        full->click();
+        widget<QComboBox>(window,"dpi1")->setEditText("600");
+        gray->click();
+        until([&]{return widget<QLabel>(window,"activityLabel")->text().startsWith("Saving");}, "Did not observe save in progress");
+        window.close();
+        until([&]{return !window.isVisible();}, "Close during save failed");
+        require(QImage(file(1)).size() == QSize(5100, 7020), "Close during save lost or truncated page");
+        require(QDir(output).entryList(QDir::Files).size()==1, "Temporary file left after close");
+        std::cout << "Close during save passed\n";
+        return 0;
+    } else if (app.arguments().contains("--fault") || app.arguments().contains("--power")) {
+        const bool power = app.arguments().contains("--power");
+        if (power) {
+            QFile flag(qEnvironmentVariable("OPTICBOOK4800_SIM_POWER_FILE"));
+            require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write("off") == 3, "Power fixture");
+        }
+        color->click();
+        until([&]{return window.findChild<QMessageBox*>("operationError") != nullptr;}, "Expected I/O error not shown");
+        auto* message = window.findChild<QMessageBox*>("operationError");
+        require(message->text().contains("powered on") && message->text().contains("scanner.log"), "Missing I/O recovery guidance");
+        require(next()==1, "Failed acquisition consumed a number");
+        if (power) {
+            QFile flag(qEnvironmentVariable("OPTICBOOK4800_SIM_POWER_FILE"));
+            require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write("on") == 2, "Power restore");
+            flag.close();
+            message->accept();
+            color->click();
+            until([&]{return next()==2 && color->isEnabled();}, "Power-on recovery failed");
+        } else {
+            window.close();
+            message->accept();
+            until([&]{return !window.isVisible();}, "Close request lost while dialog open");
+            std::cout << "Fault guidance and close during modal passed\n";
+            return 0;
+        }
+        std::cout << "Power-cycle recovery and error guidance passed\n";
+    } else if(app.arguments().contains("--cancel-inflight")) {
+        color->click();
+        QTest::qWait(150);
+        require(cancel->isEnabled(), "Acquisition finished before cancellation test");
+        cancel->click();
+        QTest::qWait(100);
+        require(!color->isEnabled() && !gray->isEnabled() && !bw->isEnabled() && !preview->isEnabled(),
+                "Commands enabled before release of cancelled scan");
+        until([&]{return color->isEnabled();}, "Cancelled scanner did not become ready");
+        require(!window.findChild<QMessageBox*>("operationError") && next()==1, "Cancellation reported error or saved page");
+        color->click();
+        until([&]{return next()==2 && color->isEnabled();}, "Immediate restart after cancellation failed");
+        std::cout << "In-flight cancellation, interlock and restart passed\n";
+    } else if(app.arguments().contains("--buttons")) {
         until([&]{return QFile::exists(file(1)) && QFile::exists(file(2)) && next()==4;},"Scripted scans not completed");
         until([&]{return next()==3 && !QFile::exists(file(3));},"Scripted Delete failed");
         require(color->isEnabled() && !remove->isEnabled(),"Unexpected controls after deletion");
@@ -119,6 +182,8 @@ int main(int argc,char** argv) try {
         const QPoint edge(qRound(offset.x()+31*850*scale/215.9),qRound(offset.y()+22*1170*scale/297.18));
         QTest::mousePress(view,Qt::LeftButton,Qt::NoModifier,edge);
         QTest::mouseMove(view,edge+QPoint(20,0));
+        QTest::qWait(20);
+        require(QSettings().value("crop").toRectF().width()==30,"Crop persisted before mouse release");
         QTest::mouseRelease(view,Qt::LeftButton,Qt::NoModifier,edge+QPoint(20,0));
         const auto edited=QSettings().value("crop").toRectF();
         require(edited.width()>30 && edited.height()==40,"Crop resize was not persisted");
@@ -146,7 +211,9 @@ int main(int argc,char** argv) try {
         prefix->setText("scan_"); require(next()==9,"Returning to an existing prefix did not discover next number");
         colorDpi->setCurrentIndex(colorDpi->findText("300"));
         const auto failure=dir.filePath("failure"); require(QDir().mkpath(failure),"Failure fixture directory");
-        folder->setText(failure); require(next()==1,"New folder did not reset numbering"); color->click(); require(QDir().rmdir(failure),"Cannot remove fixture directory");
+        folder->setText(failure); require(next()==1,"New folder did not reset numbering"); color->click();
+        until([&]{return widget<QLabel>(window,"activityLabel")->text().contains("scan_0001.png");}, "Output path not prepared");
+        require(QDir().rmdir(failure),"Cannot remove fixture directory");
         until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Save failure did not show error dialog");
         require(!activity->isVisible() && retry->isVisible(),"Save error did not retain page or hide progress");
         window.findChild<QMessageBox*>("operationError")->accept();
@@ -154,6 +221,12 @@ int main(int argc,char** argv) try {
         require(QDir().mkpath(failure),"Cannot repair failure fixture"); retry->click();
         until([&]{return next()==2 && color->isEnabled();},"Retry did not save pending image");
         require(QFile::exists(QDir(failure).filePath("scan_0001.png")),"Retry file missing");
+        const auto replaced = QDir(failure).filePath("scan_0001.png");
+        require(QFile::remove(replaced) && QFile::copy(file(1), replaced), "External replacement fixture");
+        remove->click();
+        until([&]{return window.findChild<QMessageBox*>("operationError") != nullptr;}, "Changed page deletion was not refused");
+        require(QFile::exists(replaced), "External replacement was deleted");
+        window.findChild<QMessageBox*>("operationError")->accept();
         std::cout<<"GUI preview, scans, crop, deletion, retry, cancel and collision checks passed\n";
     }
     window.close(); until([&]{return !window.isVisible();},"Scanner window did not close");

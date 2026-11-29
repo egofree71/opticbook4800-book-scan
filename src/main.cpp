@@ -5,6 +5,7 @@
 #include <QMessageBox>
 #include <QStandardPaths>
 int main(int argc,char** argv) {
+    book::initializePagePermissions();
     QApplication app(argc,argv);
     QCoreApplication::setOrganizationName("OpticBook4800");
     QCoreApplication::setApplicationName("OpticBook4800Scanner");
