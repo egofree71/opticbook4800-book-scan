@@ -23,7 +23,7 @@ root. Close other SANE frontends and button pollers before starting it.
 
 ## Workflow
 
-1. Choose a destination folder, prefix, number width, format,
+1. Choose a destination folder, prefix, format,
    rotation and the resolution for each acquisition mode. The next number
    is discovered from existing files with that prefix; it can be edited.
 2. Select **Acquire preview** to acquire the entire platen in color at 100 dpi.
@@ -38,9 +38,13 @@ root. Close other SANE frontends and button pollers before starting it.
 Use **Crop preview** and **Last page** to switch between the cached images
 without scanning again. Use the mouse wheel for zoom, Fit or 100% to change scale, and drag with
 the middle/right mouse button to pan (left drag also pans in page view).
+Use the three rotation buttons to rotate the last saved page and update its
+file without changing its number or the automatic rotation setting. The preview
+remains in physical platen orientation. Open **Preferences** for the number
+width, JPEG quality and binary threshold.
 Settings are retained across launches. No acquisition occurs on launch or
 while editing settings. PNG is the default; JPEG and optional TIFF are
-available. Existing files are never overwritten: choose a different next
+available. New acquisitions never overwrite existing files: choose a different next
 number, prefix or destination if a collision is reported.
 
 This is an early development version. The initial version was exercised

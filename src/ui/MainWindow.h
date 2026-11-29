@@ -6,7 +6,7 @@
 #include <QTimer>
 #include <QSettings>
 #include <array>
-class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
+class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
 namespace book {
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -16,9 +16,14 @@ public:
 protected:
     void closeEvent(QCloseEvent* event) override;
 private:
-    enum class State { Disconnected, Connecting, Ready, Scanning, Saving, SaveFailed, Removing };
+    enum class State { Disconnected, Connecting, Ready, Scanning, Saving, SaveFailed, Removing, Rotating };
     void buildUi();
     void restoreSettings();
+    void compactInitialLayout();
+    void showPreferences();
+    void rotateLast(int degrees);
+    void onRotated(QImage image, QString error);
+    void updatePageInfo(const QString& path);
     void remember();
     void updateControls();
     void updateCropLabel();
@@ -44,7 +49,7 @@ private:
     QTimer timer_;
     State state_=State::Disconnected;
     bool pollPending_=false, previewRequest_=false, cancelRequested_=false, closing_=false;
-    bool choosingFolder_=false;
+    bool modalOpen_=false;
     bool restoring_=false, shutdownStarted_=false, shutdownComplete_=false;
     QRectF bounds_, crop_;
     QImage preview_, page_, pending_;
@@ -55,7 +60,11 @@ private:
     QWidget* scanSettings_; QWidget* outputSettings_;
     std::array<QComboBox*,3> dpi_{};
     std::array<int,3> dpiValues_{300,300,300};
-    QSpinBox *threshold_, *digits_, *next_, *quality_;
+    int threshold_=128, digits_=4, quality_=95;
+    QSpinBox* next_;
+    QSplitter* splitter_;
+    QPushButton* preferences_;
+    std::array<QPushButton*,3> manualRotation_{};
     QLineEdit *folder_, *prefix_;
     QComboBox *format_, *rotation_;
     QPushButton *connect_, *previewButton_, *previewView_, *pageView_, *cancel_, *remove_, *retry_, *discard_, *resetCrop_;

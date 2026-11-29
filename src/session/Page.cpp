@@ -57,7 +57,7 @@ void rotatePage(QImage& image, Rotation rotation, int number) {
     auto* data = image.bits();
     if (!data) throw std::runtime_error("Cannot access image pixels");
     const qsizetype stride = image.bytesPerLine();
-    const int channels = image.format() == QImage::Format_RGB888 ? 3 : 1;
+    const int channels = image.depth()/8;
     const bool mono = image.format() == QImage::Format_Mono;
     for (int y=0; y<(h+1)/2; ++y) {
         auto* top = data+qsizetype(y)*stride;
@@ -112,14 +112,31 @@ int discoverNextNumber(const QString& folder, const QString& prefix) {
     }
     return highest >= limit - 1 ? limit : highest + 1;
 }
-void savePage(const QImage& image, const QString& path, const QString& format, int quality) {
-    if (QFile::exists(path)) throw std::runtime_error("Destination file already exists");
-    QTemporaryFile temp(path+".partial.XXXXXX");
+namespace {
+PageFileIdentity encodePage(QTemporaryFile& temp, const QImage& image, const QString& format, int quality) {
     if (!temp.open()) throw std::runtime_error(temp.errorString().toStdString());
     QImageWriter writer(&temp, format.toLatin1());
     if (format == "jpg") writer.setQuality(quality);
     if (!writer.write(image)) throw std::runtime_error(writer.errorString().toStdString());
     if (!temp.flush() || ::fsync(temp.handle()) != 0) throw std::runtime_error("Cannot flush image to disk");
+    PageFileIdentity identity;
+    if (::fstat(temp.handle(), &identity.metadata) != 0) throw std::runtime_error("Cannot identify saved image");
+    return identity;
+}
+void checkIdentity(const QByteArray& path, const PageFileIdentity& expected) {
+    struct stat actual{};
+    const auto& saved=expected.metadata;
+    if (::lstat(path.constData(), &actual) != 0 || !S_ISREG(actual.st_mode) ||
+        actual.st_dev != saved.st_dev || actual.st_ino != saved.st_ino ||
+        actual.st_size != saved.st_size || actual.st_mtim.tv_sec != saved.st_mtim.tv_sec ||
+        actual.st_mtim.tv_nsec != saved.st_mtim.tv_nsec)
+        throw std::runtime_error("Last page was removed or modified outside the application");
+}
+}
+PageFileIdentity savePage(const QImage& image, const QString& path, const QString& format, int quality) {
+    if (QFile::exists(path)) throw std::runtime_error("Destination file already exists");
+    QTemporaryFile temp(path+".partial.XXXXXX");
+    const auto identity=encodePage(temp,image,format,quality);
     // Atomic no-replace publication also works on filesystems without hard links
     // when renameat2 is supported. Never fall back to an overwriting rename.
     const auto source = QFile::encodeName(temp.fileName());
@@ -127,12 +144,28 @@ void savePage(const QImage& image, const QString& path, const QString& format, i
 #ifdef SYS_renameat2
     if (::syscall(SYS_renameat2, AT_FDCWD, source.constData(), AT_FDCWD, target.constData(), RENAME_NOREPLACE) == 0) {
         temp.setAutoRemove(false);
-        return;
+        return identity;
     }
     if (errno != ENOSYS && errno != EINVAL && errno != EOPNOTSUPP)
         throw std::runtime_error(std::string("Cannot publish image: ")+std::strerror(errno));
 #endif
     if (::link(source.constData(), target.constData()) != 0)
         throw std::runtime_error(std::string("Cannot publish image: ")+std::strerror(errno));
+    return identity;
+}
+PageFileIdentity replacePage(const QImage& image, const QString& path, const QString& format,
+                             int quality, const PageFileIdentity& expected) {
+    const auto target=QFile::encodeName(path);
+    checkIdentity(target,expected);
+    QTemporaryFile temp(path+".partial.XXXXXX");
+    const auto identity=encodePage(temp,image,format,quality);
+    // The original remains readable until a complete replacement is ready.
+    // Do not edit the same file concurrently in another application.
+    checkIdentity(target,expected);
+    const auto source=QFile::encodeName(temp.fileName());
+    if (::rename(source.constData(),target.constData()) != 0)
+        throw std::runtime_error(std::string("Cannot replace rotated page: ")+std::strerror(errno));
+    temp.setAutoRemove(false);
+    return identity;
 }
 }

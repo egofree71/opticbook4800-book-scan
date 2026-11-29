@@ -2,6 +2,7 @@
 #include "Scanner.h"
 #include <QImage>
 #include <QString>
+#include <sys/stat.h>
 
 namespace book {
 enum class Rotation { None, Right, Left, Even, Odd };
@@ -31,8 +32,18 @@ QString pagePath(const QString& folder, const QString& prefix, int digits, int n
  * Returns 1 if no match exists, or the reserved limit if numbers are exhausted.
  */
 int discoverNextNumber(const QString& folder, const QString& prefix);
-/** Encode into a temporary file, then publish atomically without replacing an existing file.
- * Throws on failure; the destination is never partially written.
+/** Filesystem identity of a successfully published page. */
+struct PageFileIdentity {
+    struct stat metadata{};
+};
+/** Encode and publish atomically without replacing an existing file.
+ * Throws on failure; returns the identity of the published file on success.
  */
-void savePage(const QImage& image, const QString& path, const QString& format, int quality);
+PageFileIdentity savePage(const QImage& image, const QString& path, const QString& format, int quality);
+/** Atomically replace only the previously saved page, after checking its identity.
+ * Reject missing, replaced, or modified files. External concurrent edits are unsupported.
+ * The returned identity is used for subsequent manual rotations.
+ */
+PageFileIdentity replacePage(const QImage& image, const QString& path, const QString& format,
+                             int quality, const PageFileIdentity& expected);
 }

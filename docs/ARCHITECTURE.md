@@ -20,10 +20,12 @@ all hardware operations and scanner recovery.
   images. The UI recomputes the sequence on startup or output identity
   changes; deletion eligibility is never inferred from directory contents.
 - `src/ui/Worker`: owns Scanner on a QThread; performs acquisition, rotation,
-  saving and deletion off the graphical thread. `MainWindow` serializes
+  saving, manual rotation and deletion off the graphical thread. `MainWindow` serializes
   work, coordinates user commands and physical buttons, and owns QSettings.
   `ImageView` paints a QImage directly and maps the selection between
-  display coordinates and millimeters.
+  display coordinates and millimeters. The window uses the platen portrait
+  ratio for its initial viewport, and stores subsequent user geometry and
+  splitter position. Preferences stage infrequently used settings until OK.
 
 ## Concurrency and lifetime
 
@@ -37,10 +39,11 @@ SANE 1.06 §4.4. Shutdown waits asynchronously for work to finish and closes
 the handle on the worker thread before the window exits.
 
 The controller has disconnected, connecting, ready, scanning, saving,
-save-failed and removing states. No scan queue. Physical button sensors are
+save-failed, removing and rotating states. No scan queue. Physical button sensors are
 polled approximately every 220 ms while ready, with at most one queued poll.
 The backend owns its endpoint caching, stale-event draining and HOME return.
-The GUI ignores poll results when its state no longer permits a new action.
+The GUI ignores poll results when its state no longer permits a new action,
+including while a folder or preferences dialog is open.
 A per-user lock prevents concurrent instances of this application.
 
 ## Images and files
@@ -59,3 +62,13 @@ hard-link fallback. Either primitive rejects a concurrently created target.
 If neither is supported, saving fails rather than using an unsafe rename.
 The temporary file is cleaned up on ordinary failures. This is atomic
 publication, not a full power-loss recovery journal.
+
+Manual rotation keeps the original page in memory until the rotated image has
+been encoded and published. The worker retains the identity (device, inode,
+size, modification timestamp), format and quality of the saved file. It checks
+the target before encoding and again before atomic replacement; a missing,
+changed or replaced target is refused. This is not a compare-and-swap filesystem
+operation: concurrent external edits of that file during replacement are not
+supported. The replacement is encoded from the cached acquisition, including
+for JPEG, so repeated rotations do not accumulate JPEG recompression losses.
+The number and automatic rotation settings do not change.

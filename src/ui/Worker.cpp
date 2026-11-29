@@ -22,12 +22,21 @@ void Worker::scan(Request request, Rotation rotation, int number) {
     catch (const std::exception& e) { emit acquired({},QString::fromUtf8(e.what()),false); }
 }
 void Worker::save(QImage image, QString path, QString format, int quality) {
-    try { savePage(image,path,format,quality); emit saved({}); }
+    try { savedIdentity_=savePage(image,path,format,quality); savedPath_=path; savedFormat_=format; savedQuality_=quality; emit saved({}); }
     catch (const std::exception& e) { emit saved(QString::fromUtf8(e.what())); }
 }
 void Worker::remove(QString path) {
     QFile file(path);
-    if (file.remove()) emit removed({});
+    if (file.remove()) { savedPath_.clear(); emit removed({}); }
     else emit removed(file.errorString());
+}
+void Worker::rotateSaved(QImage image, QString path, int degrees) {
+    try {
+        if (path!=savedPath_ || image.isNull()) throw std::runtime_error("No eligible saved page");
+        // Rotate the in-memory acquisition, not the decoded JPEG on disk.
+        rotatePage(image, degrees==180?Rotation::Odd:degrees==90?Rotation::Right:Rotation::Left, 1);
+        savedIdentity_=replacePage(image,path,savedFormat_,savedQuality_,savedIdentity_);
+        emit rotated(std::move(image),{});
+    } catch (const std::exception& e) { emit rotated({},QString::fromUtf8(e.what())); }
 }
 }

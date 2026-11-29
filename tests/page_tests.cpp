@@ -26,6 +26,10 @@ int main(int argc,char** argv) try {
         rotatePage(image,Rotation::Right,1); require(image.size()==QSize(3,5),"90 degree dimensions");
         require(image.pixel(2,0)==first,"90 degree orientation");
         require(qRound(image.dotsPerMeterX()*0.0254)==300,"DPI metadata lost");
+        const auto landscape=image.copy();
+        rotatePage(image,Rotation::Odd,1);
+        require(image==landscape.transformed(QTransform().rotate(180)),"180 degree rotation after landscape rotation");
+        rotatePage(image,Rotation::Odd,1);
         rotatePage(image,Rotation::Left,1);
         require(image.size()==QSize(5,3) && image.pixel(0,0)==first,"90 degree inverse");
     }
@@ -52,9 +56,17 @@ int main(int argc,char** argv) try {
     require(discoverNextNumber(dir.path(),"limit_")==999999998,"Number exhaustion must not overflow");
     const auto path=pagePath(dir.path(),"scan_",4,43,"png"); require(path.endsWith("scan_0043.png"),"Filename");
     QImage image(12,9,QImage::Format_RGB888); image.fill(Qt::red); image.setDotsPerMeterX(11811); image.setDotsPerMeterY(11811);
-    savePage(image,path,"png",95); QImage loaded(path); require(!loaded.isNull() && loaded.pixelColor(0,0)==Qt::red,"Saved image incorrect");
+    auto identity=savePage(image,path,"png",95); QImage loaded(path); require(!loaded.isNull() && loaded.pixelColor(0,0)==Qt::red,"Saved image incorrect");
     image.fill(Qt::blue); bool rejected=false; try {savePage(image,path,"png",95);} catch(const std::exception&) {rejected=true;}
     require(rejected && QImage(path).pixelColor(0,0)==Qt::red,"Existing file overwritten");
+    identity=replacePage(image,path,"png",95,identity);
+    require(QImage(path).pixelColor(0,0)==Qt::blue,"Manual replacement failed");
+    rejected=false; try {replacePage(image,path,"invalid",95,identity);} catch(const std::exception&) {rejected=true;}
+    require(rejected && QImage(path).pixelColor(0,0)==Qt::blue,"Failed replacement damaged file");
+    require(QFile::remove(path),"Remove replacement fixture");
+    image.fill(Qt::green); savePage(image,path,"png",95);
+    rejected=false; try {replacePage(loaded,path,"png",95,identity);} catch(const std::exception&) {rejected=true;}
+    require(rejected && QImage(path).pixelColor(0,0)==Qt::green,"Externally replaced file overwritten");
     rejected=false; try {pagePath(dir.path(),"../bad",4,1,"png");} catch(const std::exception&) {rejected=true;} require(rejected,"Unsafe prefix accepted");
     rejected=false; try {savePage(image,dir.path()+"/missing/test.png","png",95);} catch(const std::exception&) {rejected=true;} require(rejected,"Missing directory accepted");
     const auto race=dir.filePath("race.png");

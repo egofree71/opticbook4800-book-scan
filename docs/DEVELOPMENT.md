@@ -16,7 +16,9 @@ ctest --test-dir build --output-on-failure
 The default CTest suite is independent of scanner hardware. It covers
 frame conversion, rotation and metadata, sequence commits and deletion
 rollback, next-number discovery across prefixes, formats and widths, path validation, file encoding and no-replace publication,
-including simultaneous attempts to publish the same path.
+including simultaneous attempts to publish the same path. Manual replacement
+tests cover repeated rotations, identity rejection and preserving the original
+file if encoding fails.
 
 For integration with the separately supplied **simulation** backend:
 
@@ -36,6 +38,9 @@ full-platen preview, cancellation before acquisition and retry, four scripted
 buttons, the GUI's crop edit and save, cached view switching, custom resolution,
 prefix and folder changes, deletion and same-number rescan,
 existing-file collision, induced save failure and retry, and window shutdown.
+The GUI test also covers preference acceptance/cancellation, default color/gray
+resolution, manual rotation of saved pages (including inverse rotations),
+unchanged numbering/window size and disabling rotation in the preview view.
 The GUI smoke test uses temporary settings and output files.
 
 ## Initial physical validation

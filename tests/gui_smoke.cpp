@@ -5,6 +5,9 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QTimer>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QLineEdit>
@@ -46,6 +49,10 @@ int main(int argc,char** argv) try {
     auto* prefix=widget<QLineEdit>(window,"outputPrefix");
     auto* cropView=widget<QPushButton>(window,"cropView"); auto* pageView=widget<QPushButton>(window,"pageView");
     auto* colorDpi=widget<QComboBox>(window,"dpi0");
+    auto* rotateLeft=widget<QPushButton>(window,"rotate0");
+    auto* rotateRight=widget<QPushButton>(window,"rotate1");
+    auto* rotateHalf=widget<QPushButton>(window,"rotate2");
+    auto* preferences=widget<QPushButton>(window,"preferences");
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
     until([&]{return color->isEnabled();},"Scanner did not open");
     if(app.arguments().contains("--buttons")) {
@@ -55,17 +62,49 @@ int main(int argc,char** argv) try {
         std::cout<<"GUI physical-button workflow passed\n";
     } else {
         require(next->value()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Unexpected automatic scan");
+        require(colorDpi->currentText()=="300" && widget<QComboBox>(window,"dpi1")->currentText()=="300","Default resolutions");
+        // Preferences are transactional and never start an acquisition.
+        auto editPreferences=[&](bool accept,int digits,int quality,int threshold){
+            QTimer::singleShot(0,&window,[&window,accept,digits,quality,threshold]{
+                auto* dialog=window.findChild<QDialog*>();
+                if(!dialog) return;
+                dialog->findChild<QSpinBox*>("preferenceDigits")->setValue(digits);
+                dialog->findChild<QSpinBox*>("preferenceQuality")->setValue(quality);
+                dialog->findChild<QSpinBox*>("preferenceThreshold")->setValue(threshold);
+                if(accept) dialog->accept(); else dialog->reject();
+            });
+            preferences->click();
+        };
+        editPreferences(false,5,70,100);
+        require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95,"Cancelled preferences changed settings");
+        editPreferences(true,5,80,110);
+        require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Preferences not committed");
+        editPreferences(true,4,95,128);
+        require(QDir(output).entryList(QDir::Files).isEmpty() && next->value()==1,"Preferences triggered acquisition");
         preview->click(); until([&]{return color->isEnabled();},"Preview failed");
         require(QDir(output).entryList(QDir::Files).isEmpty() && next->value()==1 && cropView->isChecked() && !pageView->isEnabled(),"Preview consumed a page or view state incorrect");
         color->click(); until([&]{return next->value()==2 && color->isEnabled();},"Color scan not saved");
         QImage first(file(1)); require(first.size()==QSize(354,472),"Saved scan did not use the persisted crop");
         require(qRound(first.dotsPerMeterX()*0.0254)==300,"DPI metadata");
         require(pageView->isChecked() && cropView->isEnabled(),"Saved page did not select page view");
-        cropView->click(); require(cropView->isChecked() && color->isEnabled() && next->value()==2,"Cached preview triggered a scan");
+        require(rotateRight->isEnabled(),"Rotation not enabled after save");
+        const auto originalWindowSize=window.size();
+        rotateRight->click(); until([&]{return color->isEnabled();},"Manual rotation failed");
+        require(QImage(file(1))==first.transformed(QTransform().rotate(90)),"Saved page not rotated right");
+        require(next->value()==2 && window.size()==originalWindowSize,"Rotation changed numbering or window size");
+        rotateHalf->click(); until([&]{return color->isEnabled();},"Half rotation failed");
+        require(QImage(file(1))==first.transformed(QTransform().rotate(-90)),"Saved page not rotated 180 degrees");
+        rotateRight->click(); until([&]{return color->isEnabled();},"Return rotation failed");
+        require(QImage(file(1))==first,"Repeated rotation changed image pixels");
+        rotateLeft->click(); until([&]{return color->isEnabled();},"Left rotation failed");
+        rotateRight->click(); until([&]{return color->isEnabled();},"Inverse rotation failed");
+        require(QImage(file(1))==first,"Inverse rotation changed image pixels");
+        cropView->click(); require(!rotateRight->isEnabled() && cropView->isChecked() && color->isEnabled() && next->value()==2,"Cached preview triggered a scan");
         pageView->click(); require(pageView->isChecked() && color->isEnabled() && next->value()==2,"Cached page triggered a scan");
         cropView->click();
         auto* view=widget<book::ImageView>(window,"imageView");
         // Resize the right edge of the single rectangle by a known screen displacement.
+        std::cout<<"Portrait viewport: "<<view->width()<<" x "<<view->height()<<"; window: "<<window.width()<<" x "<<window.height()<<"\n";
         const double scale=std::min(double(view->width()-8)/850,double(view->height()-8)/1170);
         const QPointF offset((view->width()-850*scale)/2,(view->height()-1170*scale)/2);
         const QPoint edge(qRound(offset.x()+31*850*scale/215.9),qRound(offset.y()+22*1170*scale/297.18));

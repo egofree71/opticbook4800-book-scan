@@ -22,10 +22,16 @@ Post-processing is left to external applications such as ScanTailor.
   again, using clearly marked view controls.
 - Each manual or physical mode button acquires the selected area using its
   own resolution. The last acquired page is displayed after successful saving.
+- Optimize the initial window and viewport for a portrait full-platen image.
+  Fit landscape images inside the same viewport without widening the window.
+  Keep manual window resizing and remember the window and splitter geometry.
 - Zoom and pan in both views. The preview remains unrotated, independent of
   output rotation. No scan or processing is triggered by adjusting settings.
 - Output settings: existing destination directory, prefix, minimum number
   width, next number, PNG/JPEG/optional TIFF, JPEG quality, rotation.
+  Keep the number width, JPEG quality and binary threshold in Preferences;
+  apply changes only on acceptance, and provide a restore-defaults action.
+  No acquisition or button-triggered action while the dialog is open.
 - On startup and when folder, prefix, number width or format changes, discover
   the highest existing numeric suffix for the exact prefix across PNG, JPEG
   and TIFF extensions (case-insensitive) and number widths. Start at one if
@@ -34,7 +40,15 @@ Post-processing is left to external applications such as ScanTailor.
 - Rotation options: none, clockwise 90°, counterclockwise 90°, 180° for even
   or odd output numbers. Alternating rotation follows the actual file number,
   not a separate toggle. Changing the rotation affects future acquisitions.
-- Never overwrite an existing file. Advance the number only after successful
+- Manual rotations of 90° left/right or 180° apply only to the last saved
+  page eligible in the current sequence, when its page view is active.
+  Update that file atomically using the cached acquired pixels; preserve the
+  next number, original encoding settings and automatic rotation policy.
+  Leave the preview and scanner crop unchanged. Refuse externally modified
+  or replaced files; retain the previous image and file on ordinary errors.
+  Concurrent external edits are unsupported.
+- Never overwrite an existing file when publishing a new acquisition. Manual
+  rotation is an explicit replacement of the eligible page only. Advance the number only after successful
   file publication. An acquisition cancellation or failure consumes no number.
 - Delete (physical or GUI) permanently removes the last successfully saved
   eligible page, clears its display, and restores that page's number only on
