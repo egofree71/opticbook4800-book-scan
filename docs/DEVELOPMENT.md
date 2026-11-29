@@ -37,11 +37,13 @@ The integration checks cover opening, cropped color/gray/mono scans,
 full-platen preview, cancellation before acquisition and retry, four scripted
 buttons, the GUI's crop edit and save, cached view switching, custom resolution,
 prefix and folder changes, deletion and same-number rescan,
-existing-file collision, induced save failure and retry, and window shutdown.
+external file additions before acquisition, induced save failure with modal
+error and retry, and window shutdown.
 The GUI test also covers preference acceptance/cancellation, default color/gray
 resolution, manual rotation of saved pages (including inverse rotations),
 unchanged numbering/window size and disabling rotation in the preview view.
-The GUI smoke test uses temporary settings and output files.
+The GUI smoke test checks the indeterminate overlay, its disappearance on
+completion, and saved image metadata. It uses temporary settings and output files.
 
 ## Initial physical validation
 

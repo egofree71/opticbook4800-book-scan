@@ -17,8 +17,9 @@ all hardware operations and scanner recovery.
   records a single successful deletion target. File I/O failures do not
   mutate the sequence. Number discovery examines directory entry names for
   the selected prefix and supported image extensions, without decoding
-  images. The UI recomputes the sequence on startup or output identity
-  changes; deletion eligibility is never inferred from directory contents.
+  images. The UI rediscovers the number immediately before each final scan
+  and fixes it until save or discard. Output identity changes clear the
+  deletion target; deletion eligibility is never inferred from directory contents.
 - `src/ui/Worker`: owns Scanner on a QThread; performs acquisition, rotation,
   saving, manual rotation and deletion off the graphical thread. `MainWindow` serializes
   work, coordinates user commands and physical buttons, and owns QSettings.
@@ -26,6 +27,9 @@ all hardware operations and scanner recovery.
   display coordinates and millimeters. The window uses the platen portrait
   ratio for its initial viewport, and stores subsequent user geometry and
   splitter position. Preferences stage infrequently used settings until OK.
+  View controls sit in the right panel. A centered child-widget overlay
+  displays indeterminate activity without replacing the image; operation
+  errors use asynchronous modal dialogs.
 
 ## Concurrency and lifetime
 
@@ -43,7 +47,7 @@ save-failed, removing and rotating states. No scan queue. Physical button sensor
 polled approximately every 220 ms while ready, with at most one queued poll.
 The backend owns its endpoint caching, stale-event draining and HOME return.
 The GUI ignores poll results when its state no longer permits a new action,
-including while a folder or preferences dialog is open.
+including while a folder, preferences or error dialog is open.
 A per-user lock prevents concurrent instances of this application.
 
 ## Images and files

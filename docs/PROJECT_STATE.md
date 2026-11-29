@@ -1,6 +1,6 @@
 # Project state
 
-## Version 0.1.2 — portrait layout and preferences
+## Version 0.1.3 — streamlined scanning workspace
 
 The dedicated Qt 6 Widgets frontend implements full-platen preview, single
 persistent crop, independent mode resolutions, physical/GUI scan buttons,
@@ -14,6 +14,12 @@ number width, JPEG quality and binary threshold. All three resolutions default
 to 300 dpi; existing saved values remain intact. Manual 90° left/right and
 180° rotations update only the eligible last saved page, without a scan or a
 number change. The preview remains in physical platen orientation.
+
+View controls now sit in the right panel. Only image metadata remains below
+the image; the status bar and next-number/next-file controls are removed.
+An indeterminate central overlay indicates active operations; errors are
+shown in dialogs. The file number is rediscovered from the output directory
+before every final scan, including changes made outside the application.
 
 ## Validation
 
@@ -34,8 +40,9 @@ number change. The preview remains in physical platen orientation.
 
 ## Next priorities
 
-1. Check the compact initial layout, preferences and manual rotation on Mint.
-2. Validate physical buttons, cancellation and high-resolution memory/encoding
+1. Check the streamlined layout, automatic numbering and activity overlay on Mint.
+2. Obtain an independent review of thread lifetime, file operations and maintainability.
+3. Validate physical buttons, cancellation and high-resolution memory/encoding
    as needed; review thread lifetime and output reliability before sustained use.
 
 Current limits: single deletion/rotation target in the current sequence and
@@ -43,7 +50,7 @@ session; no advanced image processing or document management. Retry uses the
 original path; discard is explicit. Atomic new-file publication requires
 no-replace rename or hard links. Manual replacement checks file identity, but
 concurrent edits from another application are unsupported. Directory discovery
-runs on output setting changes in the GUI thread and is intended for ordinary
+runs immediately before final acquisition in the GUI thread and is intended for ordinary
 local output folders. Very large or slow network folders, high-resolution
 manual rotation memory use, other distributions and long physical sessions
 remain unverified.

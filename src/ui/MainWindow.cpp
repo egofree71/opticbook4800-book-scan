@@ -19,11 +19,13 @@
 #include <QImageWriter>
 #include <QLabel>
 #include <QLineEdit>
-#include <QSignalBlocker>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QSplitter>
-#include <QStatusBar>
+#include <QMessageBox>
+#include <QProgressBar>
+#include <QGridLayout>
+#include <QFrame>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -46,14 +48,18 @@ MainWindow::MainWindow(): worker_(new Worker) {
         if(error.isEmpty()) {
             bounds_=bounds; crop_=crop_.intersected(bounds_);
             if(crop_.width()<1 || crop_.height()<1) crop_=bounds_;
-            view_->setCrop(crop_); state_=State::Ready; status(tr("Ready")); updateCropLabel(); remember();
-        } else { state_=State::Disconnected; status(error); }
+            view_->setCrop(crop_); state_=State::Ready; updateCropLabel(); remember();
+        } else { state_=State::Disconnected; showError(error); }
         finishOrClose();
     });
     connect(worker_,&Worker::polled,this,[this](int button,QString error){
         pollPending_=false;
         if(state_!=State::Ready || closing_ || modalOpen_) return;
-        if(!error.isEmpty()) { status(error); return; }
+        if(!error.isEmpty()) {
+            if(error!=lastPollError_) { lastPollError_=error; showError(error); }
+            return;
+        }
+        lastPollError_.clear();
         switch(Button(button)) {
         case Button::Color: startScan(Mode::Color); break;
         case Button::Gray: startScan(Mode::Gray); break;
@@ -70,7 +76,7 @@ MainWindow::MainWindow(): worker_(new Worker) {
     thread_.start();
     connect(&timer_,&QTimer::timeout,this,&MainWindow::tick); timer_.start(220);
     updateControls(); connectScanner();
-    if(settings_.value("portraitLayoutVersion",0).toInt()!=1)
+    if(settings_.value("portraitLayoutVersion",0).toInt()!=2)
         QTimer::singleShot(0,this,&MainWindow::compactInitialLayout);
 }
 MainWindow::~MainWindow() { timer_.stop(); thread_.quit(); thread_.wait(); }
@@ -78,6 +84,8 @@ void MainWindow::buildUi() {
     setWindowTitle(tr("OpticBook 4800 Scanner")); resize(850,760);
     auto* splitter=new QSplitter(this); splitter_=splitter; setCentralWidget(splitter);
     auto* display=new QWidget(splitter); auto* left=new QVBoxLayout(display); left->setContentsMargins(4,4,4,4);
+    auto* panel=new QWidget(splitter); auto* right=new QVBoxLayout(panel); panel->setMinimumWidth(280);
+    auto* viewTools=new QGroupBox(tr("View"),panel); auto* viewLayout=new QVBoxLayout(viewTools);
     auto* tools=new QHBoxLayout;
     previewView_=new QPushButton(tr("Crop preview"),display); pageView_=new QPushButton(tr("Last page"),display);
     previewView_->setObjectName("cropView"); pageView_->setObjectName("pageView");
@@ -86,11 +94,21 @@ void MainWindow::buildUi() {
     pageView_->setChecked(true);
     previewView_->setToolTip(tr("Return to the cached preview to adjust the scan area (no new scan)"));
     pageView_->setToolTip(tr("Display the latest acquired page (no new scan)"));
-    tools->addWidget(previewView_); tools->addWidget(pageView_); tools->addStretch();
+    auto* viewButtons=new QHBoxLayout; viewButtons->addWidget(previewView_); viewButtons->addWidget(pageView_); viewLayout->addLayout(viewButtons);
     auto* minus=new QPushButton(tr("−"),display); auto* plus=new QPushButton(tr("+"),display);
     auto* fit=new QPushButton(tr("Fit"),display); auto* actual=new QPushButton(tr("100%"),display);
     for(auto* button:{minus,plus,fit,actual}) { button->setMinimumWidth(36); button->setMaximumWidth(60); tools->addWidget(button); }
-    left->addLayout(tools); view_=new ImageView(display); view_->setObjectName("imageView"); left->addWidget(view_,1);
+    viewLayout->addLayout(tools); view_=new ImageView(display); view_->setObjectName("imageView"); left->addWidget(view_,1);
+    // A child overlay leaves the underlying image and its geometry unchanged.
+    auto* overlay=new QGridLayout(view_); overlay->setContentsMargins(0,0,0,0);
+    auto* frame=new QFrame(view_); activityPanel_=frame; frame->setObjectName("activityPanel");
+    frame->setFrameShape(QFrame::StyledPanel); frame->setAutoFillBackground(true);
+    frame->setAttribute(Qt::WA_TransparentForMouseEvents);
+    auto* activityLayout=new QVBoxLayout(frame); activityLabel_=new QLabel(frame);
+    activityLabel_->setAlignment(Qt::AlignCenter); activityLabel_->setWordWrap(true);
+    auto* progress=new QProgressBar(frame); progress->setObjectName("activityProgress"); progress->setRange(0,0); progress->setTextVisible(false); progress->setMinimumWidth(170);
+    activityLayout->addWidget(activityLabel_); activityLayout->addWidget(progress);
+    overlay->addWidget(frame,0,0,Qt::AlignCenter); frame->hide();
     auto* pageTools=new QHBoxLayout;
     const std::array<int,3> angles{-90,90,180};
     const std::array<QString,3> labels{tr("↶ 90°"),tr("↷ 90°"),tr("180°")};
@@ -101,14 +119,14 @@ void MainWindow::buildUi() {
         button->setMaximumWidth(66); pageTools->addWidget(button);
         connect(button,&QPushButton::clicked,this,[this,angle=angles[i]]{rotateLast(angle);});
     }
-    info_=new QLabel(display); info_->setWordWrap(true); pageTools->addWidget(info_,1); left->addLayout(pageTools);
+    viewLayout->addLayout(pageTools);
+    info_=new QLabel(display); info_->setObjectName("imageInfo"); info_->setTextFormat(Qt::PlainText); info_->setWordWrap(true); info_->setMinimumHeight(info_->fontMetrics().height()); left->addWidget(info_);
     connect(previewView_,&QPushButton::clicked,this,&MainWindow::showPreview);
     connect(pageView_,&QPushButton::clicked,this,&MainWindow::showPage);
     connect(minus,&QPushButton::clicked,this,[this]{view_->zoom(1/1.25);});
     connect(plus,&QPushButton::clicked,this,[this]{view_->zoom(1.25);});
     connect(fit,&QPushButton::clicked,view_,&ImageView::fit); connect(actual,&QPushButton::clicked,view_,&ImageView::actualSize);
     connect(view_,&ImageView::cropChanged,this,[this](QRectF crop){crop_=crop; updateCropLabel(); remember();});
-    auto* panel=new QWidget(splitter); auto* right=new QVBoxLayout(panel); panel->setMinimumWidth(280);
     connect_=new QPushButton(tr("Connect scanner"),panel); right->addWidget(connect_); connect(connect_,&QPushButton::clicked,this,&MainWindow::connectScanner);
     auto* scans=new QGroupBox(tr("Scan settings"),panel); scanSettings_=scans; auto* form=new QFormLayout(scans);
     for(int i=0;i<3;++i) {
@@ -138,17 +156,14 @@ void MainWindow::buildUi() {
     folder_=new QLineEdit(output); folder_->setObjectName("outputFolder"); auto* browse=new QPushButton(tr("Browse…"),output); auto* folderRow=new QHBoxLayout; folderRow->addWidget(folder_,1); folderRow->addWidget(browse); out->addRow(tr("Folder"),folderRow);
     connect(browse,&QPushButton::clicked,this,&MainWindow::chooseFolder);
     prefix_=new QLineEdit(output); prefix_->setObjectName("outputPrefix"); out->addRow(tr("Prefix"),prefix_);
-    next_=spin(1,999999998,1,output); next_->setObjectName("nextNumber"); out->addRow(tr("Next number"),next_);
     format_=new QComboBox(output); format_->setObjectName("outputFormat");
     const auto formats=QImageWriter::supportedImageFormats();
     format_->addItem("PNG","png"); format_->addItem("JPEG","jpg");
     if(formats.contains("tiff") || formats.contains("tif")) format_->addItem("TIFF","tif");
     out->addRow(tr("Format"),format_);
     rotation_=new QComboBox(output); rotation_->setObjectName("rotation"); rotation_->addItems({tr("None"),tr("90° clockwise"),tr("90° counterclockwise"),tr("180° on even numbers"),tr("180° on odd numbers")}); out->addRow(tr("Rotation"),rotation_);
-    nextName_=new QLabel(output); nextName_->setWordWrap(true); out->addRow(tr("Next file"),nextName_);
-    connect(folder_,&QLineEdit::textChanged,this,&MainWindow::discoverOutputNumber); connect(prefix_,&QLineEdit::textChanged,this,&MainWindow::discoverOutputNumber);
-    connect(next_,&QSpinBox::valueChanged,this,&MainWindow::outputChanged);
-    connect(format_,&QComboBox::currentIndexChanged,this,&MainWindow::discoverOutputNumber);
+    connect(folder_,&QLineEdit::textChanged,this,&MainWindow::outputChanged); connect(prefix_,&QLineEdit::textChanged,this,&MainWindow::outputChanged);
+    connect(format_,&QComboBox::currentIndexChanged,this,&MainWindow::outputChanged);
     connect(rotation_,&QComboBox::currentIndexChanged,this,[this]{remember();});
     right->addWidget(output);
     auto* buttons=new QHBoxLayout;
@@ -158,14 +173,14 @@ void MainWindow::buildUi() {
     retry_=new QPushButton(tr("Retry saving"),panel); retry_->setObjectName("retrySave"); discard_=new QPushButton(tr("Discard unsaved page"),panel); discard_->setObjectName("discardPage");
     for(auto* b:{remove_,cancel_,retry_,discard_}) right->addWidget(b);
     connect(remove_,&QPushButton::clicked,this,&MainWindow::deleteLast);
-    connect(cancel_,&QPushButton::clicked,this,[this]{if(state_==State::Scanning){cancelRequested_=true; worker_->cancel(); status(tr("Cancelling…")); updateControls();}});
+    connect(cancel_,&QPushButton::clicked,this,[this]{if(state_==State::Scanning){cancelRequested_=true; worker_->cancel(); activity(tr("Cancelling…")); updateControls();}});
     connect(retry_,&QPushButton::clicked,this,&MainWindow::savePending);
-    connect(discard_,&QPushButton::clicked,this,[this]{pending_={}; state_=State::Ready; showPage(); status(tr("Unsaved page discarded")); finishOrClose();});
+    connect(discard_,&QPushButton::clicked,this,[this]{pending_={}; state_=State::Ready; showPage(); finishOrClose();});
+    right->addWidget(viewTools);
     right->addStretch();
     preferences_=new QPushButton(tr("Preferences…"),panel); preferences_->setObjectName("preferences");
     right->addWidget(preferences_); connect(preferences_,&QPushButton::clicked,this,&MainWindow::showPreferences);
     splitter->setStretchFactor(0,1); splitter->setStretchFactor(1,0); splitter->setSizes({530,310});
-    status_=new QLabel(this); status_->setWordWrap(true); statusBar()->addWidget(status_,1);
 }
 void MainWindow::compactInitialLayout() {
     // Preserve the height; size the initial viewport to a portrait platen.
@@ -202,24 +217,25 @@ void MainWindow::showPreferences() {
     if(accepted) {
         const bool widthChanged=digits_!=digits->value();
         digits_=digits->value(); quality_=quality->value(); threshold_=threshold->value();
-        if(widthChanged) discoverOutputNumber(); else remember();
+        if(widthChanged) outputChanged(); else remember();
     }
     updateControls();
 }
 void MainWindow::updatePageInfo(const QString& path) {
     const QFileInfo file(path);
-    pageInfo_=tr("%1  |  %2 × %3 px  |  %4 dpi  |  %5 KiB").arg(file.fileName()).arg(page_.width()).arg(page_.height()).arg(qRound(page_.dotsPerMeterX()*0.0254)).arg(file.size()/1024);
+    const auto mode=page_.depth()==1?Mode::Binary:page_.format()==QImage::Format_Grayscale8?Mode::Gray:Mode::Color;
+    pageInfo_=tr("%1  |  %2  |  %3 × %4 px  |  %5 dpi  |  %6 KiB").arg(file.fileName(),modeText(mode)).arg(page_.width()).arg(page_.height()).arg(qRound(page_.dotsPerMeterX()*0.0254)).arg(file.size()/1024);
 }
 void MainWindow::rotateLast(int degrees) {
     if(state_!=State::Ready || closing_ || modalOpen_ || !pageView_->isChecked() || page_.isNull() || sequence_.lastPath().isEmpty()) return;
-    state_=State::Rotating; status(tr("Rotating last page…")); updateControls();
+    state_=State::Rotating; activity(tr("Rotating last page…")); updateControls();
     QMetaObject::invokeMethod(worker_,[worker=worker_,image=page_,path=sequence_.lastPath(),degrees]{worker->rotateSaved(image,path,degrees);},Qt::QueuedConnection);
 }
 void MainWindow::onRotated(QImage image, QString error) {
     state_=State::Ready;
     if(error.isEmpty()) {
-        page_=std::move(image); updatePageInfo(sequence_.lastPath()); showPage(); status(tr("Last page rotated"));
-    } else status(error);
+        page_=std::move(image); updatePageInfo(sequence_.lastPath()); showPage();
+    } else showError(error);
     finishOrClose();
 }
 void MainWindow::restoreSettings() {
@@ -234,8 +250,8 @@ void MainWindow::restoreSettings() {
     prefix_->setText(settings_.value("prefix","scan_").toString()); digits_=std::clamp(settings_.value("digits",4).toInt(),1,9);
     format_->setCurrentIndex(std::max(0,format_->findData(settings_.value("format","png")))); rotation_->setCurrentIndex(std::clamp(settings_.value("rotation",0).toInt(),0,4)); quality_=std::clamp(settings_.value("quality",95).toInt(),1,100);
     crop_=settings_.value("crop").toRectF(); restoreGeometry(settings_.value("geometry").toByteArray());
-    if(settings_.value("portraitLayoutVersion",0).toInt()==1) splitter_->restoreState(settings_.value("splitter").toByteArray());
-    restoring_=false; discoverOutputNumber();
+    if(settings_.value("portraitLayoutVersion",0).toInt()==2) splitter_->restoreState(settings_.value("splitter").toByteArray());
+    restoring_=false; outputChanged();
 }
 void MainWindow::remember() {
     if(restoring_) return;
@@ -244,24 +260,16 @@ void MainWindow::remember() {
     settings_.setValue("digits",digits_); settings_.setValue("format",format_->currentData());
     settings_.setValue("rotation",rotation_->currentIndex()); settings_.setValue("quality",quality_); settings_.setValue("crop",crop_);
 }
-void MainWindow::discoverOutputNumber() {
-    if(restoring_) return;
-    { const QSignalBlocker blocker(next_); next_->setValue(discoverNextNumber(folder_->text(),prefix_->text())); }
-    outputChanged();
-}
 void MainWindow::outputChanged() {
     if(restoring_) return;
-    // A changed output sequence must never delete a file from an earlier sequence.
-    sequence_.reset(next_->value());
-    updateNextName();
+    // Changing the output settings invalidates the previous deletion target.
+    sequence_.reset(1);
     remember(); updateControls();
 }
-void MainWindow::updateNextName() {
-    try { nextName_->setText(QFileInfo(pagePath(folder_->text(),prefix_->text(),digits_,next_->value(),format_->currentData().toString())).fileName()); }
-    catch(const std::exception&) { nextName_->setText(tr("Invalid output settings")); }
-}
 void MainWindow::updateControls() {
-    const bool ready=state_==State::Ready && !closing_, offline=state_==State::Disconnected && !closing_;
+    const bool ready=state_==State::Ready && !closing_ && !modalOpen_, offline=state_==State::Disconnected && !closing_ && !modalOpen_;
+    activityPanel_->setVisible(shutdownStarted_ || state_==State::Connecting || state_==State::Scanning ||
+        state_==State::Saving || state_==State::Removing || state_==State::Rotating);
     connect_->setEnabled(offline); scanSettings_->setEnabled(ready || offline); outputSettings_->setEnabled(ready || offline);
     previewButton_->setEnabled(ready); resetCrop_->setEnabled(ready); view_->setCropEditable(ready);
     for(auto* b:scanButtons_) b->setEnabled(ready);
@@ -272,7 +280,16 @@ void MainWindow::updateControls() {
     previewView_->setEnabled(!preview_.isNull()); pageView_->setEnabled(!page_.isNull() || state_==State::SaveFailed);
 }
 void MainWindow::updateCropLabel() { cropLabel_->setText(tr("%1 × %2 mm").arg(crop_.width(),0,'f',1).arg(crop_.height(),0,'f',1)); }
-void MainWindow::status(QString text) { status_->setText(std::move(text)); }
+void MainWindow::activity(QString text) { activityLabel_->setText(std::move(text)); }
+void MainWindow::showError(const QString& text) {
+    if(closing_ || modalOpen_) return;
+    modalOpen_=true;
+    auto* message=new QMessageBox(QMessageBox::Warning,tr("OpticBook 4800 Scanner"),text,QMessageBox::Ok,this);
+    message->setObjectName("operationError"); message->setTextFormat(Qt::PlainText);
+    message->setAttribute(Qt::WA_DeleteOnClose);
+    connect(message,&QDialog::finished,this,[this]{modalOpen_=false; updateControls();});
+    message->open(); updateControls();
+}
 void MainWindow::chooseFolder() {
     modalOpen_=true;
     const auto path=QFileDialog::getExistingDirectory(this,tr("Destination folder"),folder_->text());
@@ -281,7 +298,7 @@ void MainWindow::chooseFolder() {
 }
 void MainWindow::connectScanner() {
     if(state_!=State::Disconnected || closing_) return;
-    state_=State::Connecting; status(tr("Connecting…")); updateControls();
+    state_=State::Connecting; activity(tr("Connecting…")); updateControls();
     QMetaObject::invokeMethod(worker_,&Worker::openScanner,Qt::QueuedConnection);
 }
 void MainWindow::tick() {
@@ -292,74 +309,75 @@ void MainWindow::tick() {
 void MainWindow::startScan(Mode mode,bool preview) {
     if(state_!=State::Ready || closing_ || modalOpen_) return;
     if(!preview) {
-        if(!dpi_[int(mode)]->lineEdit()->hasAcceptableInput()) { status(tr("Enter a resolution between 100 and 1200 dpi")); return; }
+        if(!dpi_[int(mode)]->lineEdit()->hasAcceptableInput()) { showError(tr("Enter a resolution between 100 and 1200 dpi")); return; }
         try {
-            pendingNumber_=sequence_.next(); pendingFormat_=format_->currentData().toString(); pendingQuality_=quality_;
+            const int next=discoverNextNumber(folder_->text(),prefix_->text());
+            if(next>=999999998) throw std::runtime_error("Page number limit reached");
+            // Do not invalidate the previous saved page if an acquisition fails.
+            pendingNumber_=next; pendingFormat_=format_->currentData().toString(); pendingQuality_=quality_;
             pendingPath_=pagePath(folder_->text(),prefix_->text(),digits_,pendingNumber_,pendingFormat_);
             if(!QFileInfo(folder_->text()).isDir()) throw std::runtime_error("Destination folder does not exist");
-            if(QFileInfo::exists(pendingPath_)) throw std::runtime_error("Destination file already exists; choose another number");
-            if(pendingNumber_>=next_->maximum()) throw std::runtime_error("Page number limit reached");
-        } catch(const std::exception& e) { status(QString::fromUtf8(e.what())); return; }
+            if(QFileInfo::exists(pendingPath_)) throw std::runtime_error("Destination file already exists; retry the scan");
+        } catch(const std::exception& e) { showError(QString::fromUtf8(e.what())); return; }
     }
     Request request{mode,dpiValues_[int(mode)],threshold_,{crop_.left(),crop_.top(),crop_.right(),crop_.bottom()},preview};
     previewRequest_=preview; cancelRequested_=false; state_=State::Scanning; worker_->arm();
-    status(preview?tr("Acquiring preview…"):tr("Scanning %1…").arg(modeText(mode))); updateControls();
+    activity(preview?tr("Acquiring preview…"):tr("Scanning %1…").arg(modeText(mode))); updateControls();
     const auto rotation=Rotation(rotation_->currentIndex()); const int number=pendingNumber_;
     QMetaObject::invokeMethod(worker_,[worker=worker_,request,rotation,number]{worker->scan(request,rotation,number);},Qt::QueuedConnection);
 }
 void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
     if(cancelRequested_ || cancelled || !error.isEmpty() || image.isNull()) {
-        state_=State::Ready; status(cancelRequested_ || cancelled?tr("Scan cancelled"):error.isEmpty()?tr("Empty image"):error); finishOrClose(); return;
+        state_=State::Ready; if(!cancelRequested_ && !cancelled) showError(error.isEmpty()?tr("Empty image"):error); finishOrClose(); return;
     }
-    if(previewRequest_) { preview_=std::move(image); state_=State::Ready; showPreview(); status(tr("Preview ready")); finishOrClose(); return; }
+    if(previewRequest_) { preview_=std::move(image); state_=State::Ready; showPreview(); finishOrClose(); return; }
     pending_=std::move(image); savePending();
 }
 void MainWindow::savePending() {
     if(pending_.isNull() || (state_!=State::Scanning && state_!=State::SaveFailed)) return;
-    state_=State::Saving; status(tr("Saving %1…").arg(QFileInfo(pendingPath_).fileName())); updateControls();
+    state_=State::Saving; activity(tr("Saving %1…").arg(QFileInfo(pendingPath_).fileName())); updateControls();
     QMetaObject::invokeMethod(worker_,[worker=worker_,image=pending_,path=pendingPath_,format=pendingFormat_,quality=pendingQuality_]{worker->save(image,path,format,quality);},Qt::QueuedConnection);
 }
 void MainWindow::onSaved(QString error) {
     if(!error.isEmpty()) {
-        state_=State::SaveFailed; showPage(); info_->setText(tr("Unsaved page — %1").arg(QFileInfo(pendingPath_).fileName())); status(error); finishOrClose(); return;
+        state_=State::SaveFailed; showPage(); info_->setText(tr("Unsaved page — %1").arg(QFileInfo(pendingPath_).fileName())); showError(error); finishOrClose(); return;
     }
     page_=std::move(pending_); pending_={};
-    const auto file=QFileInfo(pendingPath_); updatePageInfo(pendingPath_);
+    updatePageInfo(pendingPath_);
+    sequence_.reset(pendingNumber_);
     sequence_.saved(pendingPath_,pendingNumber_);
-    { const QSignalBlocker blocker(next_); next_->setValue(sequence_.next()); }
-    updateNextName();
-    state_=State::Ready; showPage(); status(tr("Saved %1").arg(file.fileName())); remember(); settings_.sync(); finishOrClose();
+    state_=State::Ready; showPage(); remember(); settings_.sync(); finishOrClose();
 }
 void MainWindow::deleteLast() {
-    if(state_!=State::Ready || sequence_.lastPath().isEmpty() || closing_) return;
-    state_=State::Removing; status(tr("Deleting last page…")); updateControls();
+    if(state_!=State::Ready || sequence_.lastPath().isEmpty() || closing_ || modalOpen_) return;
+    state_=State::Removing; activity(tr("Deleting last page…")); updateControls();
     QMetaObject::invokeMethod(worker_,[worker=worker_,path=sequence_.lastPath()]{worker->remove(path);},Qt::QueuedConnection);
 }
 void MainWindow::onRemoved(QString error) {
     if(error.isEmpty()) {
         sequence_.deleted();
-        { const QSignalBlocker blocker(next_); next_->setValue(sequence_.next()); }
-        updateNextName(); page_={}; pageInfo_.clear(); showPage(); remember(); settings_.sync(); status(tr("Last page deleted"));
+        page_={}; pageInfo_.clear(); showPage(); remember(); settings_.sync();
     }
-    else status(error);
+    else showError(error);
     state_=State::Ready; finishOrClose();
 }
-void MainWindow::showPreview() { if(preview_.isNull()) return; previewView_->setChecked(true); view_->showImage(preview_,true,bounds_,crop_); info_->setText(tr("Full-platen preview — 100 dpi")); updateControls(); }
+void MainWindow::showPreview() { if(preview_.isNull()) return; previewView_->setChecked(true); view_->showImage(preview_,true,bounds_,crop_); info_->setText(tr("Full-platen preview  |  %1 × %2 px  |  100 dpi").arg(preview_.width()).arg(preview_.height())); updateControls(); }
 void MainWindow::showPage() { pageView_->setChecked(true); if(state_==State::SaveFailed) {view_->showImage(pending_,false,{},{}); info_->setText(tr("Unsaved page"));} else { view_->showImage(page_,false,{},{}); info_->setText(pageInfo_); } updateControls(); }
 void MainWindow::finishOrClose() {
     updateControls();
-    if(!closing_ || shutdownStarted_) return;
-    if(state_==State::SaveFailed) { closing_=false; updateControls(); status(tr("Saving failed. Retry or discard the unsaved page before closing.")); return; }
+    if(!closing_ || shutdownStarted_ || modalOpen_) return;
+    if(state_==State::SaveFailed) { closing_=false; updateControls(); showError(tr("Saving failed. Retry or discard the unsaved page before closing.")); return; }
     if(state_!=State::Ready && state_!=State::Disconnected) return;
-    shutdownStarted_=true; timer_.stop(); status(tr("Closing scanner…"));
+    shutdownStarted_=true; timer_.stop(); activity(tr("Closing scanner…")); updateControls();
     QMetaObject::invokeMethod(worker_,&Worker::shutdown,Qt::QueuedConnection);
 }
 void MainWindow::closeEvent(QCloseEvent* e) {
-    if(shutdownComplete_) { settings_.setValue("geometry",saveGeometry()); settings_.setValue("portraitLayoutVersion",1); settings_.setValue("splitter",splitter_->saveState()); remember(); settings_.sync(); e->accept(); return; }
+    if(shutdownComplete_) { settings_.setValue("geometry",saveGeometry()); settings_.setValue("portraitLayoutVersion",2); settings_.setValue("splitter",splitter_->saveState()); remember(); settings_.sync(); e->accept(); return; }
     e->ignore();
-    if(state_==State::SaveFailed) { status(tr("Retry or discard the unsaved page before closing.")); return; }
+    if(modalOpen_) return;
+    if(state_==State::SaveFailed) { showError(tr("Retry or discard the unsaved page before closing.")); return; }
     closing_=true;
-    if(state_==State::Scanning) {cancelRequested_=true; worker_->cancel(); status(tr("Cancelling before closing…"));}
+    if(state_==State::Scanning) {cancelRequested_=true; worker_->cancel(); activity(tr("Cancelling before closing…"));}
     finishOrClose();
 }
 }

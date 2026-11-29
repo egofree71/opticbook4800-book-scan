@@ -37,11 +37,10 @@ private:
     void onRemoved(QString error);
     void showPreview();
     void showPage();
-    void status(QString text);
+    void activity(QString text);
+    void showError(const QString& text);
     void chooseFolder();
     void outputChanged();
-    void discoverOutputNumber();
-    void updateNextName();
     void finishOrClose();
     QSettings settings_;
     QThread thread_;
@@ -50,6 +49,7 @@ private:
     State state_=State::Disconnected;
     bool pollPending_=false, previewRequest_=false, cancelRequested_=false, closing_=false;
     bool modalOpen_=false;
+    QString lastPollError_;
     bool restoring_=false, shutdownStarted_=false, shutdownComplete_=false;
     QRectF bounds_, crop_;
     QImage preview_, page_, pending_;
@@ -61,7 +61,8 @@ private:
     std::array<QComboBox*,3> dpi_{};
     std::array<int,3> dpiValues_{300,300,300};
     int threshold_=128, digits_=4, quality_=95;
-    QSpinBox* next_;
+    QWidget* activityPanel_;
+    QLabel* activityLabel_;
     QSplitter* splitter_;
     QPushButton* preferences_;
     std::array<QPushButton*,3> manualRotation_{};
@@ -69,6 +70,6 @@ private:
     QComboBox *format_, *rotation_;
     QPushButton *connect_, *previewButton_, *previewView_, *pageView_, *cancel_, *remove_, *retry_, *discard_, *resetCrop_;
     std::array<QPushButton*,3> scanButtons_{};
-    QLabel *cropLabel_, *info_, *nextName_, *status_;
+    QLabel *cropLabel_, *info_;
 };
 }

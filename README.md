@@ -25,14 +25,14 @@ root. Close other SANE frontends and button pollers before starting it.
 
 1. Choose a destination folder, prefix, format,
    rotation and the resolution for each acquisition mode. The next number
-   is discovered from existing files with that prefix; it can be edited.
+   is discovered automatically before each scan from existing files with that prefix.
 2. Select **Acquire preview** to acquire the entire platen in color at 100 dpi.
    Move or resize the single rectangle. It is reused across subsequent scans.
 3. Press Color, Gray or B/W on the scanner (or in the application). A page
    is acquired, oriented, saved automatically and displayed. The file number
-   advances only on successful saving.
+   is based on the files actually saved, not a manually editable counter.
 4. Press Delete to permanently remove the most recent eligible file from this
-   session and reuse its number. The image display becomes empty; the crop
+   session and normally reuse its number (unless the directory has changed externally). The image display becomes empty; the crop
    and cached preview remain available.
 
 Use **Crop preview** and **Last page** to switch between the cached images
@@ -44,8 +44,11 @@ remains in physical platen orientation. Open **Preferences** for the number
 width, JPEG quality and binary threshold.
 Settings are retained across launches. No acquisition occurs on launch or
 while editing settings. PNG is the default; JPEG and optional TIFF are
-available. New acquisitions never overwrite existing files: choose a different next
-number, prefix or destination if a collision is reported.
+available. New acquisitions never overwrite existing files. Retry a scan after
+a collision; numbering will be rediscovered. A failed save retains the acquired
+page for retry at its original path or explicit discard.
+The image footer shows its metadata. An indeterminate activity indicator is
+centered over the image during work; operation failures appear in a dialog.
 
 This is an early development version. The initial version was exercised
 on the physical scanner by the project owner; this update has been tested

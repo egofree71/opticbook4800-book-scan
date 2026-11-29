@@ -11,6 +11,9 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QLineEdit>
+#include <QLabel>
+#include <QMessageBox>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
@@ -45,8 +48,12 @@ int main(int argc,char** argv) try {
     auto* color=widget<QPushButton>(window,"scan0"); auto* gray=widget<QPushButton>(window,"scan1"); auto* bw=widget<QPushButton>(window,"scan2");
     auto* preview=widget<QPushButton>(window,"previewButton"); auto* remove=widget<QPushButton>(window,"deleteLast");
     auto* cancel=widget<QPushButton>(window,"cancelScan"); auto* retry=widget<QPushButton>(window,"retrySave");
-    auto* next=widget<QSpinBox>(window,"nextNumber"); auto* folder=widget<QLineEdit>(window,"outputFolder");
+    require(!window.findChild<QSpinBox*>("nextNumber"),"Manual number field still present"); auto* folder=widget<QLineEdit>(window,"outputFolder");
     auto* prefix=widget<QLineEdit>(window,"outputPrefix");
+    auto next=[&]{return book::discoverNextNumber(folder->text(),prefix->text());};
+    auto* activity=widget<QWidget>(window,"activityPanel");
+    auto* progress=widget<QProgressBar>(window,"activityProgress");
+    auto* info=widget<QLabel>(window,"imageInfo");
     auto* cropView=widget<QPushButton>(window,"cropView"); auto* pageView=widget<QPushButton>(window,"pageView");
     auto* colorDpi=widget<QComboBox>(window,"dpi0");
     auto* rotateLeft=widget<QPushButton>(window,"rotate0");
@@ -55,13 +62,14 @@ int main(int argc,char** argv) try {
     auto* preferences=widget<QPushButton>(window,"preferences");
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
     until([&]{return color->isEnabled();},"Scanner did not open");
+    require(!activity->isVisible() && progress->minimum()==0 && progress->maximum()==0,"Incorrect idle progress");
     if(app.arguments().contains("--buttons")) {
-        until([&]{return QFile::exists(file(1)) && QFile::exists(file(2)) && next->value()==4;},"Scripted scans not completed");
-        until([&]{return next->value()==3 && !QFile::exists(file(3));},"Scripted Delete failed");
+        until([&]{return QFile::exists(file(1)) && QFile::exists(file(2)) && next()==4;},"Scripted scans not completed");
+        until([&]{return next()==3 && !QFile::exists(file(3));},"Scripted Delete failed");
         require(color->isEnabled() && !remove->isEnabled(),"Unexpected controls after deletion");
         std::cout<<"GUI physical-button workflow passed\n";
     } else {
-        require(next->value()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Unexpected automatic scan");
+        require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Unexpected automatic scan");
         require(colorDpi->currentText()=="300" && widget<QComboBox>(window,"dpi1")->currentText()=="300","Default resolutions");
         // Preferences are transactional and never start an acquisition.
         auto editPreferences=[&](bool accept,int digits,int quality,int threshold){
@@ -80,10 +88,11 @@ int main(int argc,char** argv) try {
         editPreferences(true,5,80,110);
         require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Preferences not committed");
         editPreferences(true,4,95,128);
-        require(QDir(output).entryList(QDir::Files).isEmpty() && next->value()==1,"Preferences triggered acquisition");
-        preview->click(); until([&]{return color->isEnabled();},"Preview failed");
-        require(QDir(output).entryList(QDir::Files).isEmpty() && next->value()==1 && cropView->isChecked() && !pageView->isEnabled(),"Preview consumed a page or view state incorrect");
-        color->click(); until([&]{return next->value()==2 && color->isEnabled();},"Color scan not saved");
+        require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1,"Preferences triggered acquisition");
+        preview->click(); require(activity->isVisible(),"Preview progress not shown"); until([&]{return color->isEnabled();},"Preview failed");
+        require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1 && cropView->isChecked() && !pageView->isEnabled(),"Preview consumed a page or view state incorrect");
+        color->click(); until([&]{return next()==2 && color->isEnabled();},"Color scan not saved");
+        require(!activity->isVisible() && info->text().contains("scan_0001.png") && info->text().contains("300 dpi"),"Missing saved image metadata or stale progress");
         QImage first(file(1)); require(first.size()==QSize(354,472),"Saved scan did not use the persisted crop");
         require(qRound(first.dotsPerMeterX()*0.0254)==300,"DPI metadata");
         require(pageView->isChecked() && cropView->isEnabled(),"Saved page did not select page view");
@@ -91,7 +100,7 @@ int main(int argc,char** argv) try {
         const auto originalWindowSize=window.size();
         rotateRight->click(); until([&]{return color->isEnabled();},"Manual rotation failed");
         require(QImage(file(1))==first.transformed(QTransform().rotate(90)),"Saved page not rotated right");
-        require(next->value()==2 && window.size()==originalWindowSize,"Rotation changed numbering or window size");
+        require(next()==2 && window.size()==originalWindowSize,"Rotation changed numbering or window size");
         rotateHalf->click(); until([&]{return color->isEnabled();},"Half rotation failed");
         require(QImage(file(1))==first.transformed(QTransform().rotate(-90)),"Saved page not rotated 180 degrees");
         rotateRight->click(); until([&]{return color->isEnabled();},"Return rotation failed");
@@ -99,8 +108,8 @@ int main(int argc,char** argv) try {
         rotateLeft->click(); until([&]{return color->isEnabled();},"Left rotation failed");
         rotateRight->click(); until([&]{return color->isEnabled();},"Inverse rotation failed");
         require(QImage(file(1))==first,"Inverse rotation changed image pixels");
-        cropView->click(); require(!rotateRight->isEnabled() && cropView->isChecked() && color->isEnabled() && next->value()==2,"Cached preview triggered a scan");
-        pageView->click(); require(pageView->isChecked() && color->isEnabled() && next->value()==2,"Cached page triggered a scan");
+        cropView->click(); require(!rotateRight->isEnabled() && cropView->isChecked() && color->isEnabled() && next()==2,"Cached preview triggered a scan");
+        pageView->click(); require(pageView->isChecked() && color->isEnabled() && next()==2,"Cached page triggered a scan");
         cropView->click();
         auto* view=widget<book::ImageView>(window,"imageView");
         // Resize the right edge of the single rectangle by a known screen displacement.
@@ -113,32 +122,37 @@ int main(int argc,char** argv) try {
         QTest::mouseRelease(view,Qt::LeftButton,Qt::NoModifier,edge+QPoint(20,0));
         const auto edited=QSettings().value("crop").toRectF();
         require(edited.width()>30 && edited.height()==40,"Crop resize was not persisted");
-        gray->click(); until([&]{return next->value()==3 && color->isEnabled();},"Gray scan not saved");
+        gray->click(); until([&]{return next()==3 && color->isEnabled();},"Gray scan not saved");
         require(QImage(file(2)).width()>first.width(),"Edited crop was not used by scan");
-        bw->click(); until([&]{return next->value()==4 && color->isEnabled();},"B&W scan not saved");
+        bw->click(); until([&]{return next()==4 && color->isEnabled();},"B&W scan not saved");
         QImage mono(file(3)); require(!mono.isNull() && mono.depth()==1,"B&W format not packed");
-        remove->click(); until([&]{return next->value()==3 && color->isEnabled();},"Delete did not roll back number");
+        remove->click(); until([&]{return next()==3 && color->isEnabled();},"Delete did not roll back number");
         require(!QFile::exists(file(3)) && !remove->isEnabled() && !pageView->isEnabled(),"Deleted page still present or repeated deletion enabled");
-        bw->click(); until([&]{return next->value()==4 && color->isEnabled();},"Rescan failed");
+        bw->click(); until([&]{return next()==4 && color->isEnabled();},"Rescan failed");
         require(QImage(file(3))==mono,"Rescan did not preserve orientation");
         color->click(); cancel->click(); until([&]{return color->isEnabled();},"Cancel did not finish");
-        require(next->value()==4 && !QFile::exists(file(4)),"Cancellation committed a page");
-        next->setValue(1); color->click(); QTest::qWait(300);
-        require(next->value()==1 && QImage(file(1))==first,"Existing file overwritten");
-        prefix->setText("book_"); require(next->value()==1 && !remove->isEnabled(),"New prefix did not reset numbering");
+        require(next()==4 && !QFile::exists(file(4)),"Cancellation committed a page");
+        // External additions must be discovered at the next scan, not only on settings changes.
+        require(QFile::copy(file(1),file(8)),"External fixture file");
+        color->click(); until([&]{return QFile::exists(file(9)) && color->isEnabled();},"External file not discovered");
+        require(QImage(file(1))==first && QImage(file(8))==first && !QFile::exists(file(4)),"Existing file overwritten or stale counter used");
+        remove->click(); until([&]{return !QFile::exists(file(9)) && color->isEnabled();},"Delete after external file failed");
+        prefix->setText("book_"); require(next()==1 && !remove->isEnabled(),"New prefix did not reset numbering");
         require(colorDpi->isEditable() && colorDpi->findText("600")>=0,"Resolution presets missing");
         colorDpi->setEditText("325"); color->click();
-        until([&]{return next->value()==2 && color->isEnabled();},"Custom resolution scan failed");
+        until([&]{return next()==2 && color->isEnabled();},"Custom resolution scan failed");
         const QImage custom(QDir(output).filePath("book_0001.png"));
         require(!custom.isNull() && qRound(custom.dotsPerMeterX()*0.0254)==325,"Custom resolution was not used");
-        prefix->setText("scan_"); require(next->value()==4,"Returning to an existing prefix did not discover next number");
+        prefix->setText("scan_"); require(next()==9,"Returning to an existing prefix did not discover next number");
         colorDpi->setCurrentIndex(colorDpi->findText("300"));
         const auto failure=dir.filePath("failure"); require(QDir().mkpath(failure),"Failure fixture directory");
-        folder->setText(failure); require(next->value()==1,"New folder did not reset numbering"); color->click(); require(QDir().rmdir(failure),"Cannot remove fixture directory");
-        until([&]{return retry->isVisible();},"Save error did not retain page");
-        require(next->value()==1 && !color->isEnabled(),"Save error advanced number or enabled scan");
+        folder->setText(failure); require(next()==1,"New folder did not reset numbering"); color->click(); require(QDir().rmdir(failure),"Cannot remove fixture directory");
+        until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Save failure did not show error dialog");
+        require(!activity->isVisible() && retry->isVisible(),"Save error did not retain page or hide progress");
+        window.findChild<QMessageBox*>("operationError")->accept();
+        require(next()==1 && !color->isEnabled(),"Save error advanced number or enabled scan");
         require(QDir().mkpath(failure),"Cannot repair failure fixture"); retry->click();
-        until([&]{return next->value()==2 && color->isEnabled();},"Retry did not save pending image");
+        until([&]{return next()==2 && color->isEnabled();},"Retry did not save pending image");
         require(QFile::exists(QDir(failure).filePath("scan_0001.png")),"Retry file missing");
         std::cout<<"GUI preview, scans, crop, deletion, retry, cancel and collision checks passed\n";
     }

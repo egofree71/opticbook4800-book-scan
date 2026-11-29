@@ -28,15 +28,16 @@ Post-processing is left to external applications such as ScanTailor.
 - Zoom and pan in both views. The preview remains unrotated, independent of
   output rotation. No scan or processing is triggered by adjusting settings.
 - Output settings: existing destination directory, prefix, minimum number
-  width, next number, PNG/JPEG/optional TIFF, JPEG quality, rotation.
+  width, PNG/JPEG/optional TIFF, JPEG quality, rotation.
   Keep the number width, JPEG quality and binary threshold in Preferences;
   apply changes only on acceptance, and provide a restore-defaults action.
   No acquisition or button-triggered action while the dialog is open.
-- On startup and when folder, prefix, number width or format changes, discover
+- Before each final acquisition, discover
   the highest existing numeric suffix for the exact prefix across PNG, JPEG
   and TIFF extensions (case-insensitive) and number widths. Start at one if
-  there are no matches. Allow manual override for filling a gap. Do not reuse
-  gaps automatically or silently renumber at acquisition time.
+  there are no matches. No manual override, next-number field or next-file
+  label. Do not fill gaps automatically. The selected number is fixed for
+  the acquisition and any save retry.
 - Rotation options: none, clockwise 90°, counterclockwise 90°, 180° for even
   or odd output numbers. Alternating rotation follows the actual file number,
   not a separate toggle. Changing the rotation affects future acquisitions.
@@ -51,15 +52,21 @@ Post-processing is left to external applications such as ScanTailor.
   rotation is an explicit replacement of the eligible page only. Advance the number only after successful
   file publication. An acquisition cancellation or failure consumes no number.
 - Delete (physical or GUI) permanently removes the last successfully saved
-  eligible page, clears its display, and restores that page's number only on
-  successful removal. The next scan uses the same orientation if the rotation
-  setting has not changed. Preserve the crop and scan settings.
+  eligible page and clears its display only on successful removal. The next
+  scan rediscovers the highest remaining number, normally reusing the deleted
+  number and orientation when the directory and rotation setting are unchanged. Preserve the crop and scan settings.
 - Initial implementation: only the most recent file from the current output
   sequence and running session is eligible for deletion. Changing the folder,
-  prefix, digit count, format or next number clears that target. Do not infer
+  prefix, digit count or format clears that target. Do not infer
   deletion targets from existing files in a directory or after restart.
 - Save failure: retain the oriented image in memory, block new acquisitions,
   offer retry at the same path or explicit discard. No number is consumed.
+- Keep view selection, zoom and manual rotation controls in the right panel.
+  Reserve the footer for image metadata (filename, mode, pixel dimensions,
+  DPI and file size for a saved page). Do not show a permanent operation log.
+  Show an indeterminate activity indicator centered over the image while
+  working, and a dismissible dialog for operation errors. Suppress repeated
+  identical polling errors until a successful poll or a different error.
 - Store output, rotation, crop, acquisition settings and window geometry
   using QSettings. Start with PNG and 300 dpi per mode; derive the next number
   from the files rather than persisting a stale global counter.
