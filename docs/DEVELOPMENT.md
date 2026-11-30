@@ -5,6 +5,13 @@ Development dependencies: a C++17 compiler, CMake 3.20, pkg-config, Qt 6
 Widgets and Test (when tests are built), libsane; JPEG/TIFF image plugins
 for their optional formats. No driver headers are included by the app.
 
+The toolbar SVGs in `resources/icons` are artwork supplied by the project
+owner, created in a ChatGPT conversation. Their 96 × 96 PNG counterparts
+are embedded fallbacks for Qt installations without SVG rendering. If an
+SVG changes, regenerate its matching PNG (for example with the optional
+CairoSVG command `cairosvg icon.svg -o icon.png -W 96 -H 96`). CairoSVG is
+not a build or runtime dependency.
+
 ## Offline tests
 
 ```sh
@@ -45,7 +52,10 @@ error and retry, I/O fault guidance, power-off/on recovery, and window shutdown,
 The GUI test also covers preference acceptance/cancellation, default color/gray
 resolution, manual rotation of saved pages (including inverse rotations),
 unchanged numbering/window size and disabling rotation in the preview view.
-The GUI smoke test checks the centered activity spinner, its animation during
+The GUI smoke test checks the twelve toolbar actions and separators, icon
+rendering (including disabled state), tooltips, removal of the old buttons,
+actual zoom/fit/100% operations and the busy interlock on toolbar commands.
+It also checks the centered activity spinner, its animation during
 gated partial delivery, its disappearance and timer stop on completion, and
 saved image metadata. It uses temporary settings and output files. The in-flight cancellation test
 holds the simulated main transfer for 500 ms and checks that scan controls

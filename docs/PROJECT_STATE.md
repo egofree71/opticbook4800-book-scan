@@ -1,5 +1,16 @@
 # Project state
 
+## Version 0.1.11 — primary action toolbar
+
+Move the twelve primary commands to a fixed top icon toolbar: zoom in/out,
+fit, actual size, three manual rotations, three acquisition modes, deletion
+and Settings. Group actions with separators, use 32-logical-pixel icons and
+tooltips, and retain the existing command eligibility rules. Preserve the
+right-hand scan/output settings, preview/crop actions, cached view switches,
+Cancel and conditional save recovery. Embed the owner-supplied SVGs and
+96-pixel PNG fallbacks; no new build or runtime dependency. No changes to
+acquisition, file handling, spinner or driver.
+
 ## Version 0.1.10 — continuous activity spinner
 
 Replace the central text/progress-bar panel with a 64-logical-pixel translucent
@@ -88,13 +99,29 @@ to 300 dpi; existing saved values remain intact. Manual 90° left/right and
 180° rotations update only the eligible last saved page, without a scan or a
 number change. The preview remains in physical platen orientation.
 
-View controls now sit in the right panel. When idle, only image metadata remains below
+Cached view switches sit in the right panel; zoom, manual rotation, scan
+modes, deletion and Settings are in the top toolbar. When idle, only image metadata remains below
 the image; the status bar and next-number/next-file controls are removed.
 A small translucent spinner indicates activity through progressive delivery,
 saving and backend release; the footer shows the operation and row progress. Errors are shown in dialogs. The file number is rediscovered from the output directory
 before every final scan, including changes made outside the application.
 
 ## Validation
+
+- **0.1.11 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
+  on Debian 13 x86-64 with the `interruptible-restart` simulation backend.
+  Two complete CTest runs passed (three suites and seventeen isolated
+  integration executable runs per suite; final run 24.22 s with
+  `QT_IMAGEIO_MAXALLOC=128`). The GUI checks twelve actual toolbar action
+  widgets, order/separators, icon rendering in normal/disabled modes,
+  tooltips, absence of duplicate legacy buttons, zoom/fit/100% operations
+  on a cached preview and command interlocks during extended backend return.
+  Existing scan, rotation, deletion, preferences, save recovery and
+  cancellation scenarios pass through the new controls. The test environment
+  lacks the Qt 6 SVG plugin, so the embedded PNG fallback is exercised;
+  native SVG rendering and target Linux Mint appearance remain unverified.
+  No driver changes. The owner has not yet reported a separate physical
+  validation of 0.1.10 or 0.1.11.
 
 - **0.1.10 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
   on Debian 13 x86-64 using the `interruptible-restart` simulation backend.
@@ -244,8 +271,9 @@ before every final scan, including changes made outside the application.
 
 ## Next priorities
 
-Check the 0.1.10 spinner through preparation, live receipt, saving and backend
-release on Linux Mint, including cancellation and preview. Continue
+Check toolbar appearance and command availability on Linux Mint, including
+the spinner through preparation, live receipt, saving and backend release
+if not yet validated. Continue
 frontend development based on physical usage feedback. Validate remaining
 ordinary workflow and long scanning sessions as needed. No full driver
 validation campaign is needed unless a relevant problem arises.

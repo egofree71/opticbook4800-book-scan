@@ -25,7 +25,11 @@ all hardware operations and scanner recovery.
   display coordinates and millimeters. The window uses the platen portrait
   ratio for its initial viewport, and stores subsequent user geometry and
   splitter position. Preferences stage infrequently used settings until OK.
-  View controls sit in the right panel. `ActivitySpinner` is a 64-logical-pixel
+  The fixed top `QToolBar` owns twelve `QAction` objects for zoom, rotation,
+  scan modes, deletion and preferences. `updateControls()` remains the single
+  source of their eligibility. The supplied SVG artwork and raster fallbacks
+  are embedded through Qt resources. View switching, crop/preview, Cancel
+  and save recovery remain in the right panel. `ActivitySpinner` is a 64-logical-pixel
   transparent child centered over the image, with 12 rounded segments and
   its own GUI-thread timer (83 ms interval, stopped while hidden). The timer
   requests only the small widget's repaint; it neither copies the image nor

@@ -7,6 +7,9 @@
 #include <cstring>
 #include <unistd.h>
 #include <QApplication>
+#include <QAction>
+#include <QToolBar>
+#include <QToolButton>
 #include <QComboBox>
 #include <QDir>
 #include <QDialog>
@@ -62,6 +65,13 @@ void until(const std::function<bool()>& predicate,const char* message,int timeou
 template<class T> T* widget(book::MainWindow& window,const char* name) {
     auto* child=window.findChild<T*>(name); require(child,"Missing test widget"); return child;
 }
+QToolButton* toolbarButton(book::MainWindow& window, const char* name) {
+    auto* toolbar = widget<QToolBar>(window, "mainToolbar");
+    auto* action = widget<QAction>(window, name);
+    auto* button = qobject_cast<QToolButton*>(toolbar->widgetForAction(action));
+    require(button && button->defaultAction() == action, "Missing toolbar button");
+    return button;
+}
 int main(int argc,char** argv) try {
     // A separate simulation state directory is mandatory. Never run this test on hardware.
     require(qEnvironmentVariableIsSet("OPTICBOOK4800_SIM_STATE_DIR"),"Simulation state directory required");
@@ -103,8 +113,8 @@ int main(int argc,char** argv) try {
         std::cout << "Startup failure and clean exit passed\n";
         return 0;
     }
-    auto* color=widget<QPushButton>(window,"scan0"); auto* gray=widget<QPushButton>(window,"scan1"); auto* bw=widget<QPushButton>(window,"scan2");
-    auto* preview=widget<QPushButton>(window,"previewButton"); auto* remove=widget<QPushButton>(window,"deleteLast");
+    auto* color=toolbarButton(window,"scan0"); auto* gray=toolbarButton(window,"scan1"); auto* bw=toolbarButton(window,"scan2");
+    auto* preview=widget<QPushButton>(window,"previewButton"); auto* remove=toolbarButton(window,"deleteLast");
     auto* cancel=widget<QPushButton>(window,"cancelScan"); auto* retry=widget<QPushButton>(window,"retrySave");
     require(!window.findChild<QSpinBox*>("nextNumber"),"Manual number field still present"); auto* folder=widget<QLineEdit>(window,"outputFolder");
     auto* prefix=widget<QLineEdit>(window,"outputPrefix");
@@ -118,15 +128,36 @@ int main(int argc,char** argv) try {
     auto* info=widget<QLabel>(window,"imageInfo");
     auto* cropView=widget<QPushButton>(window,"cropView"); auto* pageView=widget<QPushButton>(window,"pageView");
     auto* colorDpi=widget<QComboBox>(window,"dpi0");
-    auto* rotateLeft=widget<QPushButton>(window,"rotate0");
-    auto* rotateRight=widget<QPushButton>(window,"rotate1");
-    auto* rotateHalf=widget<QPushButton>(window,"rotate2");
-    auto* preferences=widget<QPushButton>(window,"preferences");
+    auto* rotateLeft=toolbarButton(window,"rotate0");
+    auto* rotateRight=toolbarButton(window,"rotate1");
+    auto* rotateHalf=toolbarButton(window,"rotate2");
+    auto* preferences=toolbarButton(window,"preferences");
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
     until([&]{return color->isEnabled();},"Scanner did not open");
     require(window.isVisible() && exit.isEmpty(), "Main window did not open after connection");
     require(!cropView->isEnabled() && !pageView->isEnabled(), "Startup acquired an image");
     require(spinnerIdle(),"Incorrect idle progress");
+    // Test the actual action widgets, including icon rendering without an SVG plugin.
+    auto* toolbar = widget<QToolBar>(window, "mainToolbar");
+    require(toolbar->iconSize()==QSize(32,32) && toolbar->toolButtonStyle()==Qt::ToolButtonIconOnly &&
+            window.toolBarArea(toolbar)==Qt::TopToolBarArea && !toolbar->isMovable() && !toolbar->isFloatable() && !toolbar->toggleViewAction()->isVisible(),
+            "Incorrect toolbar placement or style");
+    const QStringList expected{"zoomIn", "zoomOut", "zoomFit", "zoomActual", "|",
+                               "rotate0", "rotate1", "rotate2", "|", "scan0", "scan1", "scan2",
+                               "|", "deleteLast", "|", "preferences"};
+    QStringList names;
+    for (auto* action : toolbar->actions()) {
+        if (action->isSeparator()) {
+            names << "|";
+            continue;
+        }
+        names << action->objectName();
+        require(!action->toolTip().isEmpty() && !action->icon().pixmap(32,32).isNull() &&
+                !action->icon().pixmap(32,32,QIcon::Disabled).isNull(), "Missing toolbar artwork or tooltip");
+        require(!window.findChild<QPushButton*>(action->objectName()), "Duplicate legacy action button");
+    }
+    require(names==expected, "Incorrect toolbar order or grouping");
+
     if (app.arguments().contains("--return-success")) {
         // Hold only the reported software status; the underlying simulation
         // still runs its normal acquisition, EOF, save and HOME sequence.
@@ -139,7 +170,8 @@ int main(int argc,char** argv) try {
         const int returningReads = busyReads.load();
         until([&]{return busyReads.load() > returningReads;}, "Busy status not polled again");
         require(!color->isEnabled() && !gray->isEnabled() && !bw->isEnabled() &&
-                !preview->isEnabled() && !remove->isEnabled(), "Commands enabled during successful return");
+                !preview->isEnabled() && !remove->isEnabled() && !preferences->isEnabled() &&
+                !rotateLeft->isEnabled() && toolbarButton(window,"zoomIn")->isEnabled(), "Incorrect commands during successful return");
         require(spinnerActive() && pageView->isEnabled() && info->text().contains("scan_0001.png"),
                 "Successful return lost spinner or committed page");
         const auto returnFrame=activity->grab().toImage();
@@ -384,6 +416,17 @@ int main(int argc,char** argv) try {
         pageView->click(); require(pageView->isChecked() && color->isEnabled() && next()==2,"Cached page triggered a scan");
         cropView->click();
         auto* view=widget<book::ImageView>(window,"imageView");
+        // The four actual toolbar buttons must operate on the cached preview.
+        const auto fitImage = view->grab().toImage();
+        toolbarButton(window,"zoomIn")->click();
+        require(view->grab().toImage()!=fitImage,"Zoom in did not change preview");
+        const auto enlarged = view->grab().toImage();
+        toolbarButton(window,"zoomOut")->click();
+        require(view->grab().toImage()!=enlarged,"Zoom out did not change preview");
+        toolbarButton(window,"zoomActual")->click();
+        require(view->grab().toImage()!=fitImage,"100% did not change preview");
+        toolbarButton(window,"zoomFit")->click();
+        require(view->grab().toImage()==fitImage && next()==2,"Fit did not restore preview or changed numbering");
         // Resize the right edge of the single rectangle by a known screen displacement.
         std::cout<<"Portrait viewport: "<<view->width()<<" x "<<view->height()<<"; window: "<<window.width()<<" x "<<window.height()<<"\n";
         // The simulation preview is 850 x 1170 pixels for the nominal

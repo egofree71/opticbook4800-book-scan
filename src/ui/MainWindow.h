@@ -6,7 +6,7 @@
 #include <QTimer>
 #include <QSettings>
 #include <array>
-class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
+class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
 namespace book {
 class ActivitySpinner;
 /**
@@ -46,6 +46,8 @@ private:
      */
     enum class State { Connecting, Stopping, Ready, Scanning, Returning, Saving, SaveFailed, Removing, Rotating };
     void buildUi();
+    /// Install the fixed toolbar after constructing the image view.
+    void buildToolbar();
     /// Restore and sanitize persisted settings without acquiring an image.
     void restoreSettings();
     /// Apply the one-time portrait viewport layout, unless maximized/fullscreen.
@@ -144,19 +146,20 @@ private:
     int pendingQuality_=95; ///< JPEG quality snapshot retained for save retry.
     ImageView* view_;
     QWidget* scanSettings_; QWidget* outputSettings_;
-    std::array<QPushButton*,4> navigation_{};
+    std::array<QAction*,4> navigationActions_{};
     std::array<QComboBox*,3> dpi_{};
     std::array<int,3> dpiValues_{300,300,300};
     int threshold_=128, digits_=4, quality_=95;
     ActivitySpinner* spinner_;
     QString activityText_; ///< Current operation name, used for row-progress text.
     QSplitter* splitter_;
-    QPushButton* preferences_;
-    std::array<QPushButton*,3> manualRotation_{};
+    QAction* settingsAction_;
+    QAction* deleteAction_;
+    std::array<QAction*,3> rotationActions_{};
     QLineEdit *folder_, *prefix_;
     QComboBox *format_, *rotation_;
-    QPushButton *previewButton_, *previewView_, *pageView_, *cancel_, *remove_, *retry_, *discard_, *resetCrop_;
-    std::array<QPushButton*,3> scanButtons_{};
+    QPushButton *previewButton_, *previewView_, *pageView_, *cancel_, *retry_, *discard_, *resetCrop_;
+    std::array<QAction*,3> scanActions_{};
     QLabel *cropLabel_, *info_;
 };
 }

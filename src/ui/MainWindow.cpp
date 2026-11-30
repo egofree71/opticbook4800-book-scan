@@ -4,6 +4,10 @@
 #include "MainWindow.h"
 #include "ActivitySpinner.h"
 #include <QCloseEvent>
+#include <QAction>
+#include <QIcon>
+#include <QResource>
+#include <QToolBar>
 #include <QButtonGroup>
 #include <QIntValidator>
 #include <QLocale>
@@ -29,8 +33,23 @@
 #include <algorithm>
 #include <cmath>
 
+// Explicit registration also pulls the resource object out of the static UI library.
+static void initializeToolbarResources() {
+    Q_INIT_RESOURCE(toolbar);
+}
+
 namespace book {
 namespace {
+QIcon toolbarIcon(const QString& name) {
+    const QString path = QStringLiteral(":/toolbar/") + name;
+    QIcon icon(path + QStringLiteral(".svg"));
+    // Minimal Qt installations may lack the SVG icon engine. Use the embedded
+    // high-resolution raster of the same artwork if vector rendering fails.
+    if (icon.pixmap(32, 32).isNull())
+        icon = QIcon(path + QStringLiteral(".png"));
+    return icon;
+}
+
 QSpinBox* spin(int min,int max,int value,QWidget* parent) {
     auto* box=new QSpinBox(parent);
     box->setRange(min,max);
@@ -169,7 +188,6 @@ void MainWindow::buildUi() {
     panel->setMinimumWidth(280);
     auto* viewTools=new QGroupBox(tr("View"),panel);
     auto* viewLayout=new QVBoxLayout(viewTools);
-    auto* tools=new QHBoxLayout;
     previewView_=new QPushButton(tr("Crop preview"),display);
     pageView_=new QPushButton(tr("Last page"),display);
     previewView_->setObjectName("cropView");
@@ -187,17 +205,6 @@ void MainWindow::buildUi() {
     viewButtons->addWidget(previewView_);
     viewButtons->addWidget(pageView_);
     viewLayout->addLayout(viewButtons);
-    auto* minus=new QPushButton(tr("−"),display);
-    auto* plus=new QPushButton(tr("+"),display);
-    auto* fit=new QPushButton(tr("Fit"),display);
-    auto* actual=new QPushButton(tr("100%"),display);
-    navigation_={minus,plus,fit,actual};
-    for(auto* button:navigation_) {
-        button->setMinimumWidth(36);
-        button->setMaximumWidth(60);
-        tools->addWidget(button);
-    }
-    viewLayout->addLayout(tools);
     view_=new ImageView(display);
     view_->setObjectName("imageView");
     left->addWidget(view_,1);
@@ -208,21 +215,6 @@ void MainWindow::buildUi() {
     spinner_->setObjectName("activitySpinner");
     overlay->addWidget(spinner_,0,0,Qt::AlignCenter);
     spinner_->hide();
-    auto* pageTools=new QHBoxLayout;
-    const std::array<int,3> angles{-90,90,180};
-    const std::array<QString,3> labels{tr("↶ 90°"),tr("↷ 90°"),tr("180°")};
-    for(int i=0;i<3;++i) {
-        auto* button=new QPushButton(labels[i],display);
-        manualRotation_[i]=button;
-        button->setObjectName(QString("rotate%1").arg(i));
-        button->setToolTip(tr("Rotate the last saved page by %1 degrees and update its file").arg(angles[i]));
-        button->setMaximumWidth(66);
-        pageTools->addWidget(button);
-        connect(button,&QPushButton::clicked,this,[this,angle=angles[i]]{
-            rotateLast(angle);
-        });
-    }
-    viewLayout->addLayout(pageTools);
     info_=new QLabel(display);
     info_->setObjectName("imageInfo");
     info_->setTextFormat(Qt::PlainText);
@@ -231,14 +223,6 @@ void MainWindow::buildUi() {
     left->addWidget(info_);
     connect(previewView_,&QPushButton::clicked,this,&MainWindow::showPreview);
     connect(pageView_,&QPushButton::clicked,this,&MainWindow::showPage);
-    connect(minus,&QPushButton::clicked,this,[this]{
-        view_->zoom(1/1.25);
-    });
-    connect(plus,&QPushButton::clicked,this,[this]{
-        view_->zoom(1.25);
-    });
-    connect(fit,&QPushButton::clicked,view_,&ImageView::fit);
-    connect(actual,&QPushButton::clicked,view_,&ImageView::actualSize);
     connect(view_,&ImageView::cropChanged,this,[this](QRectF crop){
         crop_=crop;
         updateCropLabel();
@@ -336,26 +320,13 @@ void MainWindow::buildUi() {
         remember();
     });
     right->addWidget(output);
-    auto* buttons=new QHBoxLayout;
-    for(int i=0;i<3;++i) {
-        scanButtons_[i]=new QPushButton(i==2?tr("B&&W"):modeText(Mode(i)),panel);
-        scanButtons_[i]->setObjectName(QString("scan%1").arg(i));
-        buttons->addWidget(scanButtons_[i]);
-        connect(scanButtons_[i],&QPushButton::clicked,this,[this,i]{
-            startScan(Mode(i));
-        });
-    }
-    right->addLayout(buttons);
-    remove_=new QPushButton(tr("Delete last page"),panel);
-    remove_->setObjectName("deleteLast");
     cancel_=new QPushButton(tr("Cancel scan"),panel);
     cancel_->setObjectName("cancelScan");
     retry_=new QPushButton(tr("Retry saving"),panel);
     retry_->setObjectName("retrySave");
     discard_=new QPushButton(tr("Discard unsaved page"),panel);
     discard_->setObjectName("discardPage");
-    for(auto* b:{remove_,cancel_,retry_,discard_}) right->addWidget(b);
-    connect(remove_,&QPushButton::clicked,this,&MainWindow::deleteLast);
+    for(auto* b:{cancel_,retry_,discard_}) right->addWidget(b);
     connect(cancel_,&QPushButton::clicked,this,[this]{
         if(state_==State::Scanning){
             cancelRequested_=true;
@@ -372,13 +343,68 @@ void MainWindow::buildUi() {
     });
     right->addWidget(viewTools);
     right->addStretch();
-    preferences_=new QPushButton(tr("Preferences…"),panel);
-    preferences_->setObjectName("preferences");
-    right->addWidget(preferences_);
-    connect(preferences_,&QPushButton::clicked,this,&MainWindow::showPreferences);
+    buildToolbar();
     splitter->setStretchFactor(0,1);
     splitter->setStretchFactor(1,0);
     splitter->setSizes({530,310});
+}
+void MainWindow::buildToolbar() {
+    initializeToolbarResources();
+    auto* toolbar = new QToolBar(tr("Actions"), this);
+    toolbar->setObjectName("mainToolbar");
+    toolbar->setMovable(false);
+    toolbar->setFloatable(false);
+    // These are the only copies of the primary commands. Do not offer hiding them.
+    toolbar->toggleViewAction()->setVisible(false);
+    toolbar->setIconSize(QSize(32, 32));
+    toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    addToolBar(Qt::TopToolBarArea, toolbar);
+
+    auto addAction = [toolbar](const QString& name, const char* iconName, const QString& text) {
+        auto* action = toolbar->addAction(toolbarIcon(QString::fromLatin1(iconName)), text);
+        action->setObjectName(name);
+        action->setToolTip(text);
+        return action;
+    };
+
+    auto* plus = addAction("zoomIn", "zoom-in", tr("Zoom in"));
+    auto* minus = addAction("zoomOut", "zoom-out", tr("Zoom out"));
+    auto* fit = addAction("zoomFit", "zoom-fit", tr("Fit image to window"));
+    auto* actual = addAction("zoomActual", "zoom-100", tr("Actual size (100%)"));
+    navigationActions_ = {plus, minus, fit, actual};
+    connect(plus, &QAction::triggered, this, [this]{ view_->zoom(1.25); });
+    connect(minus, &QAction::triggered, this, [this]{ view_->zoom(1 / 1.25); });
+    connect(fit, &QAction::triggered, view_, &ImageView::fit);
+    connect(actual, &QAction::triggered, view_, &ImageView::actualSize);
+
+    toolbar->addSeparator();
+    const std::array<int, 3> angles{-90, 90, 180};
+    const std::array<const char*, 3> rotationIcons{"rotate-left", "rotate-right", "rotate-180"};
+    const std::array<QString, 3> rotationLabels{
+        tr("Rotate last page 90° left"), tr("Rotate last page 90° right"), tr("Rotate last page 180°")};
+    for (int i = 0; i < 3; ++i) {
+        const auto name = QStringLiteral("rotate%1").arg(i);
+        auto* action = addAction(name, rotationIcons[i], rotationLabels[i]);
+        rotationActions_[i] = action;
+        connect(action, &QAction::triggered, this, [this, angle = angles[i]]{ rotateLast(angle); });
+    }
+
+    toolbar->addSeparator();
+    const std::array<const char*, 3> scanIcons{"scan-color", "scan-grayscale", "scan-black-white"};
+    const std::array<QString, 3> scanLabels{tr("Scan in color"), tr("Scan in grayscale"), tr("Scan in black and white")};
+    for (int i = 0; i < 3; ++i) {
+        const auto name = QStringLiteral("scan%1").arg(i);
+        auto* action = addAction(name, scanIcons[i], scanLabels[i]);
+        scanActions_[i] = action;
+        connect(action, &QAction::triggered, this, [this, i]{ startScan(Mode(i)); });
+    }
+
+    toolbar->addSeparator();
+    deleteAction_ = addAction("deleteLast", "delete", tr("Delete last page"));
+    connect(deleteAction_, &QAction::triggered, this, &MainWindow::deleteLast);
+    toolbar->addSeparator();
+    settingsAction_ = addAction("preferences", "settings", tr("Settings"));
+    connect(settingsAction_, &QAction::triggered, this, &MainWindow::showPreferences);
 }
 void MainWindow::compactInitialLayout() {
     // Preserve the height; size the initial viewport to a portrait platen.
@@ -533,18 +559,18 @@ void MainWindow::updateControls() {
     previewButton_->setEnabled(ready);
     resetCrop_->setEnabled(ready);
     view_->setCropEditable(ready);
-    for(auto* b:scanButtons_) b->setEnabled(ready);
-    remove_->setEnabled(ready && lastPageEligible_);
+    for(auto* action:scanActions_) action->setEnabled(ready);
+    deleteAction_->setEnabled(ready && lastPageEligible_);
     cancel_->setEnabled(state_==State::Scanning && !cancelRequested_ && !closing_);
     retry_->setVisible(state_==State::SaveFailed);
     discard_->setVisible(state_==State::SaveFailed);
-    preferences_->setEnabled(ready);
-    for(auto* b:manualRotation_) b->setEnabled(ready && pageView_->isChecked() && !page_.isNull() && lastPageEligible_);
+    settingsAction_->setEnabled(ready);
+    for(auto* action:rotationActions_) action->setEnabled(ready && pageView_->isChecked() && !page_.isNull() && lastPageEligible_);
     const bool canNavigate=state_!=State::Scanning && state_!=State::Saving &&
         !(state_==State::Returning && interruptedReturn_);
     previewView_->setEnabled(canNavigate && !preview_.isNull());
     pageView_->setEnabled(canNavigate && (!page_.isNull() || state_==State::SaveFailed));
-    for(auto* button:navigation_) button->setEnabled(canNavigate);
+    for(auto* action:navigationActions_) action->setEnabled(canNavigate);
     view_->setNavigationEnabled(canNavigate);
 }
 void MainWindow::updateCropLabel() {

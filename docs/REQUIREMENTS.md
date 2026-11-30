@@ -35,6 +35,11 @@ Post-processing is left to external applications such as ScanTailor.
 - Optimize the initial window and viewport for a portrait full-platen image.
   Fit landscape images inside the same viewport without widening the window.
   Keep manual window resizing and remember the window and splitter geometry.
+- Keep the twelve primary actions in a top icon toolbar: zoom in/out, fit,
+  actual size, manual rotations, three scan modes, deletion and Settings.
+  Use tooltips and preserve the existing command interlocks. Keep scan/output
+  settings, preview/crop, cached view selection, cancellation and save recovery
+  in the right panel for this layout iteration.
 - Zoom and pan in both views. The preview remains unrotated, independent of
   output rotation. No scan or processing is triggered by adjusting settings.
 - Output settings: existing destination directory, prefix, minimum number

@@ -1,0 +1,28 @@
+<RCC>
+    <qresource prefix="/toolbar">
+        <file alias="delete.png">icons/delete.png</file>
+        <file alias="delete.svg">icons/delete.svg</file>
+        <file alias="rotate-180.png">icons/rotate-180.png</file>
+        <file alias="rotate-180.svg">icons/rotate-180.svg</file>
+        <file alias="rotate-left.png">icons/rotate-left.png</file>
+        <file alias="rotate-left.svg">icons/rotate-left.svg</file>
+        <file alias="rotate-right.png">icons/rotate-right.png</file>
+        <file alias="rotate-right.svg">icons/rotate-right.svg</file>
+        <file alias="scan-black-white.png">icons/scan-black-white.png</file>
+        <file alias="scan-black-white.svg">icons/scan-black-white.svg</file>
+        <file alias="scan-color.png">icons/scan-color.png</file>
+        <file alias="scan-color.svg">icons/scan-color.svg</file>
+        <file alias="scan-grayscale.png">icons/scan-grayscale.png</file>
+        <file alias="scan-grayscale.svg">icons/scan-grayscale.svg</file>
+        <file alias="settings.png">icons/settings.png</file>
+        <file alias="settings.svg">icons/settings.svg</file>
+        <file alias="zoom-100.png">icons/zoom-100.png</file>
+        <file alias="zoom-100.svg">icons/zoom-100.svg</file>
+        <file alias="zoom-fit.png">icons/zoom-fit.png</file>
+        <file alias="zoom-fit.svg">icons/zoom-fit.svg</file>
+        <file alias="zoom-in.png">icons/zoom-in.png</file>
+        <file alias="zoom-in.svg">icons/zoom-in.svg</file>
+        <file alias="zoom-out.png">icons/zoom-out.png</file>
+        <file alias="zoom-out.svg">icons/zoom-out.svg</file>
+    </qresource>
+</RCC>
