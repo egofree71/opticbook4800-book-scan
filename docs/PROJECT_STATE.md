@@ -1,5 +1,19 @@
 # Project state
 
+## Version 0.1.17 — toolbar color groups
+
+Recolor the three rotation icons in emerald green (`#32966f`) and the
+color scan icon border in warm brown (`#98613e`). Preserve all SVG geometry,
+interior artwork, icon size and action behavior. Regenerate the four
+96-pixel PNG fallbacks. No driver change.
+
+## Version 0.1.16 — wider scan-mode icons
+
+Replace the three scan-mode SVGs with the owner-supplied artwork, widened
+by 10% while retaining the original height, square canvas and 40-logical-pixel
+toolbar icon size. Regenerate the three 96-pixel PNG fallbacks. All other
+artwork, layout and command behavior remain unchanged. No driver change.
+
 ## Version 0.1.15 — double-arrow half-turn icon
 
 Replace the half-turn icon with the owner-supplied blue double-arrow SVG
@@ -132,6 +146,19 @@ saving and backend release; the footer shows the operation and row progress. Err
 before every final scan, including changes made outside the application.
 
 ## Validation
+
+- **0.1.17 — 30 November 2026:** Four recolored SVGs rendered at 40 and
+  96 pixels with identical alpha masks to the previous artwork; PNG fallbacks
+  regenerated. Release build and all three CTest suites passed (23.47 s)
+  with the `interruptible-restart` simulation backend. Native SVG rendering
+  and Linux Mint appearance remain to be checked.
+
+- **0.1.16 — 30 November 2026:** The three supplied SVGs rendered at 40 and
+  96 pixels with unchanged height and wider unclipped artwork; PNG fallbacks
+  regenerated. Release build and all three CTest suites passed (23.30 s)
+  using the `interruptible-restart` simulation backend. No command logic
+  changes. The owner subsequently confirmed the wider scan icons on Linux Mint.
+  Native SVG rendering was not independently verified.
 
 - **0.1.15 — 30 November 2026:** Replacement SVG rendered at 40 and 96
   pixels; PNG fallback regenerated and transparency checked. Release build

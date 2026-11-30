@@ -88,7 +88,9 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-Version 0.1.15 replaces the half-turn toolbar icon with two blue arrows, without a text label.
+Version 0.1.17 differentiates the rotation controls with emerald green and
+a warm brown border for the color scan icon. Version 0.1.16 widens the three scan-mode pictograms by 10% without changing
+their height or the toolbar layout. Version 0.1.15 replaces the half-turn toolbar icon with two blue arrows, without a text label.
 Version 0.1.14 disables zoom actions for an empty view. Version 0.1.13 updates the fit, rotation and scan-mode artwork without changing
 command behavior or toolbar size. Version 0.1.12 increases toolbar icon size from 32 to 40 logical pixels.
 Version 0.1.11 moves the twelve primary actions to a fixed icon toolbar
