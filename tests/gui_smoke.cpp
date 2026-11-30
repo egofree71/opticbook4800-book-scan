@@ -16,6 +16,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTest>
@@ -47,7 +48,30 @@ int main(int argc,char** argv) try {
     {
         QSettings settings; settings.setValue("folder",output); settings.setValue("crop",QRectF(1,2,30,40)); settings.setValue("rotation",4); settings.setValue("next",99); settings.sync();
     }
-    book::MainWindow window; window.show();
+    app.setQuitOnLastWindowClosed(false);
+    book::MainWindow window;
+    QSignalSpy exit(&window, &book::MainWindow::exitRequested);
+    require(!window.isVisible(), "Main window shown before scanner open");
+    for (auto* button : window.findChildren<QPushButton*>())
+        require(button->text() != "Connect scanner", "Connection button still present");
+    if (app.arguments().contains("--startup-failure")) {
+        until([&]{return window.findChild<QMessageBox*>("operationError") != nullptr;},
+              "Startup error not shown");
+        auto* message = window.findChild<QMessageBox*>("operationError");
+        require(message->isVisible() && !window.isVisible() && exit.isEmpty(),
+                "Startup error must be acknowledged before shutdown");
+        require(message->text().contains("OpticBook 4800 not detected") &&
+                message->text().contains("powered on") && message->text().contains("restart"),
+                "Missing startup recovery guidance");
+        message->accept();
+        until([&]{return !exit.isEmpty();}, "Failed startup did not exit");
+        require(exit.size() == 1 && exit.at(0).at(0).toInt() == 1 && !window.isVisible(),
+                "Failed startup did not request a nonzero exit with the main window hidden");
+        require(QDir(output).entryList(QDir::Files).isEmpty(), "Failed startup published a page");
+        require(!QSettings().contains("geometry"), "Failed startup saved hidden window geometry");
+        std::cout << "Startup failure and clean exit passed\n";
+        return 0;
+    }
     auto* color=widget<QPushButton>(window,"scan0"); auto* gray=widget<QPushButton>(window,"scan1"); auto* bw=widget<QPushButton>(window,"scan2");
     auto* preview=widget<QPushButton>(window,"previewButton"); auto* remove=widget<QPushButton>(window,"deleteLast");
     auto* cancel=widget<QPushButton>(window,"cancelScan"); auto* retry=widget<QPushButton>(window,"retrySave");
@@ -65,13 +89,16 @@ int main(int argc,char** argv) try {
     auto* preferences=widget<QPushButton>(window,"preferences");
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
     until([&]{return color->isEnabled();},"Scanner did not open");
+    require(window.isVisible() && exit.isEmpty(), "Main window did not open after connection");
+    require(!cropView->isEnabled() && !pageView->isEnabled(), "Startup acquired an image");
     require(!activity->isVisible() && progress->minimum()==0 && progress->maximum()==0,"Incorrect idle progress");
     if (app.arguments().contains("--close-scan")) {
         color->click();
         QTest::qWait(150);
         require(cancel->isEnabled(), "Acquisition finished before close test");
         window.close();
-        until([&]{return !window.isVisible();}, "Close during acquisition failed");
+        until([&]{return !window.isVisible() && !exit.isEmpty();}, "Close during acquisition failed");
+        require(exit.size()==1 && exit.at(0).at(0).toInt()==0, "Normal shutdown exit code");
         require(QDir(output).entryList(QDir::Files).isEmpty(), "Close during scan published an image");
         std::cout << "Close during acquisition passed\n";
         return 0;
@@ -84,7 +111,8 @@ int main(int argc,char** argv) try {
         gray->click();
         until([&]{return widget<QLabel>(window,"activityLabel")->text().startsWith("Saving");}, "Did not observe save in progress");
         window.close();
-        until([&]{return !window.isVisible();}, "Close during save failed");
+        until([&]{return !window.isVisible() && !exit.isEmpty();}, "Close during save failed");
+        require(exit.size()==1 && exit.at(0).at(0).toInt()==0, "Normal shutdown exit code");
         // Simulation full-platen dimensions at 600 dpi, not a physical measurement.
         require(QImage(file(1)).size() == QSize(5100, 7020), "Close during save lost or truncated page");
         require(QDir(output).entryList(QDir::Files).size()==1, "Temporary file left after close");
@@ -108,12 +136,14 @@ int main(int argc,char** argv) try {
             require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write("on") == 2, "Power restore");
             flag.close();
             message->accept();
+            require(window.isVisible() && color->isEnabled() && exit.isEmpty(), "Temporary power loss closed the session");
             color->click();
             until([&]{return next()==2 && color->isEnabled();}, "Power-on recovery failed");
         } else {
             window.close();
             message->accept();
-            until([&]{return !window.isVisible();}, "Close request lost while dialog open");
+            until([&]{return !window.isVisible() && !exit.isEmpty();}, "Close request lost while dialog open");
+            require(exit.size()==1 && exit.at(0).at(0).toInt()==0, "Normal shutdown exit code");
             std::cout << "Fault guidance and close during modal passed\n";
             return 0;
         }
@@ -253,5 +283,6 @@ int main(int argc,char** argv) try {
                 "Rotation did not replace changed page with cached pixels");
         std::cout<<"GUI preview, scans, crop, deletion, retry, cancel and collision checks passed\n";
     }
-    window.close(); until([&]{return !window.isVisible();},"Scanner window did not close");
+    window.close(); until([&]{return !window.isVisible() && !exit.isEmpty();},"Scanner window did not close");
+    require(exit.size()==1 && exit.at(0).at(0).toInt()==0, "Normal shutdown exit code");
 } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }

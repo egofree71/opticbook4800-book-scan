@@ -1,5 +1,16 @@
 # Project state
 
+## Version 0.1.7 — automatic scanner connection
+
+Discover and open the OpticBook 4800 on the worker before displaying the main
+window. Remove the manual connection button and reconnectable offline state.
+A failed startup shows an actionable error and exits after acknowledgment and
+worker shutdown, with a nonzero exit code. Recoverable acquisition errors,
+including temporary power loss at rest, retain the active session and cached
+images. If `scan-busy` cannot be read after a failed or cancelled scan, show
+the error and close rather than permitting further commands. No driver change
+or automatic acquisition.
+
 ## Version 0.1.6 — internal code documentation
 
 Reviewed all application C++ headers, implementations and tests against the
@@ -52,6 +63,17 @@ shown in dialogs. The file number is rediscovered from the output directory
 before every final scan, including changes made outside the application.
 
 ## Validation
+
+- **0.1.7 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
+  on Debian 13 x86-64 and both CTest suites passed using the isolated
+  `frontend-busy-status` simulation backend (ten executable runs).
+  New scenarios cover startup with simulated power off or no registered
+  backend, main window hidden until opening succeeds, error acknowledgment,
+  nonzero exit request and no page publication. Successful startup checks
+  that no connection control or cached image is present. Existing power-off/on
+  recovery, cancellation, button and close-during-work tests passed.
+  The incompatible-driver and busy-status-read-failure paths were not separately
+  fault-injected. Targeted physical startup checks on Linux Mint are pending.
 
 - **Scripted-button GUI test correction — 30 November 2026:** deletion
   runs on the worker; directory discovery can observe the removed file before
@@ -130,7 +152,9 @@ before every final scan, including changes made outside the application.
 
 ## Next priorities
 
-Continue frontend development based on physical usage feedback. Validate
+Check 0.1.7 startup on Linux Mint with the scanner powered off, then on;
+confirm normal acquisition and recovery after a temporary power-off during the
+session. Continue frontend development based on physical usage feedback. Validate
 remaining ordinary workflow and long scanning sessions as needed. No full
 driver validation campaign is needed unless a relevant problem arises.
 

@@ -22,6 +22,9 @@ separately and use its ordinary-user setup. Version 0.1.4 and later require the 
 revision `frontend-busy-status` or a compatible newer revision exposing
 `scan-busy`. Update the driver before starting the application. Do not run this application as
 root. Close other SANE frontends and button pollers before starting it.
+Power on and connect the scanner before launching the application. The main
+window opens only after successful automatic SANE discovery and opening. If
+startup fails, acknowledge the error, resolve the cause and restart the application.
 
 ## Workflow
 
@@ -57,12 +60,18 @@ The image footer shows its metadata. An indeterminate activity indicator is
 centered over the image during work; operation failures appear in a dialog.
 After cancellation, controls remain disabled until the driver has released its
 worker. Panel presses during that interval are ignored; cancellation itself is
-not an error. TIFF uses lossless LZW compression. JPEG is best avoided for
+not an error. If the scanner is switched off during an open session, a scan
+request reports an error; after power-on, scanning can normally resume without
+restarting the application. If backend activity cannot be verified after an
+interrupted or failed scan, the application reports the error and closes.
+TIFF uses lossless LZW compression. JPEG is best avoided for
 packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-This is an early development version. Version 0.1.6 passed targeted physical
+Version 0.1.7 removes manual connection and requires successful scanner opening
+at startup. Its startup and shutdown changes are tested in simulation; targeted
+physical checks remain pending. Version 0.1.6 passed targeted physical
 validation on Linux Mint on 30 November 2026 with the matching backend,
 including cancellation, automatic control re-enabling and recovery after
 power-on. Offline simulation tests passed after correcting an intermittent

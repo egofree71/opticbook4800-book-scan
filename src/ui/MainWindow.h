@@ -20,8 +20,12 @@ namespace book {
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
+    /// Open the scanner asynchronously; show the main window only on success.
     MainWindow();
     ~MainWindow() override;
+signals:
+    /// Request process exit after the worker has closed SANE; zero on normal shutdown.
+    void exitRequested(int exitCode);
 protected:
     /// Defer closing until outstanding work and worker shutdown have completed.
     void closeEvent(QCloseEvent* event) override;
@@ -29,16 +33,16 @@ private:
     /**
      * @brief Exclusive operation state, owned by the GUI thread.
      *
-     * Disconnected -> Connecting -> Ready (or Disconnected on failure).
+     * Connecting -> Ready (or Stopping on failure; no connection retry).
      * Ready -> Scanning (includes destination preparation) -> Ready for a
      * preview, or Saving for a final page. Cancel/failure -> Returning until
-     * backend activity clears; a status read failure -> Disconnected.
+     * backend activity clears; a status read failure -> Stopping.
      * Saving -> Ready on commit, or SaveFailed until retry/discard.
      * Ready -> Removing/Rotating -> Ready. Only Ready accepts scan commands
      * and panel events, and neither does so during a dialog or shutdown.
-     * Closing is orthogonal: defer until Ready/Disconnected, then shut down.
+     * Closing is orthogonal: defer until Ready/Stopping, then shut down.
      */
-    enum class State { Disconnected, Connecting, Ready, Scanning, Returning, Saving, SaveFailed, Removing, Rotating };
+    enum class State { Connecting, Stopping, Ready, Scanning, Returning, Saving, SaveFailed, Removing, Rotating };
     void buildUi();
     /// Restore and sanitize persisted settings without acquiring an image.
     void restoreSettings();
@@ -63,8 +67,6 @@ private:
     /// Derive command availability from state, dialog, shutdown and page eligibility.
     void updateControls();
     void updateCropLabel();
-    /// Queue opening only from Disconnected; no automatic scan on success.
-    void connectScanner();
     /**
      * @brief Service cancellation, backend activity or physical button polling.
      *
@@ -116,7 +118,8 @@ private:
     QThread thread_;
     Worker* worker_; ///< Thread-affine object; deleted via QThread::finished.
     QTimer timer_;
-    State state_=State::Disconnected;
+    State state_=State::Connecting;
+    int exitCode_=0; ///< Nonzero for terminal startup or activity-status failures.
     bool pollPending_=false; ///< At most one queued button or busy-status poll.
     bool previewRequest_=false;
     bool cancelRequested_=false; ///< Repeated until the acquisition result arrives.
@@ -144,7 +147,7 @@ private:
     std::array<QPushButton*,3> manualRotation_{};
     QLineEdit *folder_, *prefix_;
     QComboBox *format_, *rotation_;
-    QPushButton *connect_, *previewButton_, *previewView_, *pageView_, *cancel_, *remove_, *retry_, *discard_, *resetCrop_;
+    QPushButton *previewButton_, *previewView_, *pageView_, *cancel_, *remove_, *retry_, *discard_, *resetCrop_;
     std::array<QPushButton*,3> scanButtons_{};
     QLabel *cropLabel_, *info_;
 };

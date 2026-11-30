@@ -32,7 +32,9 @@ hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
 
-The integration checks cover opening, cropped color/gray/mono scans,
+The integration checks cover automatic opening before showing the main window,
+no connection button, failed startup with simulated power off or no registered
+backend (error acknowledgment and nonzero exit request), cropped color/gray/mono scans,
 full-platen preview, cancellation before and during acquisition and restart, four scripted
 buttons, the GUI's crop edit and save, cached view switching, custom resolution,
 prefix and folder changes, deletion and same-number rescan,
@@ -54,7 +56,11 @@ it is explicitly skipped. Rebuild the simulation backend after driver changes.
 
 Use the already validated installed backend, as an ordinary user. Exit
 other frontends. Build and run the application on the target Linux system.
-Select a new empty output directory. Confirm that startup does not scan.
+For startup changes, first launch with the scanner off at rest: only an error
+dialog should appear; acknowledge it and confirm that the application exits.
+Power on the scanner, launch again and confirm that the main window appears
+without a connection button or automatic acquisition. For a broader workflow
+check, select a new empty output directory.
 Acquire a preview; adjust the rectangle; test a few pages in each mode,
 using physical buttons and GUI controls. Check the saved images, crop,
 rotation and numbering, then Delete and rescan the same number. Cancel a

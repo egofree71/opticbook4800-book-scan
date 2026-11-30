@@ -27,6 +27,14 @@ export LD_LIBRARY_PATH="$(dirname "$lib")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export QT_QPA_PLATFORM=offscreen
 export OPTICBOOK4800_SIM_BUTTONS='8=color,16=gray,24=bw,32=delete'
 mkdir -m 700 "$work/scanner" "$work/gui" "$work/buttons" "$work/cancel" "$work/fault" "$work/power" "$work/close-scan" "$work/close-save"
+mkdir -m 700 "$work/startup-off" "$work/startup-no-backend" "$work/empty-config"
+printf 'off' > "$work/startup-power.flag"
+OPTICBOOK4800_SIM_STATE_DIR="$work/startup-off" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_POWER_FILE="$work/startup-power.flag" "$build/gui_smoke" --startup-failure
+# No registered backend: use a separate configuration with an empty dll.conf.
+: > "$work/empty-config/dll.conf"
+SANE_CONFIG_DIR="$work/empty-config" OPTICBOOK4800_SIM_STATE_DIR="$work/startup-no-backend" \
+    OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" --startup-failure
 OPTICBOOK4800_SIM_STATE_DIR="$work/scanner" "$build/scanner_smoke"
 OPTICBOOK4800_SIM_STATE_DIR="$work/gui" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke"
 OPTICBOOK4800_SIM_STATE_DIR="$work/buttons" "$build/gui_smoke" --buttons

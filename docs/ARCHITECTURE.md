@@ -38,15 +38,24 @@ requests. While cancellation is pending, the GUI repeats the request at the
 poll interval to cover the start boundary; no cancelled image is committed.
 After EOF (or failure) the frontend calls `sane_cancel` as required by
 SANE 1.06 §4.4. Shutdown waits asynchronously for work to finish and closes
-the handle on the worker thread before the window exits.
+the handle on the worker thread before the window exits. The main window
+remains hidden while the worker opens SANE and validates the required options.
+On success it is shown and accepts commands. On startup failure it stays hidden;
+the error dialog is acknowledged before worker shutdown. The controller emits
+an exit request only after SANE shutdown (nonzero for terminal errors). The
+application does not rely on Qt's automatic last-window exit, because the
+startup error dialog may be the only visible window.
 
-The controller has disconnected, connecting, ready, scanning, returning, saving,
-save-failed, removing and rotating states. No scan queue. Physical button sensors are
+The controller has connecting, stopping, ready, scanning, returning, saving,
+save-failed, removing and rotating states. Stopping is terminal, not a
+reconnectable offline state. No scan queue. Physical button sensors are
 polled approximately every 220 ms while ready, with at most one queued poll.
 The backend owns its endpoint caching, stale-event draining and HOME return.
 After a cancelled or failed acquisition, the GUI enters Returning, querying
 only `scan-busy` until false. It then re-enables controls (or displays the
-failure); status query failure requires reconnection. `scan-busy` is a software
+failure); status query failure closes the application after error acknowledgment
+rather than re-enabling commands or reconnecting. Recoverable acquisition
+errors retain the open session and its cached images. `scan-busy` is a software
 activity indicator, not a health check. No extra scan or USB poll is issued.
 Crop coordinates are persisted on mouse release, independently of other
 settings; text changes are coalesced. Directory discovery runs on the worker.

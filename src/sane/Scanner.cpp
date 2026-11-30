@@ -52,7 +52,7 @@ void Scanner::open() {
                 break;
             }
         }
-        if (name.empty()) throw std::runtime_error("OpticBook 4800 backend not found");
+        if (name.empty()) throw std::runtime_error("OpticBook 4800 not detected");
         std::lock_guard<std::mutex> lock(handleMutex_);
         check(sane_open(name.c_str(), &handle_), "Open OpticBook 4800");
         busy(); // Require the matching driver before allowing acquisitions.

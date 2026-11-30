@@ -26,7 +26,11 @@ int main(int argc,char** argv) {
         QMessageBox::warning(nullptr, QObject::tr("OpticBook 4800 Scanner"), QObject::tr("Another instance is running or the application lock is unavailable."));
         return 1;
     }
+    // A startup error dialog can be the only visible window. Exit only after
+    // the controller has closed SANE on its owner thread.
+    app.setQuitOnLastWindowClosed(false);
     book::MainWindow window;
-    window.show();
+    QObject::connect(&window, &book::MainWindow::exitRequested, &app,
+                     [&app](int code){ app.exit(code); });
     return app.exec();
 }

@@ -67,9 +67,18 @@ MainWindow::MainWindow(): worker_(new Worker) {
             updateCropLabel();
             rememberCrop();
             remember();
+            if (!closing_) {
+                show();
+                if(settings_.value("portraitLayoutVersion",0).toInt()!=2)
+                    QTimer::singleShot(0,this,&MainWindow::compactInitialLayout);
+            }
         } else {
-            state_=State::Disconnected;
-            showError(error);
+            state_=State::Stopping;
+            exitCode_=1;
+            closing_=true;
+            showError(tr("Cannot open OpticBook 4800.\n\n%1\n\n"
+                         "Make sure the scanner is powered on and connected and the compatible driver is installed, "
+                         "then restart the application.").arg(error));
         }
         finishOrClose();
     });
@@ -95,14 +104,22 @@ MainWindow::MainWindow(): worker_(new Worker) {
         }
     });
     // Backend worker release is distinct from the acquisition result. Do
-    // not resume commands on status-read failure; require reconnection.
+    // not resume commands on status-read failure; require a new session.
     connect(worker_, &Worker::busyPolled, this, [this](bool busy, QString error) {
         pollPending_ = false;
         if (state_ != State::Returning) return;
         if (busy && error.isEmpty()) return;
-        state_ = error.isEmpty() ? State::Ready : State::Disconnected;
-        if (!error.isEmpty()) showError(returnError_.isEmpty() ? error : returnError_ + "\n\n" + error);
-        else if (!returnError_.isEmpty()) showError(returnError_);
+        if (!error.isEmpty()) {
+            state_ = State::Stopping;
+            exitCode_ = 1;
+            closing_ = true;
+            const auto details = returnError_.isEmpty() ? error : returnError_ + "\n\n" + error;
+            showError(details + tr("\n\nScanner activity could not be verified. The application will close. "
+                                   "Restart it when the scanner is safe to use."));
+        } else {
+            state_ = State::Ready;
+            if (!returnError_.isEmpty()) showError(returnError_);
+        }
         returnError_.clear();
         finishOrClose();
     });
@@ -119,15 +136,14 @@ MainWindow::MainWindow(): worker_(new Worker) {
     connect(worker_,&Worker::shutDown,this,[this]{
         shutdownComplete_=true;
         thread_.quit();
-        close();
+        if (isVisible()) close();
+        emit exitRequested(exitCode_);
     });
     thread_.start();
     connect(&timer_,&QTimer::timeout,this,&MainWindow::tick);
     timer_.start(220);
     updateControls();
-    connectScanner();
-    if(settings_.value("portraitLayoutVersion",0).toInt()!=2)
-        QTimer::singleShot(0,this,&MainWindow::compactInitialLayout);
+    QMetaObject::invokeMethod(worker_,&Worker::openScanner,Qt::QueuedConnection);
 }
 MainWindow::~MainWindow() {
     timer_.stop();
@@ -240,9 +256,6 @@ void MainWindow::buildUi() {
     // Live crop changes above stay in memory. Persist only the committed
     // mouse gesture to avoid QSettings disk writes on every mouse move.
     connect(view_, &ImageView::cropCommitted, this, &MainWindow::rememberCrop);
-    connect_=new QPushButton(tr("Connect scanner"),panel);
-    right->addWidget(connect_);
-    connect(connect_,&QPushButton::clicked,this,&MainWindow::connectScanner);
     auto* scans=new QGroupBox(tr("Scan settings"),panel);
     scanSettings_=scans;
     auto* form=new QFormLayout(scans);
@@ -395,7 +408,7 @@ void MainWindow::compactInitialLayout() {
     splitter_->setSizes({leftWidth,rightWidth});
 }
 void MainWindow::showPreferences() {
-    if(modalOpen_ || closing_ || (state_!=State::Ready && state_!=State::Disconnected)) return;
+    if(modalOpen_ || closing_ || state_!=State::Ready) return;
     modalOpen_=true;
     // Stage edits locally so Cancel and Restore Defaults do not immediately
     // mutate the session settings or trigger a scan.
@@ -519,12 +532,10 @@ void MainWindow::outputChanged(bool persist) {
 }
 void MainWindow::updateControls() {
     const bool ready = state_ == State::Ready && !closing_ && !modalOpen_;
-    const bool offline = state_ == State::Disconnected && !closing_ && !modalOpen_;
     activityPanel_->setVisible(shutdownStarted_ || state_==State::Connecting || state_==State::Scanning ||
         state_==State::Returning || state_==State::Saving || state_==State::Removing || state_==State::Rotating);
-    connect_->setEnabled(offline);
-    scanSettings_->setEnabled(ready || offline);
-    outputSettings_->setEnabled(ready || offline);
+    scanSettings_->setEnabled(ready);
+    outputSettings_->setEnabled(ready);
     previewButton_->setEnabled(ready);
     resetCrop_->setEnabled(ready);
     view_->setCropEditable(ready);
@@ -533,7 +544,7 @@ void MainWindow::updateControls() {
     cancel_->setEnabled(state_==State::Scanning && !cancelRequested_ && !closing_);
     retry_->setVisible(state_==State::SaveFailed);
     discard_->setVisible(state_==State::SaveFailed);
-    preferences_->setEnabled((ready || offline) && !modalOpen_);
+    preferences_->setEnabled(ready);
     for(auto* b:manualRotation_) b->setEnabled(ready && pageView_->isChecked() && !page_.isNull() && lastPageEligible_);
     previewView_->setEnabled(!preview_.isNull());
     pageView_->setEnabled(!page_.isNull() || state_==State::SaveFailed);
@@ -564,13 +575,6 @@ void MainWindow::chooseFolder() {
     modalOpen_=false;
     if(!path.isEmpty()) folder_->setText(path);
     finishOrClose();
-}
-void MainWindow::connectScanner() {
-    if(state_!=State::Disconnected || closing_) return;
-    state_=State::Connecting;
-    activity(tr("Connecting…"));
-    updateControls();
-    QMetaObject::invokeMethod(worker_,&Worker::openScanner,Qt::QueuedConnection);
 }
 void MainWindow::tick() {
     // Cancellation cannot be queued behind a blocking acquisition. Repeat
@@ -723,7 +727,7 @@ void MainWindow::finishOrClose() {
         showError(tr("Saving failed. Retry or discard the unsaved page before closing."));
         return;
     }
-    if(state_!=State::Ready && state_!=State::Disconnected) return;
+    if(state_!=State::Ready && state_!=State::Stopping) return;
     shutdownStarted_=true;
     timer_.stop();
     activity(tr("Closing scanner…"));

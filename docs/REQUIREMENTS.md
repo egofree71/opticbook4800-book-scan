@@ -10,8 +10,15 @@ Post-processing is left to external applications such as ScanTailor.
 
 ## Workflow
 
-- Open the scanner without automatically acquiring an image. A failed open
-  permits an explicit connection retry.
+- Discover and open the OpticBook 4800 automatically before showing the main
+  window, without acquiring an image. If discovery, opening or compatibility
+  validation fails, display an actionable error and exit after acknowledgment.
+  There is no manual connection or reconnection control.
+- Keep the session open after a recoverable acquisition error, including a
+  scanner switched off at rest. Allow scanning after power-on without losing
+  the crop, settings or cached images. If backend activity cannot be verified
+  after a failed or cancelled scan, show an error and close the application;
+  restart only when the scanner is safe to use.
 - Expose independent 100–1200 dpi resolutions for color, grayscale and
   black-and-white, plus the backend's 0–255 binary threshold. Provide
   common resolution presets and allow entering any integer within that range.
