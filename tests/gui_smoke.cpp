@@ -157,6 +157,14 @@ int main(int argc,char** argv) try {
         require(!window.findChild<QPushButton*>(action->objectName()), "Duplicate legacy action button");
     }
     require(names==expected, "Incorrect toolbar order or grouping");
+    auto requireZoomEnabled = [&](bool enabled) {
+        for (const char* name : {"zoomIn", "zoomOut", "zoomFit", "zoomActual"}) {
+            auto* button = toolbarButton(window, name);
+            require(button->isEnabled() == enabled && button->defaultAction()->isEnabled() == enabled,
+                    "Incorrect zoom action eligibility");
+        }
+    };
+    requireZoomEnabled(false);
 
     if (app.arguments().contains("--return-success")) {
         // Hold only the reported software status; the underlying simulation
@@ -180,6 +188,7 @@ int main(int argc,char** argv) try {
         holdBusy.store(false);
         until([&]{return color->isEnabled();}, "Success interlock did not clear");
         require(spinnerIdle() && remove->isEnabled() && next()==2, "Committed page eligibility lost");
+        requireZoomEnabled(true);
         holdBusy.store(true);
         const int beforePreview = busyReads.load();
         preview->click();
@@ -360,6 +369,7 @@ int main(int argc,char** argv) try {
                 "Commands enabled before release of cancelled scan");
         until([&]{return color->isEnabled();}, "Cancelled scanner did not become ready");
         require(!window.findChild<QMessageBox*>("operationError") && next()==1, "Cancellation reported error or saved page");
+        requireZoomEnabled(false);
         color->click();
         until([&]{return next()==2 && color->isEnabled();}, "Immediate restart after cancellation failed");
         std::cout << "In-flight cancellation, interlock and restart passed\n";
@@ -392,8 +402,9 @@ int main(int argc,char** argv) try {
         require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Preferences not committed");
         editPreferences(true,4,95,128);
         require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1,"Preferences triggered acquisition");
-        preview->click(); require(spinnerActive(),"Preview progress not shown"); until([&]{return color->isEnabled();},"Preview failed");
+        preview->click(); require(spinnerActive(),"Preview progress not shown"); requireZoomEnabled(false); until([&]{return color->isEnabled();},"Preview failed");
         require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1 && cropView->isChecked() && !pageView->isEnabled(),"Preview consumed a page or view state incorrect");
+        requireZoomEnabled(true);
         color->click(); until([&]{return next()==2 && color->isEnabled();},"Color scan not saved");
         require(spinnerIdle() && info->text().contains("scan_0001.png") && info->text().contains("300 dpi"),"Missing saved image metadata or stale progress");
         // 30 x 40 mm at 300 dpi, truncated to 354 x 472 simulated pixels.
@@ -401,6 +412,7 @@ int main(int argc,char** argv) try {
         require(qRound(first.dotsPerMeterX()*0.0254)==300,"DPI metadata");
         require(pageView->isChecked() && cropView->isEnabled(),"Saved page did not select page view");
         require(rotateRight->isEnabled(),"Rotation not enabled after save");
+        requireZoomEnabled(true);
         const auto originalWindowSize=window.size();
         rotateRight->click(); until([&]{return color->isEnabled();},"Manual rotation failed");
         require(QImage(file(1))==first.transformed(QTransform().rotate(90)),"Saved page not rotated right");
@@ -447,8 +459,14 @@ int main(int argc,char** argv) try {
         QImage mono(file(3)); require(!mono.isNull() && mono.depth()==1,"B&W format not packed");
         remove->click(); until([&]{return next()==3 && color->isEnabled();},"Delete did not roll back number");
         require(!QFile::exists(file(3)) && !remove->isEnabled() && !pageView->isEnabled(),"Deleted page still present or repeated deletion enabled");
+        // An undisplayed cached preview must not enable zoom in the empty page view.
+        requireZoomEnabled(false);
+        require(cropView->isEnabled(), "Deletion lost cached preview");
+        cropView->click();
+        requireZoomEnabled(true);
         bw->click(); until([&]{return next()==4 && color->isEnabled();},"Rescan failed");
         require(QImage(file(3))==mono,"Rescan did not preserve orientation");
+        requireZoomEnabled(true);
         color->click(); cancel->click(); until([&]{return color->isEnabled();},"Cancel did not finish");
         require(next()==4 && !QFile::exists(file(4)),"Cancellation committed a page");
         // External additions must be discovered at the next scan, not only on settings changes.

@@ -55,6 +55,8 @@ unchanged numbering/window size and disabling rotation in the preview view.
 The GUI smoke test checks the twelve toolbar actions and separators, icon
 rendering (including disabled state), tooltips, removal of the old buttons,
 actual zoom/fit/100% operations and the busy interlock on toolbar commands.
+It checks all four zoom actions on startup, after cancellation without an
+image, after acquisition and after deletion with a cached preview still available.
 It also checks the centered activity spinner, its animation during
 gated partial delivery, its disappearance and timer stop on completion, and
 saved image metadata. It uses temporary settings and output files. The in-flight cancellation test

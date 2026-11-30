@@ -570,8 +570,9 @@ void MainWindow::updateControls() {
         !(state_==State::Returning && interruptedReturn_);
     previewView_->setEnabled(canNavigate && !preview_.isNull());
     pageView_->setEnabled(canNavigate && (!page_.isNull() || state_==State::SaveFailed));
-    for(auto* action:navigationActions_) action->setEnabled(canNavigate);
-    view_->setNavigationEnabled(canNavigate);
+    const bool canZoom = canNavigate && view_->hasCachedImage();
+    for(auto* action:navigationActions_) action->setEnabled(canZoom);
+    view_->setNavigationEnabled(canZoom);
 }
 void MainWindow::updateCropLabel() {
     cropLabel_->setText(tr("%1 × %2 mm").arg(crop_.width(),0,'f',1).arg(crop_.height(),0,'f',1));

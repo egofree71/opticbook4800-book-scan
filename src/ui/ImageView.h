@@ -27,6 +27,8 @@ public:
     void showAcquisition(QImage image);
     /// Restore the cached image, crop and navigation state.
     void clearAcquisition();
+    /// Whether the current cached view contains navigable image pixels.
+    bool hasCachedImage() const { return !image_.isNull(); }
     /// Fit the entire image; maintain fit mode on subsequent viewport resizes.
     void fit();
     /// Multiply current scale around the viewport center; exits fit mode.

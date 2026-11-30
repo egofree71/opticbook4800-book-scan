@@ -1,5 +1,12 @@
 # Project state
 
+## Version 0.1.14 — empty-view navigation interlock
+
+Disable all four zoom actions unless the displayed cached view contains an
+image and the existing navigation state permits interaction. This covers
+startup, deletion, cancellation and switching to a retained preview.
+No artwork, acquisition or driver change.
+
 ## Version 0.1.13 — revised toolbar artwork
 
 Replace the fit, three manual rotation and three scan-mode SVG icons with
@@ -120,11 +127,20 @@ before every final scan, including changes made outside the application.
 
 ## Validation
 
+- **0.1.14 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
+  on Debian 13 using the `interruptible-restart` simulation backend. All
+  three CTest suites passed (23.21 s, seventeen isolated integration
+  executable runs, `QT_IMAGEIO_MAXALLOC=128`). GUI assertions check all
+  four zoom actions on an empty startup view, after cancellation without
+  pixels, on acquired preview and page images, and after deleting the page
+  while a cached preview remains available. Linux Mint visual check pending.
+
 - **0.1.13 — 30 November 2026:** All seven replacement SVGs parsed and rendered
   successfully at 40 and 96 pixels; resource paths and PNG transparency
   checked. No executable code changes relative to 0.1.12. The Qt build and
   integration suites were not rerun for this artwork-only update. Linux Mint
-  visual validation remains pending for the larger icons and new artwork.
+  startup toolbar appearance was subsequently shown by the owner, who
+  reported that zoom actions remained active in the empty view (fixed in 0.1.14).
 
 - **0.1.12 — 30 November 2026:** Release build and all three CTest suites
   passed with the `interruptible-restart` simulation backend (23.74 s,

@@ -40,7 +40,8 @@ Post-processing is left to external applications such as ScanTailor.
   Use tooltips and preserve the existing command interlocks. Keep scan/output
   settings, preview/crop, cached view selection, cancellation and save recovery
   in the right panel for this layout iteration.
-- Zoom and pan in both views. The preview remains unrotated, independent of
+- Zoom and pan in both views when an image is displayed. Disable zoom actions
+  in an empty view, even if the other view has cached pixels. The preview remains unrotated, independent of
   output rotation. No scan or processing is triggered by adjusting settings.
 - Output settings: existing destination directory, prefix, minimum number
   width, PNG/JPEG/optional TIFF, JPEG quality, rotation.

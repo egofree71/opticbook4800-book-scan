@@ -50,7 +50,7 @@ Qt installations without SVG rendering use embedded 96-pixel PNG versions
 of the same icons (no additional runtime dependency).
 
 Use **Crop preview** and **Last page** to switch between the cached images
-without scanning again. Use the mouse wheel for zoom, Fit or 100% to change scale, and drag with
+without scanning again. Zoom actions are disabled when the displayed view is empty. Use the mouse wheel for zoom, Fit or 100% to change scale, and drag with
 the middle/right mouse button to pan (left drag also pans in page view).
 Use the three toolbar rotation actions to rotate the last saved page and update its
 file without changing its number or the automatic rotation setting. The preview
@@ -88,7 +88,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-Version 0.1.13 updates the fit, rotation and scan-mode artwork without changing
+Version 0.1.14 disables zoom actions for an empty view. Version 0.1.13 updates the fit, rotation and scan-mode artwork without changing
 command behavior or toolbar size. Version 0.1.12 increases toolbar icon size from 32 to 40 logical pixels.
 Version 0.1.11 moves the twelve primary actions to a fixed icon toolbar
 without changing their behavior. Version 0.1.10 replaces the central activity panel with a continuous translucent
