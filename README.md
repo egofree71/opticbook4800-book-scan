@@ -88,7 +88,8 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-Version 0.1.12 increases toolbar icon size from 32 to 40 logical pixels.
+Version 0.1.13 updates the fit, rotation and scan-mode artwork without changing
+command behavior or toolbar size. Version 0.1.12 increases toolbar icon size from 32 to 40 logical pixels.
 Version 0.1.11 moves the twelve primary actions to a fixed icon toolbar
 without changing their behavior. Version 0.1.10 replaces the central activity panel with a continuous translucent
 spinner and moves operation text to the footer. Version 0.1.9 addresses the focused 0.1.8 audit, with orderly signal-driven

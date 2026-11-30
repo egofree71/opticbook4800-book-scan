@@ -1,5 +1,12 @@
 # Project state
 
+## Version 0.1.13 — revised toolbar artwork
+
+Replace the fit, three manual rotation and three scan-mode SVG icons with
+owner-supplied artwork and regenerate their 96-pixel PNG fallbacks. Retain
+40-logical-pixel icons, existing action order, resources and command behavior.
+No driver change or additional dependency.
+
 ## Version 0.1.12 — larger toolbar icons
 
 Increase toolbar icons from 32 to 40 logical pixels following feedback on
@@ -112,6 +119,12 @@ saving and backend release; the footer shows the operation and row progress. Err
 before every final scan, including changes made outside the application.
 
 ## Validation
+
+- **0.1.13 — 30 November 2026:** All seven replacement SVGs parsed and rendered
+  successfully at 40 and 96 pixels; resource paths and PNG transparency
+  checked. No executable code changes relative to 0.1.12. The Qt build and
+  integration suites were not rerun for this artwork-only update. Linux Mint
+  visual validation remains pending for the larger icons and new artwork.
 
 - **0.1.12 — 30 November 2026:** Release build and all three CTest suites
   passed with the `interruptible-restart` simulation backend (23.74 s,
