@@ -45,14 +45,15 @@ Post-processing is left to external applications such as ScanTailor.
   page eligible in the current sequence, when its page view is active.
   Update that file atomically using the cached acquired pixels; preserve the
   next number, original encoding settings and automatic rotation policy.
-  Leave the preview and scanner crop unchanged. Refuse externally modified
-  or replaced files; retain the previous image and file on ordinary errors.
-  Concurrent external edits are unsupported.
+  Leave the preview and scanner crop unchanged. Retain the previous image and
+  file on ordinary errors. Treat the output directory as dedicated to the
+  scanning session; external edits are unsupported and do not prevent explicit
+  deletion or rotation of the eligible last page. Refuse missing or non-regular targets.
 - Never overwrite an existing file when publishing a new acquisition. Manual
   rotation is an explicit replacement of the eligible page only. Advance the number only after successful
   file publication. An acquisition cancellation or failure consumes no number.
 - Delete (physical or GUI) permanently removes the last successfully saved
-  eligible page after checking its identity and clears its display only on successful removal. The next
+  eligible page by its recorded path and clears its display only on successful removal. The next
   scan rediscovers the highest remaining number, normally reusing the deleted
   number and orientation when the directory and rotation setting are unchanged. Preserve the crop and scan settings.
 - Initial implementation: only the most recent file from the current output

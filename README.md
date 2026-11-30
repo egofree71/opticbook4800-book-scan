@@ -18,7 +18,7 @@ ctest --test-dir build --output-on-failure
 ```
 
 The TIFF image plugin is optional. Install the OpticBook 4800 SANE backend
-separately and use its ordinary-user setup. Version 0.1.4 requires the driver
+separately and use its ordinary-user setup. Version 0.1.4 and later require the driver
 revision `frontend-busy-status` or a compatible newer revision exposing
 `scan-busy`. Update the driver before starting the application. Do not run this application as
 root. Close other SANE frontends and button pollers before starting it.
@@ -42,7 +42,11 @@ without scanning again. Use the mouse wheel for zoom, Fit or 100% to change scal
 the middle/right mouse button to pan (left drag also pans in page view).
 Use the three rotation buttons to rotate the last saved page and update its
 file without changing its number or the automatic rotation setting. The preview
-remains in physical platen orientation. Open **Preferences** for the number
+remains in physical platen orientation. During a scanning session, the output
+directory is reserved for this application: Delete removes the eligible last
+page by its recorded path and manual rotation replaces it from the cached
+image, even if its file was changed externally. Perform post-processing after
+the session. Open **Preferences** for the number
 width, JPEG quality and binary threshold.
 Settings are retained across launches. No acquisition occurs on launch or
 while editing settings. PNG is the default; JPEG and optional TIFF are

@@ -224,9 +224,18 @@ int main(int argc,char** argv) try {
         const auto replaced = QDir(failure).filePath("scan_0001.png");
         require(QFile::remove(replaced) && QFile::copy(file(1), replaced), "External replacement fixture");
         remove->click();
-        until([&]{return window.findChild<QMessageBox*>("operationError") != nullptr;}, "Changed page deletion was not refused");
-        require(QFile::exists(replaced), "External replacement was deleted");
-        window.findChild<QMessageBox*>("operationError")->accept();
+        until([&]{return !QFile::exists(replaced) && color->isEnabled();}, "Changed last page was not deleted");
+        require(next()==1 && !remove->isEnabled() && !pageView->isEnabled(), "Delete did not clear last page");
+        require(!window.findChild<QMessageBox*>("operationError"), "Unexpected deletion error");
+        color->click();
+        until([&]{return QFile::exists(replaced) && color->isEnabled();}, "Deleted page number was not reused");
+        const QImage cached(replaced);
+        require(!cached.isNull() && QFile::remove(replaced) && QFile::copy(file(1),replaced), "Rotation replacement fixture");
+        rotateRight->click();
+        until([&]{return color->isEnabled();}, "Changed last page rotation failed");
+        require(!window.findChild<QMessageBox*>("operationError") &&
+                QImage(replaced)==cached.transformed(QTransform().rotate(90)) && next()==2,
+                "Rotation did not replace changed page with cached pixels");
         std::cout<<"GUI preview, scans, crop, deletion, retry, cancel and collision checks passed\n";
     }
     window.close(); until([&]{return !window.isVisible();},"Scanner window did not close");

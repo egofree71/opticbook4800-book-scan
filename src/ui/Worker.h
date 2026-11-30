@@ -20,7 +20,7 @@ public:
     void scan(Request request, Rotation rotation, OutputSettings output);
     /** Publish one complete page; a failed publication keeps the preceding target. */
     void save(QImage image, QString path, QString format, int quality);
-    /** Remove the last published page only if its identity still matches. */
+    /** Remove the last eligible published page by its recorded path. */
     void remove();
     void rotateSaved(QImage image, int degrees);
     void arm() noexcept { scanner_.arm(); }
@@ -41,7 +41,6 @@ private:
     struct LastPage {
         QString path, format;
         int quality;
-        PageFileIdentity identity;
     };
     std::optional<LastPage> lastPage_;
 };

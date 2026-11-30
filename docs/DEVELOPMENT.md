@@ -14,9 +14,9 @@ ctest --test-dir build --output-on-failure
 ```
 
 The default CTest suite is independent of scanner hardware. It covers
-frame conversion, rotation and metadata, identity-checked deletion, Unix permissions and next-number discovery across prefixes, formats and widths, path validation, file encoding and no-replace publication,
+frame conversion, rotation and metadata, last-page deletion, Unix permissions and next-number discovery across prefixes, formats and widths, path validation, file encoding and no-replace publication,
 including simultaneous attempts to publish the same path. Manual replacement
-tests cover repeated rotations, identity rejection and preserving the original
+tests cover repeated rotations, replacement of externally changed pages, missing/non-regular targets and preserving the original
 file if encoding fails.
 
 For integration with the separately supplied **simulation** backend:
@@ -45,7 +45,7 @@ The GUI smoke test checks the indeterminate overlay, its disappearance on
 completion, and saved image metadata. It uses temporary settings and output files. The in-flight cancellation test
 holds the simulated main transfer for 500 ms and checks that scan controls
 remain disabled until release. Other checks cover crop persistence only on
-release, externally replaced file deletion refusal, and compressed TIFF.
+release, deletion and rotation of externally replaced last pages, and compressed TIFF.
 Set `-DOPTICBOOK4800_SIMULATION_DRIVER=/path/to/opticbook4800-linux` during
 configuration to run the isolated integration suite through CTest; otherwise
 it is explicitly skipped. Rebuild the simulation backend after driver changes.

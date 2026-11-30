@@ -77,13 +77,12 @@ is 0666 masked by the startup umask; rotation preserves existing mode bits.
 TIFF uses LZW compression.
 
 Manual rotation keeps the original page in memory until the rotated image has
-been encoded and published. The worker retains the identity (device, inode,
-size, modification timestamp), format and quality of the saved file. It checks
-the target before encoding and again before atomic replacement; a missing,
-changed or replaced target is refused. This is not a compare-and-swap filesystem
-operation: concurrent external edits of that file during replacement are not
-supported. The replacement is encoded from the cached acquisition, including
-for JPEG, so repeated rotations do not accumulate JPEG recompression losses.
-The number and automatic rotation settings do not change. Deletion checks
-the same file identity before unlinking; neither operation supports concurrent
-external edits.
+been encoded and published. The worker retains the path, format and quality
+of the eligible saved file. The output directory is dedicated to the scanning
+session; deletion and rotation operate on this recorded path without comparing
+inode, timestamp or contents. Missing or non-regular targets are refused.
+Replacement is atomic and encoded from the cached acquisition, including for
+JPEG, so repeated rotations do not accumulate JPEG recompression losses. The
+number and automatic rotation settings do not change. External editing during
+a session is unsupported; a modified or replaced regular file at the eligible
+path can be deleted or overwritten by these explicit commands.

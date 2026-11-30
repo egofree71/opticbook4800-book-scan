@@ -58,9 +58,9 @@ void Worker::scan(Request request, Rotation rotation, OutputSettings output) {
 }
 void Worker::save(QImage image, QString path, QString format, int quality) {
     try {
-        const auto identity = savePage(image, path, format, quality);
-        lastPage_ = LastPage{path, format, quality, identity};
-        if (!identity.directorySynced)
+        const bool directorySynced = savePage(image, path, format, quality);
+        lastPage_ = LastPage{path, format, quality};
+        if (!directorySynced)
             emit publicationWarning(tr("Page saved, but the directory could not be synchronized. Check the storage before continuing."));
         emit saved({});
     } catch (const std::exception& e) { emit saved(QString::fromUtf8(e.what())); }
@@ -68,7 +68,7 @@ void Worker::save(QImage image, QString path, QString format, int quality) {
 void Worker::remove() {
     try {
         if (!lastPage_) throw std::runtime_error("No eligible saved page");
-        removePage(lastPage_->path, lastPage_->identity);
+        removePage(lastPage_->path);
         lastPage_.reset();
         emit removed({});
     } catch (const std::exception& e) { emit removed(QString::fromUtf8(e.what())); }
@@ -80,8 +80,7 @@ void Worker::rotateSaved(QImage image, int degrees) {
         if (degrees == 180) rotate180(image);
         else rotatePage(image, degrees == 90 ? Rotation::Right : Rotation::Left, 1);
         auto& page = *lastPage_;
-        page.identity = replacePage(image, page.path, page.format, page.quality, page.identity);
-        if (!page.identity.directorySynced)
+        if (!replacePage(image, page.path, page.format, page.quality))
             emit publicationWarning(tr("Page rotated, but the directory could not be synchronized. Check the storage before continuing."));
         emit rotated(std::move(image), {});
     } catch (const std::exception& e) { emit rotated({}, QString::fromUtf8(e.what())); }

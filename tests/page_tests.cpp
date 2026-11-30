@@ -1,5 +1,6 @@
 #include "Page.h"
 #include <QCoreApplication>
+#include <QDir>
 #include <QTemporaryDir>
 #include <QFile>
 #include <QFileInfo>
@@ -9,6 +10,7 @@
 #include <thread>
 #include <iostream>
 #include <stdexcept>
+#include <sys/stat.h>
 using namespace book;
 void require(bool ok,const char* message) { if(!ok) throw std::runtime_error(message); }
 int main(int argc,char** argv) try {
@@ -50,27 +52,38 @@ int main(int argc,char** argv) try {
     require(discoverNextNumber(dir.path(),"limit_")==999999998,"Number exhaustion must not overflow");
     const auto path=pagePath(dir.path(),"scan_",4,43,"png"); require(path.endsWith("scan_0043.png"),"Filename");
     QImage image(12,9,QImage::Format_RGB888); image.fill(Qt::red); image.setDotsPerMeterX(11811); image.setDotsPerMeterY(11811);
-    auto identity=savePage(image,path,"png",95); QImage loaded(path); require(!loaded.isNull() && loaded.pixelColor(0,0)==Qt::red,"Saved image incorrect");
+    savePage(image,path,"png",95); QImage loaded(path); require(!loaded.isNull() && loaded.pixelColor(0,0)==Qt::red,"Saved image incorrect");
     struct stat mode{};
     require(::stat(QFile::encodeName(path).constData(), &mode) == 0 && (mode.st_mode & 0777) == 0644,
             "New file did not respect umask");
     require(::chmod(QFile::encodeName(path).constData(), 0640) == 0, "Change fixture permissions");
     image.fill(Qt::blue); bool rejected=false; try {savePage(image,path,"png",95);} catch(const std::exception&) {rejected=true;}
     require(rejected && QImage(path).pixelColor(0,0)==Qt::red,"Existing file overwritten");
-    identity=replacePage(image,path,"png",95,identity);
+    replacePage(image,path,"png",95);
     require(QImage(path).pixelColor(0,0)==Qt::blue,"Manual replacement failed");
     require(::stat(QFile::encodeName(path).constData(), &mode) == 0 && (mode.st_mode & 0777) == 0640,
             "Replacement changed permissions");
-    rejected=false; try {replacePage(image,path,"invalid",95,identity);} catch(const std::exception&) {rejected=true;}
+    rejected=false; try {replacePage(image,path,"invalid",95);} catch(const std::exception&) {rejected=true;}
     require(rejected && QImage(path).pixelColor(0,0)==Qt::blue,"Failed replacement damaged file");
     require(QFile::remove(path),"Remove replacement fixture");
-    image.fill(Qt::green); const auto externalIdentity = savePage(image,path,"png",95);
-    rejected=false; try {replacePage(loaded,path,"png",95,identity);} catch(const std::exception&) {rejected=true;}
-    require(rejected && QImage(path).pixelColor(0,0)==Qt::green,"Externally replaced file overwritten");
-    rejected=false; try {removePage(path,identity);} catch(const std::exception&) {rejected=true;}
-    require(rejected && QImage(path).pixelColor(0,0)==Qt::green,"Externally replaced file deleted");
-    removePage(path,externalIdentity);
-    require(!QFile::exists(path),"Eligible page not deleted");
+    image.fill(Qt::green); savePage(image,path,"png",95);
+    replacePage(loaded,path,"png",95);
+    require(QImage(path).pixelColor(0,0)==Qt::red,"Rotation replacement did not use cached pixels");
+    require(QFile::remove(path),"Remove external deletion fixture");
+    savePage(image,path,"png",95);
+    require(image.save(path,"PNG"),"Modify deletion fixture in place");
+    removePage(path);
+    require(!QFile::exists(path),"Eligible changed page not deleted");
+    rejected=false; try {replacePage(image,path,"png",95);} catch(const std::exception&) {rejected=true;}
+    require(rejected && !QFile::exists(path),"Missing page was recreated");
+    rejected=false; try {removePage(path);} catch(const std::exception&) {rejected=true;}
+    require(rejected,"Missing page deletion reported success");
+    require(QDir().mkpath(path),"Create non-file target fixture");
+    rejected=false; try {replacePage(image,path,"png",95);} catch(const std::exception&) {rejected=true;}
+    require(rejected && QFileInfo(path).isDir(),"Non-file target replaced");
+    rejected=false; try {removePage(path);} catch(const std::exception&) {rejected=true;}
+    require(rejected && QFileInfo(path).isDir(),"Non-file target deleted");
+    require(QDir().rmdir(path),"Clean non-file fixture");
     rejected=false; try {pagePath(dir.path(),"../bad",4,1,"png");} catch(const std::exception&) {rejected=true;} require(rejected,"Unsafe prefix accepted");
     rejected=false; try {savePage(image,dir.path()+"/missing/test.png","png",95);} catch(const std::exception&) {rejected=true;} require(rejected,"Missing directory accepted");
     const auto race=dir.filePath("race.png");

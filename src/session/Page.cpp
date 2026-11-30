@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/syscall.h>
+#include <sys/stat.h>
 #include <linux/fs.h>
 
 namespace book {
@@ -124,7 +125,7 @@ bool syncDirectory(const QString& path) {
     ::close(fd);
     return result == 0;
 }
-PageFileIdentity encodePage(QTemporaryFile& temp, const QImage& image, const QString& format, int quality, mode_t mode) {
+void encodePage(QTemporaryFile& temp, const QImage& image, const QString& format, int quality, mode_t mode) {
     if (!temp.open()) throw std::runtime_error(temp.errorString().toStdString());
     QImageWriter writer(&temp, format.toLatin1());
     if (format == "jpg") writer.setQuality(quality);
@@ -132,19 +133,14 @@ PageFileIdentity encodePage(QTemporaryFile& temp, const QImage& image, const QSt
     if (!writer.write(image)) throw std::runtime_error(writer.errorString().toStdString());
     if (::fchmod(temp.handle(), mode) != 0) throw std::runtime_error("Cannot set image permissions");
     if (!temp.flush() || ::fsync(temp.handle()) != 0) throw std::runtime_error("Cannot flush image to disk");
-    PageFileIdentity identity;
-    if (::fstat(temp.handle(), &identity.metadata) != 0) throw std::runtime_error("Cannot identify saved image");
-    return identity;
 }
-struct stat checkIdentity(const QByteArray& path, const PageFileIdentity& expected) {
+mode_t regularFileMode(const QByteArray& path) {
     struct stat actual{};
-    const auto& saved=expected.metadata;
-    if (::lstat(path.constData(), &actual) != 0 || !S_ISREG(actual.st_mode) ||
-        actual.st_dev != saved.st_dev || actual.st_ino != saved.st_ino ||
-        actual.st_size != saved.st_size || actual.st_mtim.tv_sec != saved.st_mtim.tv_sec ||
-        actual.st_mtim.tv_nsec != saved.st_mtim.tv_nsec)
-        throw std::runtime_error("Last page was removed or modified outside the application");
-    return actual;
+    if (::lstat(path.constData(), &actual) != 0)
+        throw std::runtime_error(std::string("Cannot access last page: ") + std::strerror(errno));
+    if (!S_ISREG(actual.st_mode))
+        throw std::runtime_error("Last page is not a regular file");
+    return actual.st_mode & 0777;
 }
 }
 void initializePagePermissions() {
@@ -152,16 +148,16 @@ void initializePagePermissions() {
     ::umask(mask);
     newPageMode = 0666 & ~mask;
 }
-void removePage(const QString& path, const PageFileIdentity& expected) {
+void removePage(const QString& path) {
     const auto target = QFile::encodeName(path);
-    checkIdentity(target, expected);
+    regularFileMode(target);
     if (::unlink(target.constData()) != 0)
         throw std::runtime_error(std::string("Cannot delete page: ") + std::strerror(errno));
 }
-PageFileIdentity savePage(const QImage& image, const QString& path, const QString& format, int quality) {
+bool savePage(const QImage& image, const QString& path, const QString& format, int quality) {
     if (QFile::exists(path)) throw std::runtime_error("Destination file already exists");
     QTemporaryFile temp(path+".partial.XXXXXX");
-    auto identity=encodePage(temp,image,format,quality,newPageMode);
+    encodePage(temp, image, format, quality, newPageMode);
     // Atomic no-replace publication also works on filesystems without hard links
     // when renameat2 is supported. Never fall back to an overwriting rename.
     const auto source = QFile::encodeName(temp.fileName());
@@ -169,8 +165,7 @@ PageFileIdentity savePage(const QImage& image, const QString& path, const QStrin
 #ifdef SYS_renameat2
     if (::syscall(SYS_renameat2, AT_FDCWD, source.constData(), AT_FDCWD, target.constData(), RENAME_NOREPLACE) == 0) {
         temp.setAutoRemove(false);
-        identity.directorySynced = syncDirectory(path);
-        return identity;
+        return syncDirectory(path);
     }
     if (errno != ENOSYS && errno != EINVAL && errno != EOPNOTSUPP)
         throw std::runtime_error(std::string("Cannot publish image: ")+std::strerror(errno));
@@ -178,23 +173,20 @@ PageFileIdentity savePage(const QImage& image, const QString& path, const QStrin
     if (::link(source.constData(), target.constData()) != 0)
         throw std::runtime_error(std::string("Cannot publish image: ")+std::strerror(errno));
     if (::unlink(source.constData()) == 0) temp.setAutoRemove(false);
-    identity.directorySynced = syncDirectory(path);
-    return identity;
+    return syncDirectory(path);
 }
-PageFileIdentity replacePage(const QImage& image, const QString& path, const QString& format,
-                             int quality, const PageFileIdentity& expected) {
-    const auto target=QFile::encodeName(path);
-    const auto original = checkIdentity(target,expected);
+bool replacePage(const QImage& image, const QString& path, const QString& format, int quality) {
+    const auto target = QFile::encodeName(path);
+    const auto mode = regularFileMode(target);
     QTemporaryFile temp(path+".partial.XXXXXX");
-    auto identity=encodePage(temp,image,format,quality,original.st_mode & 0777);
-    // The original remains readable until a complete replacement is ready.
-    // Do not edit the same file concurrently in another application.
-    checkIdentity(target,expected);
+    encodePage(temp, image, format, quality, mode);
+    // The scanning session owns this path. Keep the original readable until
+    // a complete replacement is ready; do not recreate a missing target.
+    regularFileMode(target);
     const auto source=QFile::encodeName(temp.fileName());
     if (::rename(source.constData(),target.constData()) != 0)
         throw std::runtime_error(std::string("Cannot replace rotated page: ")+std::strerror(errno));
     temp.setAutoRemove(false);
-    identity.directorySynced = syncDirectory(path);
-    return identity;
+    return syncDirectory(path);
 }
 }

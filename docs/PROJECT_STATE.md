@@ -1,12 +1,20 @@
 # Project state
 
+## Version 0.1.5 — dedicated output directory policy
+
+Deletion and manual rotation use the eligible last-page path without comparing
+file identity or modification time. Missing and non-regular targets are still
+refused. The output directory is dedicated to acquisition during the session;
+external editing is unsupported. New acquisitions retain no-replace publication.
+The driver requirement and all other 0.1.4 behavior are unchanged.
+
 ## Version 0.1.4 — reliability and audit corrections
 
 Requires driver revision `frontend-busy-status` (read-only `scan-busy`).
 Cancelled or failed acquisitions retain an interlock until worker release;
 physical buttons are not polled during that interval. No cancellation dialog.
-I/O errors include action guidance and the driver log location. File deletion
-checks identity, permissions follow umask and are retained on rotation,
+I/O errors include action guidance and the driver log location. Permissions
+follow umask and are retained on rotation,
 publication syncs the directory (a post-commit sync error is a warning), TIFF
 uses LZW, and minimum crop rounding is tolerated. Crop settings persist on
 mouse release; text edits are coalesced. The last-page record is owned by the
@@ -36,6 +44,12 @@ shown in dialogs. The file number is rediscovered from the output directory
 before every final scan, including changes made outside the application.
 
 ## Validation
+
+- 0.1.5: GCC 14.2, Qt 6.8.2, Debian 13 x86-64. Release build and both
+  CTest suites passed (page tests and eight simulation integration runs).
+  Tests cover deletion and cached-image rotation after external replacement,
+  missing and non-regular targets, permission preservation, no-replace
+  publication and number reuse. No new physical tests; driver unchanged.
 
 - 0.1.4: GCC 14.2, Qt 6.8.2, Debian 13 x86-64. Release build and CTest
   passed (page tests and isolated simulation integration, eight executable
@@ -71,7 +85,7 @@ before every final scan, including changes made outside the application.
 Current limits: single deletion/rotation target in the current sequence and
 session; no advanced image processing or document management. Retry uses the
 original path; discard is explicit. Atomic new-file publication requires
-no-replace rename or hard links. Manual replacement and deletion check file identity, but
-concurrent edits from another application are unsupported. Directory discovery runs on the worker immediately before acquisition. Very large or slow network folders, high-resolution
+no-replace rename or hard links. Manual replacement and deletion use the
+recorded last-page path; external edits during a scanning session are unsupported. Directory discovery runs on the worker immediately before acquisition. Very large or slow network folders, high-resolution
 manual rotation memory use, other distributions and long physical sessions
 remain unverified.
