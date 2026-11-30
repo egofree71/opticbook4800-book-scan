@@ -5,36 +5,76 @@
 #include <optional>
 
 namespace book {
-/** Owns the scanner on the worker thread. Only arm() and cancel() may be called from another thread. */
+/**
+ * @brief Executes serialized scanner and file operations outside the GUI thread.
+ *
+ * Owns the SANE session and the sole eligible last-page file record. The GUI
+ * queues operations one at a time and handles the result signals; only arm()
+ * and cancel() may be called directly from another thread.
+ */
 class Worker : public QObject {
     Q_OBJECT
 public:
+    /// Open the backend and report platen bounds; close any incomplete session on failure.
     void openScanner();
+    /// Close SANE on its owner thread, then signal that the thread can quit.
     void shutdown();
+    /// Consume a panel event while idle; report errors instead of throwing across threads.
     void pollButtons();
-    /** Query the backend worker activity without polling any physical button. */
+    /// Query backend activity after an interrupted acquisition; not a hardware health check.
     void pollBusy();
     /** Invalidate the only eligible deletion/rotation target. */
     void forgetLastPage() { lastPage_.reset(); }
-    /** Resolve output on this thread, then acquire and orient one image. */
+    /**
+     * @brief Prepare a destination, acquire and orient one image without saving.
+     * @param request Acquisition settings; preview skips naming and rotation.
+     * @param rotation Automatic orientation policy, using the prepared number.
+     * @param output Snapshot of output settings for the request.
+     * @pre arm() has been called before queuing this operation.
+     */
     void scan(Request request, Rotation rotation, OutputSettings output);
-    /** Publish one complete page; a failed publication keeps the preceding target. */
+    /**
+     * @brief Publish a complete image without overwriting, then make it eligible.
+     * @param image Acquired and oriented pixels.
+     * @param path Previously prepared destination, unchanged on retry.
+     * @param format Encoder name (png, jpg or tif).
+     * @param quality JPEG quality, 1–100.
+     * Failed publication keeps the preceding eligible target.
+     */
     void save(QImage image, QString path, QString format, int quality);
     /** Remove the last eligible published page by its recorded path. */
     void remove();
+    /**
+     * @brief Atomically update the eligible file from the cached image.
+     * @param image Current in-memory pixels, not decoded disk contents.
+     * @param degrees Supported values: -90 (left), 90 (right), 180.
+     * Original path, encoder, quality and page number are unchanged.
+     */
     void rotateSaved(QImage image, int degrees);
+    /// Direct cross-thread call before queueing a new acquisition.
     void arm() noexcept { scanner_.arm(); }
+    /// Direct cross-thread cancellation; cannot wait for the worker event loop.
     void cancel() noexcept { scanner_.requestCancel(); }
 signals:
+    /// SANE handle and session have been released.
     void shutDown();
+    /// Platen bounds in millimeters on success; nonempty error on failure.
     void opened(QRectF bounds, QString error);
+    /// Button encoded as an int (Button enum); no event on error.
     void polled(int button, QString error);
+    /// Software activity; ignore the boolean if error is nonempty.
     void busyPolled(bool busy, QString error);
+    /// Final-scan path resolved before acquisition; not a filesystem reservation.
     void destinationPrepared(QString path);
+    /// Complete image on success; null image on failure; cancelled marks SANE cancellation.
     void acquired(QImage image, QString error, bool cancelled);
+    /// Nonempty error means publication failed; otherwise the page is committed.
     void saved(QString error);
+    /// Publication succeeded but directory synchronization failed; do not retry.
     void publicationWarning(QString message);
+    /// Nonempty error means the eligible target could not be removed.
     void removed(QString error);
+    /// New cached orientation on success; null image and error on failure.
     void rotated(QImage image, QString error);
 private:
     Scanner scanner_;
@@ -42,6 +82,6 @@ private:
         QString path, format;
         int quality;
     };
-    std::optional<LastPage> lastPage_;
+    std::optional<LastPage> lastPage_; ///< Only target of explicit removal or replacement.
 };
 }

@@ -42,6 +42,8 @@ int main(int argc,char** argv) try {
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
     const auto output=dir.filePath("pages"); require(QDir().mkpath(output),"Output directory");
+    // Synthetic persisted crop and odd-page rotation. A legacy next-number
+    // setting must be ignored by automatic directory discovery.
     {
         QSettings settings; settings.setValue("folder",output); settings.setValue("crop",QRectF(1,2,30,40)); settings.setValue("rotation",4); settings.setValue("next",99); settings.sync();
     }
@@ -83,12 +85,15 @@ int main(int argc,char** argv) try {
         until([&]{return widget<QLabel>(window,"activityLabel")->text().startsWith("Saving");}, "Did not observe save in progress");
         window.close();
         until([&]{return !window.isVisible();}, "Close during save failed");
+        // Simulation full-platen dimensions at 600 dpi, not a physical measurement.
         require(QImage(file(1)).size() == QSize(5100, 7020), "Close during save lost or truncated page");
         require(QDir(output).entryList(QDir::Files).size()==1, "Temporary file left after close");
         std::cout << "Close during save passed\n";
         return 0;
     } else if (app.arguments().contains("--fault") || app.arguments().contains("--power")) {
         const bool power = app.arguments().contains("--power");
+        // The harness supplies either a synthetic power switch or an injected
+        // disconnect; neither path touches real USB hardware.
         if (power) {
             QFile flag(qEnvironmentVariable("OPTICBOOK4800_SIM_POWER_FILE"));
             require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write("off") == 3, "Power fixture");
@@ -114,6 +119,8 @@ int main(int argc,char** argv) try {
         }
         std::cout << "Power-cycle recovery and error guidance passed\n";
     } else if(app.arguments().contains("--cancel-inflight")) {
+        // The harness delays the simulated main bulk transfer so cancellation
+        // happens during acquisition rather than before sane_start.
         color->click();
         QTest::qWait(150);
         require(cancel->isEnabled(), "Acquisition finished before cancellation test");
@@ -156,6 +163,7 @@ int main(int argc,char** argv) try {
         require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1 && cropView->isChecked() && !pageView->isEnabled(),"Preview consumed a page or view state incorrect");
         color->click(); until([&]{return next()==2 && color->isEnabled();},"Color scan not saved");
         require(!activity->isVisible() && info->text().contains("scan_0001.png") && info->text().contains("300 dpi"),"Missing saved image metadata or stale progress");
+        // 30 x 40 mm at 300 dpi, truncated to 354 x 472 simulated pixels.
         QImage first(file(1)); require(first.size()==QSize(354,472),"Saved scan did not use the persisted crop");
         require(qRound(first.dotsPerMeterX()*0.0254)==300,"DPI metadata");
         require(pageView->isChecked() && cropView->isEnabled(),"Saved page did not select page view");
@@ -177,6 +185,8 @@ int main(int argc,char** argv) try {
         auto* view=widget<book::ImageView>(window,"imageView");
         // Resize the right edge of the single rectangle by a known screen displacement.
         std::cout<<"Portrait viewport: "<<view->width()<<" x "<<view->height()<<"; window: "<<window.width()<<" x "<<window.height()<<"\n";
+        // The simulation preview is 850 x 1170 pixels for the nominal
+        // 215.9 x 297.18 mm platen at 100 dpi; map the persisted crop edge.
         const double scale=std::min(double(view->width()-8)/850,double(view->height()-8)/1170);
         const QPointF offset((view->width()-850*scale)/2,(view->height()-1170*scale)/2);
         const QPoint edge(qRound(offset.x()+31*850*scale/215.9),qRound(offset.y()+22*1170*scale/297.18));
@@ -221,6 +231,8 @@ int main(int argc,char** argv) try {
         require(QDir().mkpath(failure),"Cannot repair failure fixture"); retry->click();
         until([&]{return next()==2 && color->isEnabled();},"Retry did not save pending image");
         require(QFile::exists(QDir(failure).filePath("scan_0001.png")),"Retry file missing");
+        // External replacement is a deliberate stress fixture for the
+        // dedicated-directory policy, not a supported editing workflow.
         const auto replaced = QDir(failure).filePath("scan_0001.png");
         require(QFile::remove(replaced) && QFile::copy(file(1), replaced), "External replacement fixture");
         remove->click();

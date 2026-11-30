@@ -17,6 +17,8 @@ int main() try {
     auto bounds=scanner.platen();
     std::cout << "Platen: " << bounds.right << 'x' << bounds.bottom << " mm\n";
     Request request;
+    // Synthetic 30 x 40 mm crop at 300 dpi: floor(mm * dpi / 25.4)
+    // gives 354 x 472 pixels for the simulation geometry.
     request.area={1,2,31,42};
     for(auto mode : {Mode::Color,Mode::Gray,Mode::Binary}) {
         request.mode=mode;
@@ -26,6 +28,7 @@ int main() try {
         require(frame.mode==mode,"Unexpected frame mode");
         std::cout << "Scan: " << static_cast<int>(mode) << ' ' << frame.width << 'x' << frame.height << '\n';
     }
+    // Preview overrides the preceding final-page mode and rectangle.
     request.preview=true;
     scanner.arm();
     auto preview=scanner.acquire(request);
@@ -33,16 +36,21 @@ int main() try {
     std::cout << "Preview: " << preview.width << 'x' << preview.height << '\n';
     request.preview=false;
     scanner.arm();
+    // Cancellation before start must survive until acquire checks the flag.
     scanner.requestCancel();
     try { scanner.acquire(request); throw std::runtime_error("Cancellation ignored"); }
     catch(const ScanError& e) { require(e.status()==SANE_STATUS_CANCELLED,"Unexpected cancellation status"); }
     scanner.arm();
     scanner.acquire(request);
     std::cout << "Pre-start cancellation and retry: OK\n";
+    // Synthetic minimum-width crop reproduces floating-point subtraction
+    // slightly below 1 mm; the tolerance must not reject it.
     request.area = {1.23456789, 2, 2.23456789, 3};
     scanner.arm();
     auto tiny = scanner.acquire(request);
     require(tiny.width > 0 && tiny.height > 0, "Minimum crop rejected");
+    // Button events are scripted by the isolated integration harness,
+    // not obtained from a physical scanner.
     std::set<Button> received;
     for(int i=0;i<48 && received.size()<4;++i) {
         auto button=scanner.poll();

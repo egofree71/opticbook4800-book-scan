@@ -8,6 +8,8 @@ namespace {
 QString scanError(const ScanError& error) {
     QString message = QString::fromUtf8(error.what());
     switch (error.status()) {
+    // SANE does not distinguish an unpowered scanner from an uncertain
+    // hardware state here. Include both recovery and stop/power-off guidance.
     case SANE_STATUS_IO_ERROR:
         message += QObject::tr("\n\nCheck that the scanner is powered on and connected. "
             "If the carriage stopped unexpectedly, anything is still moving or the lamp remains on, "
@@ -46,6 +48,8 @@ void Worker::pollButtons() {
 void Worker::scan(Request request, Rotation rotation, OutputSettings output) {
     try {
         PageDestination destination{};
+        // Resolve the number once before acquisition. Orientation parity and
+        // retry destination must use that same number, not a later directory scan.
         if (!request.preview) {
             destination = preparePage(output);
             emit destinationPrepared(destination.path);
@@ -59,6 +63,8 @@ void Worker::scan(Request request, Rotation rotation, OutputSettings output) {
 void Worker::save(QImage image, QString path, QString format, int quality) {
     try {
         const bool directorySynced = savePage(image, path, format, quality);
+        // A failed directory sync is post-commit, so keep the new target and
+        // warn rather than making the GUI retry an already published page.
         lastPage_ = LastPage{path, format, quality};
         if (!directorySynced)
             emit publicationWarning(tr("Page saved, but the directory could not be synchronized. Check the storage before continuing."));

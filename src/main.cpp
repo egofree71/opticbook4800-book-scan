@@ -1,3 +1,7 @@
+/**
+ * @file
+ * @brief Application startup, permission policy and per-user instance lock.
+ */
 #include "ui/MainWindow.h"
 #include <QApplication>
 #include <QDir>
@@ -5,6 +9,7 @@
 #include <QMessageBox>
 #include <QStandardPaths>
 int main(int argc,char** argv) {
+    // umask is process-wide; capture it before Qt can start any threads.
     book::initializePagePermissions();
     QApplication app(argc,argv);
     QCoreApplication::setOrganizationName("OpticBook4800");
@@ -15,6 +20,7 @@ int main(int argc,char** argv) {
         return 1;
     }
     QLockFile lock(QDir(config).filePath("instance.lock"));
+    // Do not declare a long-running scanning session stale based on lock age.
     lock.setStaleLockTime(0);
     if (!lock.tryLock(0)) {
         QMessageBox::warning(nullptr, QObject::tr("OpticBook 4800 Scanner"), QObject::tr("Another instance is running or the application lock is unavailable."));

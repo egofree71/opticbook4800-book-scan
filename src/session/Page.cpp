@@ -23,11 +23,15 @@ QImage toImage(Frame frame) {
     auto owned = std::make_unique<Frame>(std::move(frame));
     const auto format = owned->mode == Mode::Color ? QImage::Format_RGB888 :
                         owned->mode == Mode::Gray ? QImage::Format_Grayscale8 : QImage::Format_Mono;
+    // Qt stores resolution in dots per meter; one inch is exactly 0.0254 m.
     const int dpm = qRound(owned->dpi / 0.0254);
+    // Tie the frame lifetime to the implicitly shared QImage, including queued
+    // copies crossing threads. The cleanup callback releases the pixel storage.
     auto* buffer = owned.release();
     QImage image(buffer->pixels.data(), buffer->width, buffer->height, buffer->stride, format,
                  [](void* data) { delete static_cast<Frame*>(data); }, buffer);
     if (image.isNull()) throw std::runtime_error("Cannot create image");
+    // SANE mono uses MSB-first bits with 1 = black, so index zero is white.
     if (format == QImage::Format_Mono) image.setColorTable({qRgb(255,255,255), qRgb(0,0,0)});
     image.setDotsPerMeterX(dpm);
     image.setDotsPerMeterY(dpm);
@@ -50,6 +54,8 @@ void rotate180(QImage& image) {
     auto* data = image.bits();
     if (!data) throw std::runtime_error("Cannot access image pixels");
     const qsizetype stride = image.bytesPerLine();
+    // The middle row of an odd-height image must be swapped only halfway;
+    // packed mono bits cannot be reversed by exchanging padded bytes.
     const int channels = image.depth()/8;
     const bool mono = image.format() == QImage::Format_Mono;
     for (int y=0; y<(h+1)/2; ++y) {
@@ -80,6 +86,8 @@ int discoverNextNumber(const QString& folder, const QString& prefix) {
     if (folder.isEmpty() || !QDir(folder).exists()) return 1;
     constexpr int limit = 999999998;
     int highest = 0;
+    // Include hidden/system entries and recognize all output extensions so
+    // changing format or number width cannot silently restart a sequence.
     QDirIterator files(folder, QDir::Files | QDir::Hidden | QDir::System);
     while (files.hasNext()) {
         files.next();
@@ -129,8 +137,11 @@ void encodePage(QTemporaryFile& temp, const QImage& image, const QString& format
     if (!temp.open()) throw std::runtime_error(temp.errorString().toStdString());
     QImageWriter writer(&temp, format.toLatin1());
     if (format == "jpg") writer.setQuality(quality);
+    // Qt's TIFF plugin uses compression value 1 for lossless LZW.
     if (format == "tif") writer.setCompression(1);
     if (!writer.write(image)) throw std::runtime_error(writer.errorString().toStdString());
+    // QTemporaryFile starts private (0600); apply the intended final mode
+    // before publication, while failures can still leave the target untouched.
     if (::fchmod(temp.handle(), mode) != 0) throw std::runtime_error("Cannot set image permissions");
     if (!temp.flush() || ::fsync(temp.handle()) != 0) throw std::runtime_error("Cannot flush image to disk");
 }
@@ -144,12 +155,16 @@ mode_t regularFileMode(const QByteArray& path) {
 }
 }
 void initializePagePermissions() {
+    // Reading umask temporarily changes process-wide state. Do this before
+    // threads can create files, then use the cached mode for every publication.
     const mode_t mask = ::umask(0);
     ::umask(mask);
     newPageMode = 0666 & ~mask;
 }
 void removePage(const QString& path) {
     const auto target = QFile::encodeName(path);
+    // Dedicated-folder policy: validate the file type, not its identity.
+    // The session owns the path; external edits are unsupported.
     regularFileMode(target);
     if (::unlink(target.constData()) != 0)
         throw std::runtime_error(std::string("Cannot delete page: ") + std::strerror(errno));

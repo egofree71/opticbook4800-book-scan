@@ -8,65 +8,130 @@
 #include <array>
 class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
 namespace book {
+/**
+ * @brief Coordinates one scanning session and displays cached preview/page images.
+ *
+ * GUI-thread controller: owns widgets, persistent settings and the operation
+ * state machine. Worker owns SANE and the eligible file record. Blocking scan
+ * and file mutations are queued to its thread; only arm/cancel are direct calls.
+ * A pending unsaved page must be saved or explicitly discarded before reuse
+ * of the scanner or shutdown. No operation queue or automatic acquisition.
+ */
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     MainWindow();
     ~MainWindow() override;
 protected:
+    /// Defer closing until outstanding work and worker shutdown have completed.
     void closeEvent(QCloseEvent* event) override;
 private:
-    // Only Ready accepts new acquisitions or physical panel events. Scanning
-    // includes preparation; Returning waits for the cancelled/failed worker
-    // to release its resources. Saving must commit or enter SaveFailed, where
-    // retry/discard is required before any new scan or shutdown.
+    /**
+     * @brief Exclusive operation state, owned by the GUI thread.
+     *
+     * Disconnected -> Connecting -> Ready (or Disconnected on failure).
+     * Ready -> Scanning (includes destination preparation) -> Ready for a
+     * preview, or Saving for a final page. Cancel/failure -> Returning until
+     * backend activity clears; a status read failure -> Disconnected.
+     * Saving -> Ready on commit, or SaveFailed until retry/discard.
+     * Ready -> Removing/Rotating -> Ready. Only Ready accepts scan commands
+     * and panel events, and neither does so during a dialog or shutdown.
+     * Closing is orthogonal: defer until Ready/Disconnected, then shut down.
+     */
     enum class State { Disconnected, Connecting, Ready, Scanning, Returning, Saving, SaveFailed, Removing, Rotating };
     void buildUi();
+    /// Restore and sanitize persisted settings without acquiring an image.
     void restoreSettings();
+    /// Apply the one-time portrait viewport layout, unless maximized/fullscreen.
     void compactInitialLayout();
+    /// Stage preferences in a modal dialog; apply only on acceptance.
     void showPreferences();
+    /**
+     * @brief Queue an explicit rotation of the eligible last page.
+     * @param degrees -90 (left), 90 (right) or 180.
+     * Requires Ready and last-page view; preserves file number and scan policy.
+     */
     void rotateLast(int degrees);
+    /// Replace displayed pixels only after successful file replacement.
     void onRotated(QImage image, QString error);
+    /// Refresh displayed metadata from cached pixels and the saved file size.
     void updatePageInfo(const QString& path);
+    /// Persist current non-crop settings, coalescing pending text changes.
     void remember();
+    /// Persist physical selection after a completed edit, reset or shutdown.
     void rememberCrop();
+    /// Derive command availability from state, dialog, shutdown and page eligibility.
     void updateControls();
     void updateCropLabel();
+    /// Queue opening only from Disconnected; no automatic scan on success.
     void connectScanner();
+    /**
+     * @brief Service cancellation, backend activity or physical button polling.
+     *
+     * Runs approximately every 220 ms on the GUI thread. Queue at most one
+     * poll; repeat cancellation while awaiting acquisition completion. Never
+     * poll panel events in Returning, during a dialog or outside Ready.
+     */
     void tick();
+    /**
+     * @brief Snapshot settings and queue one acquisition from Ready.
+     * @param mode Requested final-page mode.
+     * @param preview True for full-platen color preview at 100 dpi, without saving.
+     * Ignore requests while busy, closing or in a dialog; validate final DPI.
+     */
     void startScan(Mode mode, bool preview=false);
+    /**
+     * @brief Handle the worker acquisition result on the GUI thread.
+     * @param image Complete acquired pixels, null on failure.
+     * @param error Nonempty failure details from the worker.
+     * @param cancelled True for SANE cancellation.
+     * Cancel/failure enters Returning; preview is cached, final page is saved.
+     */
     void onAcquired(QImage image, QString error, bool cancelled);
+    /// Queue publication or retry of the same pending image, path and encoding.
     void savePending();
+    /// Commit display/eligibility on success; otherwise keep pending pixels for retry/discard.
     void onSaved(QString error);
+    /// Queue deletion of the sole eligible page from this session, without confirmation.
     void deleteLast();
+    /// Clear the displayed page only after successful removal.
     void onRemoved(QString error);
+    /// Display the cached full-platen preview in physical orientation; no scanner access.
     void showPreview();
+    /// Display the last saved page or the pending page after a save failure.
     void showPage();
     void activity(QString text);
+    /// Open one asynchronous modal warning; ignore additional warnings while a dialog is open.
     void showError(const QString& text);
     void chooseFolder();
+    /**
+     * @brief Invalidate the eligible last-page target when the output sequence changes.
+     * @param persist True to persist settings now; false to coalesce text edits.
+     * The cached display may remain, but deletion and rotation are no longer allowed.
+     */
     void outputChanged(bool persist = true);
+    /// Refresh controls and service a deferred close without abandoning unsaved data.
     void finishOrClose();
     QSettings settings_;
     QThread thread_;
-    Worker* worker_;
+    Worker* worker_; ///< Thread-affine object; deleted via QThread::finished.
     QTimer timer_;
     State state_=State::Disconnected;
     bool pollPending_=false; ///< At most one queued button or busy-status poll.
     bool previewRequest_=false;
     bool cancelRequested_=false; ///< Repeated until the acquisition result arrives.
     bool closing_=false; ///< Deferred close request; never abandons an unsaved page.
-    bool modalOpen_=false;
-    QString lastPollError_;
+    bool modalOpen_=false; ///< Interlock for dialogs that can process nested GUI events.
+    QString lastPollError_; ///< Suppress repeated identical polling errors until a successful poll.
     bool restoring_=false, shutdownStarted_=false, shutdownComplete_=false;
-    QRectF bounds_, crop_;
-    QImage preview_, page_, pending_;
+    QRectF bounds_, crop_; ///< Physical platen and selection in millimeters.
+    QImage preview_, page_, pending_; ///< Cached preview, committed page and unsaved acquisition.
     QString displayedPagePath_; ///< Display metadata only; Worker owns the deletion target.
-    bool lastPageEligible_ = false;
-    QString returnError_;
-    QTimer settingsTimer_;
-    QString pendingPath_, pendingFormat_, pageInfo_;
-    int pendingQuality_=95;
+    bool lastPageEligible_ = false; ///< GUI eligibility only; worker owns the target path.
+    QString returnError_; ///< Defer acquisition error until backend activity clears.
+    QTimer settingsTimer_; ///< Single-shot 500 ms debounce for text settings.
+    QString pendingPath_, pendingFormat_, pageInfo_; ///< Frozen pending destination/encoder; display text.
+    int pendingQuality_=95; ///< JPEG quality snapshot retained for save retry.
     ImageView* view_;
     QWidget* scanSettings_; QWidget* outputSettings_;
     std::array<QComboBox*,3> dpi_{};

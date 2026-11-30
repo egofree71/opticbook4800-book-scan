@@ -39,6 +39,7 @@ void ImageView::fit() { fit_=true; fitImage(); update(); }
 void ImageView::zoomAt(double scale, QPointF p) {
     if (image_.isNull()) return;
     const double next=std::clamp(scale,0.005,16.0);
+    // Keep the same image point under the mouse or viewport-center anchor.
     offset_=p-(p-offset_)*(next/scale_); scale_=next; fit_=false; update();
 }
 void ImageView::zoom(double factor) { zoomAt(scale_*factor,rect().center()); }
@@ -54,6 +55,8 @@ void ImageView::paintEvent(QPaintEvent*) {
     const auto visible=r.intersected(rect());
     if (!visible.isEmpty()) {
         painter.setRenderHint(QPainter::SmoothPixmapTransform,scale_<1);
+        // Paint only the visible source rectangle, avoiding a full scaled
+        // intermediate image even at high acquisition resolutions.
         const QRectF source((visible.topLeft()-offset_)/scale_,visible.size()/scale_);
         painter.drawImage(visible,image_,source);
     }
@@ -88,8 +91,12 @@ void ImageView::mouseMoveEvent(QMouseEvent* e) {
     if(!dragging_) return;
     if(panning_) { offset_=originalOffset_+e->position()-press_; update(); return; }
     if(!cropEditable_) return;
+    // Derive edits from the press-time rectangle, not the previous move,
+    // so zoom and repeated mouse events do not accumulate rounding drift.
     const auto delta=toMillimeters(e->position())-toMillimeters(press_);
     auto c=originalCrop_;
+    // Software policy: the crop must remain inside the platen and at least
+    // 1 mm wide and high. Edge bits also support dragging a corner.
     if(!edges_) {
         c.moveLeft(std::clamp(c.left()+delta.x(),bounds_.left(),bounds_.right()-c.width()));
         c.moveTop(std::clamp(c.top()+delta.y(),bounds_.top(),bounds_.bottom()-c.height()));
@@ -105,6 +112,8 @@ void ImageView::mouseReleaseEvent(QMouseEvent*) {
     const bool changed = dragging_ && !panning_ && crop_ != originalCrop_;
     dragging_ = false;
     unsetCursor();
+    // Live moves update the label and preview only; persistence is a
+    // separate end-of-gesture event to avoid repeated disk synchronization.
     if (changed) emit cropCommitted();
 }
 }

@@ -4,20 +4,39 @@
 #include <QRectF>
 
 namespace book {
-/** Displays a single image. Crop coordinates are in scanner millimeters, independent of zoom. */
+/**
+ * @brief Displays cached pixels with zoom, pan and an optional single crop.
+ *
+ * All operations run on the GUI thread. Crop geometry uses physical scanner
+ * millimeters, independently of viewport size or zoom; no scanner access.
+ */
 class ImageView : public QWidget {
     Q_OBJECT
 public:
     explicit ImageView(QWidget* parent=nullptr);
-    /** Display cached pixels; bounds and crop are scanner millimeters in crop mode. */
+    /**
+     * @brief Switch the displayed image and reset to fit mode.
+     * @param image Cached pixels; null means show an empty view.
+     * @param cropMode Enable selection overlay for the full-platen preview.
+     * @param bounds Full physical platen rectangle in millimeters.
+     * @param crop Selection in the same coordinates; ignored outside crop mode.
+     * @pre In crop mode with an image, bounds are nonempty and crop is within them.
+     */
     void showImage(QImage image, bool cropMode, QRectF bounds, QRectF crop);
+    /// Fit the entire image; maintain fit mode on subsequent viewport resizes.
     void fit();
+    /// Multiply current scale around the viewport center; exits fit mode.
     void zoom(double factor);
+    /// One image pixel per logical widget coordinate; exits fit mode.
     void actualSize();
+    /// Set selection in scanner millimeters, without emitting user-edit signals.
     void setCrop(QRectF crop);
+    /// Enable or disable mouse crop editing independently of navigation.
     void setCropEditable(bool enabled) { cropEditable_=enabled; }
 signals:
+    /// Live geometry update in millimeters during a mouse edit.
     void cropChanged(QRectF crop);
+    /// A changed selection was released; persist once, not on each mouse move.
     void cropCommitted();
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -29,14 +48,15 @@ protected:
 private:
     QRectF imageRect() const;
     QRectF screenCrop() const;
+    /// Inverse viewport transform; requires a nonempty image and bounds.
     QPointF toMillimeters(QPointF point) const;
     void zoomAt(double scale, QPointF point);
     void fitImage();
     QImage image_;
     QRectF bounds_, crop_, originalCrop_;
     QPointF offset_, press_, originalOffset_;
-    double scale_=1;
+    double scale_=1; ///< Logical widget units per image pixel.
     bool cropMode_=false, cropEditable_=true, fit_=true, dragging_=false, panning_=false;
-    int edges_=0; // 1 left, 2 right, 4 top, 8 bottom; 0 moves the rectangle.
+    int edges_=0; ///< 1 left, 2 right, 4 top, 8 bottom; 0 moves the rectangle.
 };
 }

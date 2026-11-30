@@ -1,5 +1,13 @@
 # Project state
 
+## Version 0.1.6 — internal code documentation
+
+Reviewed all application C++ headers, implementations and tests against the
+project comment guidelines. Contracts, units, thread ownership, state transitions,
+file-publication policy and synthetic test assumptions are documented in English.
+Only comments and version metadata changed; all executable C++ source and test
+assertions are unchanged. Driver requirement and workflow are unchanged.
+
 ## Version 0.1.5 — dedicated output directory policy
 
 Deletion and manual rotation use the eligible last-page path without comparing
@@ -44,6 +52,15 @@ shown in dialogs. The file number is rediscovered from the output directory
 before every final scan, including changes made outside the application.
 
 ## Validation
+
+- 0.1.6: GCC 14.2 / Qt 6.8.2 release build passed; Clang 17 syntax-only
+  checks with `-Wdocumentation` passed for all nine C++ translation units.
+  Both CTest suites passed on the initial and final successful runs. One
+  intermediate run failed the scripted-button test at the immediate control
+  assertion after file deletion. The unchanged test waits for the filesystem
+  result, not the queued GUI completion signal; this is a suspected timing
+  race in the test. Three targeted runs on the 0.1.5 baseline passed. No
+  test logic was changed in this comment-only release. No physical testing.
 
 - 0.1.5: GCC 14.2, Qt 6.8.2, Debian 13 x86-64. Release build and both
   CTest suites passed (page tests and eight simulation integration runs).

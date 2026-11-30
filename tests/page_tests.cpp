@@ -1,3 +1,7 @@
+/**
+ * @file
+ * @brief Offline image and file-policy tests using synthetic frames and temporary files.
+ */
 #include "Page.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -14,9 +18,12 @@
 using namespace book;
 void require(bool ok,const char* message) { if(!ok) throw std::runtime_error(message); }
 int main(int argc,char** argv) try {
+    // Deterministic synthetic permission fixture: 0666 & ~0022 = 0644.
     ::umask(0022);
     book::initializePagePermissions();
     QCoreApplication app(argc,argv);
+    // Synthetic odd-sized, asymmetric frames exercise packed bits, row
+    // padding, middle-row handling and orientation parity in every mode.
     for(auto mode:{Mode::Color,Mode::Gray,Mode::Binary}) {
         const int stride=mode==Mode::Color?16:mode==Mode::Gray?8:4;
         Frame frame{5,3,stride,300,mode,std::vector<unsigned char>(stride*3,0)};
@@ -40,6 +47,8 @@ int main(int argc,char** argv) try {
     }
     QTemporaryDir dir; require(dir.isValid(),"Temporary directory");
     require(discoverNextNumber(dir.path(),"book_")==1,"Empty folder number discovery");
+    // Names alone determine the sequence: mixed widths/formats, other
+    // prefixes and non-image/partial names test inclusion and rejection.
     for(const auto* name:{"scan_0001.png","book_0002.png","book_0005.JPG","book_12.tiff",
                           "book_999.pdf","book_999.png.partial","book_99x.png","book_other_99.png"}) {
         QFile fixture(dir.filePath(name)); require(fixture.open(QIODevice::WriteOnly),"Number discovery fixture");
@@ -65,6 +74,8 @@ int main(int argc,char** argv) try {
             "Replacement changed permissions");
     rejected=false; try {replacePage(image,path,"invalid",95);} catch(const std::exception&) {rejected=true;}
     require(rejected && QImage(path).pixelColor(0,0)==Qt::blue,"Failed replacement damaged file");
+    // Deliberate external replacement: the dedicated-directory policy
+    // authorizes the eligible path, not the on-disk pixel identity.
     require(QFile::remove(path),"Remove replacement fixture");
     image.fill(Qt::green); savePage(image,path,"png",95);
     replacePage(loaded,path,"png",95);
@@ -86,6 +97,8 @@ int main(int argc,char** argv) try {
     require(QDir().rmdir(path),"Clean non-file fixture");
     rejected=false; try {pagePath(dir.path(),"../bad",4,1,"png");} catch(const std::exception&) {rejected=true;} require(rejected,"Unsafe prefix accepted");
     rejected=false; try {savePage(image,dir.path()+"/missing/test.png","png",95);} catch(const std::exception&) {rejected=true;} require(rejected,"Missing directory accepted");
+    // Two writers contend for an unreserved name; no-replace publication
+    // must commit exactly one complete image.
     const auto race=dir.filePath("race.png");
     std::atomic<int> successes{0};
     auto writeRace=[&]{try {savePage(image,race,"png",95); ++successes;} catch(const std::exception&) {}};
@@ -101,6 +114,8 @@ int main(int argc,char** argv) try {
     }
     require(preparePage({dir.path(), "book_", "png", 4}).number == 13, "Prepared output number");
     if (formats.contains("tif") || formats.contains("tiff")) {
+        // Synthetic uniform pixels make lossless compression observable;
+        // this size ratio is not a benchmark for real book images.
         QImage uniform(512, 512, QImage::Format_RGB888);
         uniform.fill(Qt::white);
         const auto target = dir.filePath("compressed.tif");

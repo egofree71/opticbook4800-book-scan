@@ -65,6 +65,8 @@ void Scanner::close() noexcept {
 }
 const SANE_Option_Descriptor& Scanner::descriptor(const char* name, SANE_Int& index) const {
     if (!handle_) throw std::runtime_error("Scanner is not open");
+    // Option zero is the option count, not an application setting. Resolve by name
+    // rather than depending on the backend's descriptor indices.
     for (index = 1;; ++index) {
         const auto* d = sane_get_option_descriptor(handle_, index);
         if (!d) break;
@@ -109,6 +111,8 @@ void Scanner::setMode(Mode mode) {
 Button Scanner::poll() {
     const std::array<const char*,4> names{"button-color", "button-gray", "button-bw", "button-delete"};
     const std::array<Button,4> buttons{Button::Color, Button::Gray, Button::Binary, Button::Delete};
+    // Read all four event options even after the first event: do not leave a
+    // second simultaneous press pending for an unintended later operation.
     Button event = Button::None;
     for (size_t i=0; i<names.size(); ++i) {
         SANE_Int index;
@@ -135,6 +139,7 @@ Frame Scanner::acquire(const Request& request) {
     checkCancel();
     const Area bounds = platen();
     const Area area = request.preview ? bounds : request.area;
+    // Allow floating-point roundoff at the UI's 1 mm minimum, not an out-of-bounds crop.
     if (!(area.left >= bounds.left && area.top >= bounds.top && area.right <= bounds.right && area.bottom <= bounds.bottom && area.right-area.left >= 1 - 1e-9 && area.bottom-area.top >= 1 - 1e-9))
         throw std::invalid_argument("Invalid scan rectangle");
     const Mode mode = request.preview ? Mode::Color : request.mode;
@@ -145,6 +150,8 @@ Frame Scanner::acquire(const Request& request) {
     setWord("resolution", dpi, SANE_TYPE_INT);
     if (mode == Mode::Binary) setWord("threshold", request.threshold, SANE_TYPE_INT);
     setWord("preview", request.preview ? SANE_TRUE : SANE_FALSE, SANE_TYPE_BOOL);
+    // Move the top-left corner out of the way before changing the bottom-right
+    // corner, so a new crop cannot transiently invert the previous rectangle.
     setWord("tl-x", SANE_FIX(bounds.left), SANE_TYPE_FIXED);
     setWord("tl-y", SANE_FIX(bounds.top), SANE_TYPE_FIXED);
     setWord("br-x", SANE_FIX(area.right), SANE_TYPE_FIXED);
@@ -159,12 +166,17 @@ Frame Scanner::acquire(const Request& request) {
     } } end{*this};
     SANE_Parameters expected{};
     check(sane_get_parameters(handle_, &expected), "Read requested scan parameters");
+    // Publish the active flag before rechecking cancellation. With seq_cst
+    // atomics either this check sees a concurrent request or requestCancel()
+    // sees the active flag and calls sane_cancel(). The GUI repeats cancellation
+    // across sane_start because the backend can reset its cancellation channel.
     acquiring_.store(true);
     checkCancel();
     check(sane_start(handle_), "Start scan");
     checkCancel();
     SANE_Parameters p{};
     check(sane_get_parameters(handle_, &p), "Read scan parameters");
+    // Reject an unexpected geometry rather than silently saving a different crop.
     if (p.pixels_per_line != expected.pixels_per_line || p.lines != expected.lines)
         throw std::runtime_error("Backend frame dimensions differ from requested parameters");
     const int channels = mode == Mode::Color ? 3 : 1;
@@ -174,6 +186,8 @@ Frame Scanner::acquire(const Request& request) {
     const int payload = depth == 1 ? (p.pixels_per_line+7)/8 : p.pixels_per_line*channels;
     if (p.bytes_per_line < payload || p.bytes_per_line > payload+4096)
         throw std::runtime_error("Invalid frame stride");
+    // QImage's external buffer uses four-byte-aligned rows. Bound the allocation
+    // to 600 MiB independently of the backend's reported dimensions and padding.
     const int stride = (payload+3)&~3;
     const size_t total = static_cast<size_t>(stride)*p.lines;
     if (total > 600ULL*1024*1024) throw std::runtime_error("Image exceeds supported allocation limit");
@@ -193,6 +207,8 @@ Frame Scanner::acquire(const Request& request) {
         readExact(result.pixels.data()+static_cast<size_t>(y)*stride, payload);
         readExact(padding.data(), p.bytes_per_line-payload);
     }
+    // A complete byte count is not sufficient: require the explicit SANE EOF
+    // so trailing bytes or a final backend error cannot be mistaken for success.
     unsigned char extra = 0;
     SANE_Int got = 0;
     const auto status = sane_read(handle_, &extra, 1, &got);

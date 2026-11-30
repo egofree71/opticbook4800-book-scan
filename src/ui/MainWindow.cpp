@@ -53,6 +53,8 @@ MainWindow::MainWindow(): worker_(new Worker) {
     connect(&settingsTimer_, &QTimer::timeout, this, &MainWindow::remember);
     buildUi();
     restoreSettings();
+    // Restore widgets before starting the worker. Thereafter queued
+    // operations serialize scanner and file work outside the GUI thread.
     worker_->moveToThread(&thread_);
     connect(&thread_,&QThread::finished,worker_,&QObject::deleteLater);
     connect(worker_,&Worker::opened,this,[this](QRectF bounds,QString error){
@@ -71,6 +73,8 @@ MainWindow::MainWindow(): worker_(new Worker) {
         }
         finishOrClose();
     });
+    // A poll may finish after a GUI action or dialog changed eligibility.
+    // Recheck the state when consuming the result, not only when scheduling it.
     connect(worker_,&Worker::polled,this,[this](int button,QString error){
         pollPending_=false;
         if(state_!=State::Ready || closing_ || modalOpen_) return;
@@ -90,6 +94,8 @@ MainWindow::MainWindow(): worker_(new Worker) {
         case Button::None: break;
         }
     });
+    // Backend worker release is distinct from the acquisition result. Do
+    // not resume commands on status-read failure; require reconnection.
     connect(worker_, &Worker::busyPolled, this, [this](bool busy, QString error) {
         pollPending_ = false;
         if (state_ != State::Returning) return;
@@ -100,6 +106,7 @@ MainWindow::MainWindow(): worker_(new Worker) {
         returnError_.clear();
         finishOrClose();
     });
+    // Keep the worker-resolved name for the entire scan/save/retry cycle.
     connect(worker_, &Worker::destinationPrepared, this, [this](QString path) {
         pendingPath_ = std::move(path);
         if (!cancelRequested_) activity(tr("Scanning %1…").arg(QFileInfo(pendingPath_).fileName()));
@@ -230,6 +237,8 @@ void MainWindow::buildUi() {
         crop_=crop;
         updateCropLabel();
     });
+    // Live crop changes above stay in memory. Persist only the committed
+    // mouse gesture to avoid QSettings disk writes on every mouse move.
     connect(view_, &ImageView::cropCommitted, this, &MainWindow::rememberCrop);
     connect_=new QPushButton(tr("Connect scanner"),panel);
     right->addWidget(connect_);
@@ -250,6 +259,8 @@ void MainWindow::buildUi() {
         dpi_[i]->setValidator(validator);
         dpi_[i]->setCurrentIndex(dpi_[i]->findText("300"));
         form->addRow(tr("%1 (dpi)").arg(modeText(Mode(i))),dpi_[i]);
+        // Editable DPI may temporarily contain incomplete input. Keep the
+        // last valid value and debounce persistence while the user types.
         connect(dpi_[i],&QComboBox::currentTextChanged,this,[this,i](const QString& text){
             bool ok=false;
             const int value=text.toInt(&ok);
@@ -296,6 +307,7 @@ void MainWindow::buildUi() {
     out->addRow(tr("Prefix"),prefix_);
     format_=new QComboBox(output);
     format_->setObjectName("outputFormat");
+    // TIFF is optional: only advertise it when its Qt encoder is available.
     const auto formats=QImageWriter::supportedImageFormats();
     format_->addItem("PNG","png");
     format_->addItem("JPEG","jpg");
@@ -371,6 +383,8 @@ void MainWindow::compactInitialLayout() {
     if(isMaximized() || isFullScreen()) return;
     const auto available=screen()->availableGeometry();
     resize(width(),std::min(height(),available.height()-frameGeometry().height()+height()));
+    // Software policy: initial width follows the nominal 215.9 x 297.18 mm
+    // portrait platen ratio; subsequent user resizing is unrestricted.
     const int portraitWidth=qRound(std::max(1,view_->height()-8)*215.9/297.18)+8;
     auto* display=splitter_->widget(0);
     auto* panel=splitter_->widget(1);
@@ -383,6 +397,8 @@ void MainWindow::compactInitialLayout() {
 void MainWindow::showPreferences() {
     if(modalOpen_ || closing_ || (state_!=State::Ready && state_!=State::Disconnected)) return;
     modalOpen_=true;
+    // Stage edits locally so Cancel and Restore Defaults do not immediately
+    // mutate the session settings or trigger a scan.
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Preferences"));
     auto* layout=new QVBoxLayout(&dialog);
@@ -436,6 +452,9 @@ void MainWindow::rotateLast(int degrees) {
     state_=State::Rotating;
     activity(tr("Rotating last page…"));
     updateControls();
+    // Pass the implicitly shared cached acquisition; the worker detaches
+    // on modification. Keep displayed pixels unchanged until commit, and
+    // avoid decoding/recompressing a previously saved JPEG.
     QMetaObject::invokeMethod(worker_,[worker=worker_,image=page_,degrees]{
         worker->rotateSaved(image,degrees);
     },Qt::QueuedConnection);
@@ -450,6 +469,8 @@ void MainWindow::onRotated(QImage image, QString error) {
     finishOrClose();
 }
 void MainWindow::restoreSettings() {
+    // Widget signals also fire during restore. Suppress persistence and
+    // output invalidation until the complete settings snapshot is applied.
     restoring_=true;
     for(int i=0;i<3;++i) {
         dpiValues_[i]=std::clamp(settings_.value(QString("dpi/%1").arg(i),300).toInt(),100,1200);
@@ -552,10 +573,15 @@ void MainWindow::connectScanner() {
     QMetaObject::invokeMethod(worker_,&Worker::openScanner,Qt::QueuedConnection);
 }
 void MainWindow::tick() {
+    // Cancellation cannot be queued behind a blocking acquisition. Repeat
+    // the thread-safe request across sane_start, which may reset the backend
+    // cancellation channel after the initial request.
     if(state_==State::Scanning && cancelRequested_) {
         worker_->cancel();
         return;
     }
+    // A cancelled SANE read can finish before the backend releases the
+    // scanner. Read only software activity here, not physical button events.
     if (state_ == State::Returning) {
         if (!pollPending_) {
             pollPending_ = true;
@@ -563,6 +589,7 @@ void MainWindow::tick() {
         }
         return;
     }
+    // Bound queued polls to one even if the worker or GUI is temporarily slow.
     if(state_!=State::Ready || pollPending_ || closing_ || modalOpen_) return;
     pollPending_=true;
     QMetaObject::invokeMethod(worker_,&Worker::pollButtons,Qt::QueuedConnection);
@@ -583,6 +610,8 @@ void MainWindow::startScan(Mode mode,bool preview) {
     previewRequest_=preview;
     cancelRequested_=false;
     state_=State::Scanning;
+    // Reset the atomic cancellation flag before queueing, not on the worker
+    // after a fast Cancel click could already have set it.
     worker_->arm();
     activity(preview?tr("Acquiring preview…"):tr("Scanning %1…").arg(modeText(mode)));
     updateControls();
@@ -593,6 +622,8 @@ void MainWindow::startScan(Mode mode,bool preview) {
     }, Qt::QueuedConnection);
 }
 void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
+    // A late Cancel still wins over an image result queued to the GUI.
+    // Suppress cancelled pixels and defer any real error until worker release.
     if(cancelRequested_ || cancelled || !error.isEmpty() || image.isNull()) {
         returnError_ = (!cancelled && (!cancelRequested_ || !error.isEmpty())) ?
             (error.isEmpty() ? tr("Empty image") : error) : QString();
@@ -617,6 +648,8 @@ void MainWindow::savePending() {
     state_=State::Saving;
     activity(tr("Saving %1…").arg(QFileInfo(pendingPath_).fileName()));
     updateControls();
+    // Retain pixels and the original destination until publication succeeds
+    // or the user explicitly discards the page; retries never renumber it.
     QMetaObject::invokeMethod(worker_, [worker=worker_, image=pending_, path=pendingPath_,
                                        format=pendingFormat_, quality=pendingQuality_] {
         worker->save(image,path,format,quality);
@@ -624,6 +657,8 @@ void MainWindow::savePending() {
 }
 void MainWindow::onSaved(QString error) {
     if(!error.isEmpty()) {
+        // Keep the uncommitted page visible and prevent further acquisitions
+        // until the user resolves the save failure.
         state_=State::SaveFailed;
         showPage();
         info_->setText(tr("Unsaved page — %1").arg(QFileInfo(pendingPath_).fileName()));
@@ -679,6 +714,8 @@ void MainWindow::showPage() {
 }
 void MainWindow::finishOrClose() {
     updateControls();
+    // A close request may arrive during acquisition, file work or a modal
+    // event loop. Resume shutdown only after the outstanding operation settles.
     if(!closing_ || shutdownStarted_ || modalOpen_) return;
     if(state_==State::SaveFailed) {
         closing_=false;
@@ -694,6 +731,8 @@ void MainWindow::finishOrClose() {
     QMetaObject::invokeMethod(worker_,&Worker::shutdown,Qt::QueuedConnection);
 }
 void MainWindow::closeEvent(QCloseEvent* e) {
+    // The worker has closed SANE on its own thread. Only now can the window
+    // accept the close event and persist the final geometry/settings.
     if(shutdownComplete_) {
         settings_.setValue("geometry",saveGeometry());
         settings_.setValue("portraitLayoutVersion",2);

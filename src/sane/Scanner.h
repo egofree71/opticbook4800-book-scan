@@ -9,23 +9,28 @@
 #include <cstdint>
 
 namespace book {
+/// Acquisition modes: interleaved RGB8, Gray8 and packed monochrome (1 bit).
 enum class Mode { Color, Gray, Binary };
 enum class Button { None, Color, Gray, Binary, Delete };
+/// Rectangle in physical platen orientation, independent of image rotation.
 struct Area {
     double left, top, right, bottom; ///< Coordinates in millimeters, in scanner orientation.
 };
+/// Settings reapplied before each acquisition; preview overrides mode, dpi and area.
 struct Request {
     Mode mode = Mode::Color;
-    int dpi = 300;
+    int dpi = 300; ///< Integer dots per inch, 100–1200 inclusive for final scans.
     int threshold = 128; ///< Backend intensity threshold, 0–255.
-    Area area{};
-    bool preview = false;
+    Area area{}; ///< Within platen bounds; each dimension at least 1 mm (rounding tolerance).
+    bool preview = false; ///< Full platen, color, 100 dpi; never a numbered page.
 };
+/// Complete owned image buffer, independent of the SANE handle.
 struct Frame {
-    int width, height, stride, dpi;
-    Mode mode;
-    std::vector<unsigned char> pixels; ///< Top-down rows, padded to four-byte alignment; mono MSB first, 1 = black.
+    int width, height, stride, dpi; ///< Pixel dimensions, aligned bytes per row (multiple of 4), acquisition dpi.
+    Mode mode; ///< Determines channel count, bit depth and pixel interpretation.
+    std::vector<unsigned char> pixels; ///< Top-down rows; interleaved RGB, Gray8 or MSB-first mono (1 = black).
 };
+/// SANE failure retaining its status for cancellation and recovery guidance.
 class ScanError : public std::runtime_error {
 public:
     ScanError(const std::string& operation, SANE_Status status);
@@ -42,22 +47,53 @@ public:
     ~Scanner();
     Scanner(const Scanner&) = delete;
     Scanner& operator=(const Scanner&) = delete;
-    /** Open the dedicated backend and verify the required scan-busy option. @throws std::exception */
+    /**
+     * @brief Replace any existing session with the dedicated OpticBook backend.
+     *
+     * Requires a compatible SANE major version and read-only scan-busy option.
+     * On failure, releases any resources acquired during opening.
+     * @throws std::exception If discovery, opening or compatibility checks fail.
+     */
     void open();
+    /// Release the handle and SANE session; safe to call repeatedly on the owner thread.
     void close() noexcept;
-    /** Return full platen bounds in millimeters. @throws std::exception */
+    /**
+     * @brief Return full platen bounds in millimeters from the geometry descriptors.
+     * @pre An open session.
+     * @throws std::exception If required descriptors are missing or incompatible.
+     */
     Area platen() const;
-    /** Consume one prioritized panel event; only call when idle. */
+    /**
+     * @brief Read the four panel options and return at most one event.
+     * Priority is Color, Gray, Binary, Delete; other true options read in
+     * the same poll are consumed, not queued. DEVICE_BUSY returns None.
+     * @pre An open, idle session.
+     * @throws std::exception On incompatible options or other SANE errors.
+     */
     Button poll();
-    /** Read software activity without touching the hardware. False is not a health check. */
+    /**
+     * @brief Read the backend software activity indicator, without USB access.
+     * @return True while the backend reports scan activity. False does not
+     * establish physical HOME, scanner power or recovery from a hardware fault.
+     * @pre An open session; no concurrent acquisition call on this object.
+     * @throws std::exception If the required option cannot be read or validated.
+     */
     bool busy() const;
-    /** Acquire one complete frame; no partial image is returned on failure.
-     * @throws ScanError for SANE errors including cancellation; std::exception for invalid data.
+    /**
+     * @brief Acquire one complete frame, without returning partial image data.
+     * @param request Physical geometry and acquisition settings.
+     * @pre Open session; arm() called before submitting the request.
+     * @return A top-down, four-byte-aligned frame in the requested mode
+     * (color at 100 dpi for preview).
+     * @throws ScanError On SANE failure or cancellation.
+     * @throws std::exception On invalid settings, unsupported frame or allocation failure.
+     * @warning A cancelled or failed acquisition may leave the backend busy
+     * until its worker releases the scanner; query busy() before resuming polling.
      */
     Frame acquire(const Request& request);
-    /** Thread-safe: cancellation only, never closes the handle. */
+    /// Thread-safe: mark the request cancelled and cancel active SANE acquisition; never close the handle.
     void requestCancel() noexcept;
-    /** Reset cancellation before submitting a new acquisition, while idle. */
+    /// Thread-safe reset, called once before queuing a new acquisition, never during an existing request.
     void arm() noexcept { cancelled_.store(false); }
 private:
     const SANE_Option_Descriptor& descriptor(const char* name, SANE_Int& index) const;
@@ -68,6 +104,6 @@ private:
     SANE_Handle handle_ = nullptr;
     std::mutex handleMutex_; // Protects handle lifetime against cancellation.
     std::atomic<bool> cancelled_{false};
-    std::atomic<bool> acquiring_{false};
+    std::atomic<bool> acquiring_{false}; ///< SANE acquisition call interval, not backend activity.
 };
 }
