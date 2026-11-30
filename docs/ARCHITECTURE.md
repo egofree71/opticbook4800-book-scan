@@ -45,15 +45,22 @@ On success it is shown and accepts commands. On startup failure it stays hidden;
 the error dialog is acknowledged before worker shutdown. The controller emits
 an exit request only after SANE shutdown (nonzero for terminal errors). The
 application does not rely on Qt's automatic last-window exit, because the
-startup error dialog may be the only visible window.
+startup error dialog may be the only visible window. Before Qt starts any
+threads, SIGINT, SIGTERM and SIGHUP are blocked and routed through a Linux
+`signalfd` and `QSocketNotifier` to the existing deferred close path. This
+keeps SANE cleanup on its owner thread and preserves the unsaved-page policy.
+Forced termination (SIGKILL) and power loss cannot be intercepted.
 
 The controller has connecting, stopping, ready, scanning, returning, saving,
 save-failed, removing and rotating states. Stopping is terminal, not a
 reconnectable offline state. No scan queue. Physical button sensors are
 polled approximately every 220 ms while ready, with at most one queued poll.
 The backend owns its endpoint caching, stale-event draining and HOME return.
-After a cancelled or failed acquisition, the GUI enters Returning, querying
-only `scan-busy` until false. It then re-enables controls (or displays the
+After a cancelled or failed acquisition, a cached preview, successful save,
+or explicit discard after save failure, the GUI enters Returning, querying
+only `scan-busy` until false. A successful return has no overlay or new
+message: scan and file commands remain disabled, while the image is visible
+and view navigation is available. It then re-enables controls (or displays the
 failure); status query failure closes the application after error acknowledgment
 rather than re-enabling commands or reconnecting. Recoverable acquisition
 errors retain the open session and its cached images. `scan-busy` is a software
@@ -71,7 +78,7 @@ and validates stride, total byte count and EOF.
 It reads into one aligned, owned buffer and transfers that buffer to QImage.
 RGB888 and Gray8 avoid four-byte RGB expansion; mono1 remains packed.
 An optional synchronous row observer runs on the acquisition thread, only
-with completed rows and no reference escaping that call. `ScanPreview`
+with completed rows and no reference escaping that call. `LiveImage`
 creates a display-only RGB32 sample, at most 1200 pixels on either axis;
 unreceived rows are neutral gray. It samples each destination row once.
 The worker publishes immutable oriented snapshots no more often than every 100 ms
@@ -79,7 +86,8 @@ with one queued snapshot outstanding (GUI acknowledgment is atomic and
 nonblocking). The GUI never reads the mutable full-resolution frame. A slow
 GUI drops intermediate updates rather than blocking the worker. No full-frame
 copy is made for progressive display; bounded thumbnail copies and rotations
-may occur. Final orientation uses the same resolved page number and policy;
+may occur. Final and live orientation use the same resolved angle, computed once from
+the prepared page number and policy;
 preview always stays in scanner orientation. The complete frame still requires
 exact byte count and explicit EOF. The temporary fitted view is separate from
 the prior cached image, crop and zoom/pan state. On failure/cancellation it

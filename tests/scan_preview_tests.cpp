@@ -1,7 +1,7 @@
 /** @file
  * @brief Synthetic display sampling tests, without scanner or file I/O.
  */
-#include "ScanPreview.h"
+#include "LiveImage.h"
 #include "Page.h"
 #include <QTransform>
 #include <iostream>
@@ -15,7 +15,7 @@ int main() try {
         if (mode==Mode::Color) { frame.pixels[0]=13; frame.pixels[1]=42; frame.pixels[2]=85; }
         else if (mode==Mode::Gray) frame.pixels[0]=13;
         else frame.pixels[0]=0x80;
-        ScanPreview preview;
+        LiveImage preview;
         preview.append(frame,1);
         auto snapshot=preview.image();
         const auto first=mode==Mode::Color?qRgb(13,42,85):mode==Mode::Gray?qRgb(13,13,13):qRgb(0,0,0);
@@ -37,7 +37,7 @@ int main() try {
         }
     }
     Frame large{2400,3600,2400,1200,Mode::Gray,std::vector<unsigned char>(2400*3600,123)};
-    ScanPreview bounded;
+    LiveImage bounded;
     bounded.append(large,1800);
     require(bounded.image().size()==QSize(800,1200),"Unbounded display buffer");
     require(bounded.image().pixel(0,599)==qRgb(123,123,123) && bounded.image().pixel(0,600)==qRgb(220,220,220),"Downsample row boundary");

@@ -13,7 +13,7 @@ namespace book {
  *
  * GUI-thread controller: owns widgets, persistent settings and the operation
  * state machine. Worker owns SANE and the eligible file record. Blocking scan
- * and file mutations are queued to its thread; only arm/cancel are direct calls.
+ * and file mutations are queued to its thread; only arm/cancel/progress acknowledgment are direct calls.
  * A pending unsaved page must be saved or explicitly discarded before reuse
  * of the scanner or shutdown. No operation queue or automatic acquisition.
  */
@@ -34,10 +34,11 @@ private:
      * @brief Exclusive operation state, owned by the GUI thread.
      *
      * Connecting -> Ready (or Stopping on failure; no connection retry).
-     * Ready -> Scanning (includes destination preparation) -> Ready for a
-     * preview, or Saving for a final page. Cancel/failure -> Returning until
+     * Ready -> Scanning (includes destination preparation) -> Returning for a
+     * preview, or Saving for a final page. All acquisitions enter Returning until
      * backend activity clears; a status read failure -> Stopping.
-     * Saving -> Ready on commit, or SaveFailed until retry/discard.
+     * Saving -> Returning on commit, or SaveFailed until retry/discard.
+     * Successful return is silent; the committed image stays navigable.
      * Ready -> Removing/Rotating -> Ready. Only Ready accepts scan commands
      * and panel events, and neither does so during a dialog or shutdown.
      * Closing is orthogonal: defer until Ready/Stopping, then shut down.
@@ -87,11 +88,14 @@ private:
      * @param image Complete acquired pixels, null on failure.
      * @param error Nonempty failure details from the worker.
      * @param cancelled True for SANE cancellation.
-     * Cancel/failure enters Returning; preview is cached, final page is saved.
+     * Cancel/failure enters Returning; success caches the preview or saves the
+     * final page before waiting silently for backend release.
      */
     void onAcquired(QImage image, QString error, bool cancelled);
     /// Queue publication or retry of the same pending image, path and encoding.
     void savePending();
+    /// Keep commands disabled until backend release; no overlay after a successful scan.
+    void waitForRelease(bool interrupted);
     /// Commit display/eligibility on success; otherwise keep pending pixels for retry/discard.
     void onSaved(QString error);
     /// Queue deletion of the sole eligible page from this session, without confirmation.
@@ -133,6 +137,7 @@ private:
     QImage preview_, page_, pending_; ///< Cached preview, committed page and unsaved acquisition.
     QString displayedPagePath_; ///< Display metadata only; Worker owns the deletion target.
     bool lastPageEligible_ = false; ///< GUI eligibility only; worker owns the target path.
+    bool interruptedReturn_=false; ///< Only interrupted acquisitions show the return overlay.
     QString returnError_; ///< Defer acquisition error until backend activity clears.
     QTimer settingsTimer_; ///< Single-shot 500 ms debounce for text settings.
     QString pendingPath_, pendingFormat_, pageInfo_; ///< Frozen pending destination/encoder; display text.

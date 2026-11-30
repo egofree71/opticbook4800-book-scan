@@ -6,7 +6,7 @@
 #include <QElapsedTimer>
 #include <QTransform>
 #include <algorithm>
-#include "ScanPreview.h"
+#include "LiveImage.h"
 namespace book {
 namespace {
 QString scanError(const ScanError& error) {
@@ -58,23 +58,27 @@ void Worker::scan(Request request, Rotation rotation, OutputSettings output) {
             destination = preparePage(output);
             emit destinationPrepared(destination.path);
         }
-        ScanPreview preview;
+        LiveImage live;
         QElapsedTimer refresh;
         const int degrees = request.preview ? 0 : rotationDegrees(rotation, destination.number);
         auto image = toImage(scanner_.acquire(request, [&](const Frame& frame, int rows) {
-            preview.append(frame, rows);
-            if (preview.image().isNull() || rows < std::min(8,frame.height) ||
-                (refresh.isValid() && refresh.elapsed() < 100)) return;
-            // Never queue an unbounded number of images or wait for the GUI.
-            if (progressPending_.exchange(true)) return;
-            refresh.start();
-            QImage snapshot = degrees ? preview.image().transformed(QTransform().rotate(degrees)) : preview.image();
-            emit scanProgress(std::move(snapshot), std::min(99, rows*100/frame.height));
+            publishProgress(live, refresh, frame, rows, degrees);
         }));
-        if (!request.preview) rotatePage(image, rotation, destination.number);
+        rotateImage(image, degrees);
         emit acquired(std::move(image),{},false);
     } catch (const ScanError& e) { emit acquired({},scanError(e),e.status()==SANE_STATUS_CANCELLED); }
     catch (const std::exception& e) { emit acquired({},QString::fromUtf8(e.what()),false); }
+}
+void Worker::publishProgress(LiveImage& live, QElapsedTimer& refresh,
+                             const Frame& frame, int rows, int degrees) {
+    live.append(frame, rows);
+    if (live.image().isNull() || rows < std::min(8, frame.height) ||
+        (refresh.isValid() && refresh.elapsed() < 100)) return;
+    // Never queue an unbounded number of images or wait for the GUI.
+    if (progressPending_.exchange(true)) return;
+    refresh.start();
+    QImage snapshot = degrees ? live.image().transformed(QTransform().rotate(degrees)) : live.image();
+    emit scanProgress(std::move(snapshot), std::min(99, rows * 100 / frame.height));
 }
 void Worker::save(QImage image, QString path, QString format, int quality) {
     try {
@@ -99,8 +103,7 @@ void Worker::rotateSaved(QImage image, int degrees) {
     try {
         if (!lastPage_ || image.isNull()) throw std::runtime_error("No eligible saved page");
         // Rotate the in-memory acquisition, not the decoded JPEG on disk.
-        if (degrees == 180) rotate180(image);
-        else rotatePage(image, degrees == 90 ? Rotation::Right : Rotation::Left, 1);
+        rotateImage(image, degrees);
         auto& page = *lastPage_;
         if (!replacePage(image, page.path, page.format, page.quality))
             emit publicationWarning(tr("Page rotated, but the directory could not be synchronized. Check the storage before continuing."));

@@ -2,6 +2,10 @@
  * @brief Exercises the real GUI workflow against the isolated simulation backend.
  */
 #include "MainWindow.h"
+#include "UnixSignals.h"
+#include <csignal>
+#include <cstring>
+#include <unistd.h>
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
@@ -10,6 +14,7 @@
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImageReader>
 #include <QLineEdit>
 #include <QLabel>
 #include <QMessageBox>
@@ -24,6 +29,30 @@
 #include <functional>
 #include <stdexcept>
 
+namespace {
+// Test-only extension of the simulated busy status. Keep the real SANE calls,
+// but hold the GUI interlock past simulated HOME (which takes no wall time).
+std::atomic<bool> holdBusy{false};
+std::atomic<int> busyReads{0}, buttonReads{0};
+}
+extern "C" SANE_Status __real_sane_control_option(SANE_Handle, SANE_Int, SANE_Action, void*, SANE_Int*);
+extern "C" SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int index,
+                                                SANE_Action action, void* value, SANE_Int* info) {
+    const auto status = __real_sane_control_option(handle, index, action, value, info);
+    if (status == SANE_STATUS_GOOD && action == SANE_ACTION_GET_VALUE && value && index > 0) {
+        const auto* descriptor = sane_get_option_descriptor(handle, index);
+        if (descriptor && descriptor->name) {
+            if (std::strcmp(descriptor->name, "scan-busy") == 0) {
+                if (holdBusy.load()) *static_cast<SANE_Word*>(value) = SANE_TRUE;
+                ++busyReads;
+            } else if (std::strncmp(descriptor->name, "button-", 7) == 0) {
+                ++buttonReads;
+            }
+        }
+    }
+    return status;
+}
+
 void require(bool condition,const char* message) { if(!condition) throw std::runtime_error(message); }
 void until(const std::function<bool()>& predicate,const char* message,int timeout=15000) {
     QElapsedTimer timer; timer.start();
@@ -37,6 +66,7 @@ int main(int argc,char** argv) try {
     // A separate simulation state directory is mandatory. Never run this test on hardware.
     require(qEnvironmentVariableIsSet("OPTICBOOK4800_SIM_STATE_DIR"),"Simulation state directory required");
     book::initializePagePermissions();
+    book::UnixSignals termination;
     QApplication app(argc,argv);
     QCoreApplication::setOrganizationName("OpticBook4800Test"); QCoreApplication::setApplicationName("GuiSmoke");
     QTemporaryDir dir; require(dir.isValid(),"Temporary directory");
@@ -50,6 +80,7 @@ int main(int argc,char** argv) try {
     }
     app.setQuitOnLastWindowClosed(false);
     book::MainWindow window;
+    termination.watch(window);
     QSignalSpy exit(&window, &book::MainWindow::exitRequested);
     require(!window.isVisible(), "Main window shown before scanner open");
     for (auto* button : window.findChildren<QPushButton*>())
@@ -92,17 +123,71 @@ int main(int argc,char** argv) try {
     require(window.isVisible() && exit.isEmpty(), "Main window did not open after connection");
     require(!cropView->isEnabled() && !pageView->isEnabled(), "Startup acquired an image");
     require(!activity->isVisible() && progress->minimum()==0 && progress->maximum()==0,"Incorrect idle progress");
-    if (app.arguments().contains("--progressive") || app.arguments().contains("--progressive-fault")) {
+    if (app.arguments().contains("--return-success")) {
+        // Hold only the reported software status; the underlying simulation
+        // still runs its normal acquisition, EOF, save and HOME sequence.
+        holdBusy.store(true);
+        const int initialBusyReads = busyReads.load();
+        color->click();
+        until([&]{return QFile::exists(file(1)) && pageView->isChecked() &&
+                        busyReads.load() > initialBusyReads;}, "Saved page did not enter busy interlock");
+        const int initialButtonReads = buttonReads.load();
+        const int returningReads = busyReads.load();
+        until([&]{return busyReads.load() > returningReads;}, "Busy status not polled again");
+        require(!color->isEnabled() && !gray->isEnabled() && !bw->isEnabled() &&
+                !preview->isEnabled() && !remove->isEnabled(), "Commands enabled during successful return");
+        require(!activity->isVisible() && pageView->isEnabled() && info->text().contains("scan_0001.png"),
+                "Successful return obscured the committed page");
+        require(buttonReads.load() == initialButtonReads, "Physical buttons polled during return");
+        holdBusy.store(false);
+        until([&]{return color->isEnabled();}, "Success interlock did not clear");
+        require(remove->isEnabled() && next()==2, "Committed page eligibility lost");
+        holdBusy.store(true);
+        const int beforePreview = busyReads.load();
+        preview->click();
+        until([&]{return cropView->isChecked() && busyReads.load() > beforePreview;}, "Preview did not enter busy interlock");
+        require(!color->isEnabled() && !activity->isVisible() && next()==2, "Preview return interlock or numbering");
+        holdBusy.store(false);
+        until([&]{return color->isEnabled();}, "Preview interlock did not clear");
+        std::cout << "Silent success and preview return interlocks passed\n";
+    } else if (app.arguments().contains("--signal-scan")) {
+        const auto gate = qEnvironmentVariable("OPTICBOOK4800_SIM_PREFIX_GATE");
+        require(!gate.isEmpty(), "Missing signal prefix gate");
+        widget<QPushButton>(window,"fullArea")->click();
+        color->click();
+        until([&]{return info->text().contains('%');}, "No partial image before signal");
+        const int signum = qEnvironmentVariableIntValue("OPTICBOOK_TEST_SIGNAL");
+        require(signum == SIGINT || signum == SIGTERM || signum == SIGHUP, "Invalid test signal");
+        require(kill(getpid(), signum) == 0, "Send termination signal");
+        until([&]{return !cancel->isEnabled();}, "Signal did not request cancellation");
+        // Repeat while the worker is still blocked: must not bypass cleanup.
+        require(kill(getpid(), signum) == 0, "Repeat termination signal");
+        { QFile f(gate); require(f.open(QIODevice::WriteOnly) && f.write("release")==7,"Release gate"); }
+        until([&]{return !window.isVisible() && !exit.isEmpty();}, "Signal did not shut down cleanly");
+        require(exit.size()==1 && exit.at(0).at(0).toInt()==0, "Signal exit code");
+        require(QDir(output).entryList(QDir::Files).isEmpty(), "Signal published an incomplete page");
+        std::cout << "Termination signal " << signum << " and repeated signal passed\n";
+        return 0;
+    } else if (app.arguments().contains("--progressive") || app.arguments().contains("--progressive-fault") ||
+               app.arguments().contains("--progressive-quarter")) {
         // The simulation blocks after a raw prefix, so a complete image/EOF
         // cannot arrive before we release the gate. No timing guess is needed.
         const auto gate=qEnvironmentVariable("OPTICBOOK4800_SIM_PREFIX_GATE");
         require(!gate.isEmpty(),"Missing progressive gate");
         auto release=[&]{ QFile f(gate); require(f.open(QIODevice::WriteOnly) && f.write("release")==7,"Release gate"); };
         auto* view=widget<book::ImageView>(window,"imageView");
+        const bool quarter = app.arguments().contains("--progressive-quarter");
+        if (quarter) {
+            widget<QComboBox>(window,"rotation")->setCurrentIndex(1);
+            prefix->setText("p%1_%3_");
+        }
         widget<QPushButton>(window,"fullArea")->click();
         color->click();
         until([&]{return info->text().contains('%');},"No display before EOF");
         require(cancel->isEnabled() && !activity->isVisible() && next()==1,"Progress committed a page or hid cancellation");
+        if (quarter) require(info->text().contains("p%1_%3_0001.png") &&
+                             info->text().endsWith('%') && !info->text().endsWith("%2%"),
+                             "Progress replaced a literal filename placeholder");
         require(!pageView->isEnabled() && !cropView->isEnabled(),"Cached view can replace partial scan");
         release();
         if (app.arguments().contains("--progressive-fault")) {
@@ -119,6 +204,10 @@ int main(int argc,char** argv) try {
         }
         until([&]{return color->isEnabled() && next()==2;},"Progressive scan did not save");
         const auto metadata=info->text();
+        if (quarter) require(metadata.startsWith("p%1_%3_0001.png") &&
+                             metadata.contains("3510 × 2550 px") &&
+                             QImageReader(QDir(output).filePath("p%1_%3_0001.png")).size()==QSize(3510,2550),
+                             "Quarter rotation or literal filename metadata incorrect");
         const auto previous=view->grab().toImage();
         require(QFile::remove(gate),"Reset gate");
         color->click();
@@ -160,7 +249,7 @@ int main(int argc,char** argv) try {
         until([&]{return !window.isVisible() && !exit.isEmpty();}, "Close during save failed");
         require(exit.size()==1 && exit.at(0).at(0).toInt()==0, "Normal shutdown exit code");
         // Simulation full-platen dimensions at 600 dpi, not a physical measurement.
-        require(QImage(file(1)).size() == QSize(5100, 7020), "Close during save lost or truncated page");
+        require(QImageReader(file(1)).size() == QSize(5100, 7020), "Close during save lost or truncated page");
         require(QDir(output).entryList(QDir::Files).size()==1, "Temporary file left after close");
         std::cout << "Close during save passed\n";
         return 0;

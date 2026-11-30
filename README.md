@@ -66,19 +66,23 @@ work; operation failures appear in a dialog. View navigation and crop editing
 are unavailable during acquisition, saving and interrupted-scan return.
 Cancellation or acquisition failure restores the preceding cached view;
 only the complete validated frame is saved. The idle footer shows metadata.
-After cancellation, controls remain disabled until the driver has released its
-worker. Panel presses during that interval are ignored; cancellation itself is
-not an error. If the scanner is switched off during an open session, a scan
+After every acquisition, scan and file commands remain disabled until the
+driver has released its worker. Successful return leaves the finished image
+visible without an extra message. Panel presses during that interval are
+ignored; cancellation itself is not an error. Ctrl+C, SIGTERM and SIGHUP
+request the same orderly close as the window close button. If the scanner is switched off during an open session, a scan
 request reports an error; after power-on, scanning can normally resume without
 restarting the application. If backend activity cannot be verified after an
-interrupted or failed scan, the application reports the error and closes.
+acquisition, the application reports the error and closes.
 TIFF uses lossless LZW compression. JPEG is best avoided for
 packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-Version 0.1.8 adds bounded progressive image display. Physical validation of
-the new display is pending. Version 0.1.7 removes manual connection and requires
+Version 0.1.9 addresses the focused 0.1.8 audit, with orderly signal-driven
+shutdown and a silent release interlock for successful scans. Version 0.1.8
+adds bounded progressive display; the owner confirmed the targeted physical
+GUI checks on Linux Mint on 30 November 2026. Version 0.1.7 removes manual connection and requires
 successful scanner opening at startup; the owner confirmed its targeted physical
 startup checks on 30 November 2026. Version 0.1.6 passed targeted physical
 validation on Linux Mint on 30 November 2026 with the matching backend,

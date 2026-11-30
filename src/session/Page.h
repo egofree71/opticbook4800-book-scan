@@ -29,6 +29,8 @@ void rotate180(QImage& image);
  * @throws std::runtime_error If rotation fails.
  */
 void rotatePage(QImage& image, Rotation rotation, int number);
+/// Apply a resolved clockwise orientation (0, -90, 90 or 180 degrees).
+void rotateImage(QImage& image, int degrees);
 /**
  * @brief Construct an absolute output path without accessing the file contents.
  * @param folder Nonempty destination directory path.

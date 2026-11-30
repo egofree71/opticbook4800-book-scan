@@ -78,12 +78,15 @@ Post-processing is left to external applications such as ScanTailor.
   progress. Do not show a permanent operation log. Show an indeterminate
   activity indicator centered over the image before the first pixels and
   during other operations; do not obscure progressive pixels during normal
-  receipt. Suspend view navigation during acquisition, saving and return.
+  receipt. Suspend view navigation during acquisition, saving and interrupted return.
   Show a dismissible dialog for operation errors. Suppress repeated
   identical polling errors until a successful poll or a different error.
-- After cancellation, disable scan and deletion commands and ignore physical
-  buttons until the backend worker is no longer busy. No cancellation popup,
-  queued scan or fixed return delay.
+- After any acquisition, disable scan and file commands and ignore physical
+  buttons until the backend worker is no longer busy. A successful return
+  needs no extra message or overlay. No cancellation popup, queued scan or
+  fixed return delay.
+- Handle SIGINT, SIGTERM and SIGHUP through orderly cancellation and shutdown,
+  preserving the explicit save retry/discard policy.
 - Store output, rotation, crop, acquisition settings and window geometry
   using QSettings. Start with PNG and 300 dpi per mode; derive the next number
   from the files rather than persisting a stale global counter.

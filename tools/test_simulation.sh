@@ -58,3 +58,16 @@ mkdir -m 700 "$work/progressive-fault"
 OPTICBOOK4800_SIM_STATE_DIR="$work/progressive-fault" OPTICBOOK4800_SIM_BUTTONS='' \
     OPTICBOOK4800_SIM_PREFIX_GATE="$work/progressive-fault-release" OPTICBOOK4800_SIM_PREFIX_FAULT=1 \
     "$build/gui_smoke" --progressive-fault
+
+mkdir -m 700 "$work/return-success" "$work/progressive-quarter"
+OPTICBOOK4800_SIM_STATE_DIR="$work/return-success" OPTICBOOK4800_SIM_BUTTONS='' \
+    "$build/gui_smoke" --return-success
+OPTICBOOK4800_SIM_STATE_DIR="$work/progressive-quarter" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_PREFIX_GATE="$work/progressive-quarter-release" "$build/gui_smoke" --progressive-quarter
+# Real POSIX signals during a deterministically blocked partial acquisition.
+for signal in 1 2 15; do
+    mkdir -m 700 "$work/signal-$signal"
+    OPTICBOOK4800_SIM_STATE_DIR="$work/signal-$signal" OPTICBOOK4800_SIM_BUTTONS='' \
+        OPTICBOOK4800_SIM_PREFIX_GATE="$work/signal-$signal-release" OPTICBOOK_TEST_SIGNAL="$signal" \
+        "$build/gui_smoke" --signal-scan
+done

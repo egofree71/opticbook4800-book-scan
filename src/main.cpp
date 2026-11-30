@@ -3,12 +3,15 @@
  * @brief Application startup, permission policy and per-user instance lock.
  */
 #include "ui/MainWindow.h"
+#include "ui/UnixSignals.h"
+#include <iostream>
 #include <QApplication>
 #include <QDir>
 #include <QLockFile>
 #include <QMessageBox>
 #include <QStandardPaths>
-int main(int argc,char** argv) {
+int main(int argc,char** argv) try {
+    book::UnixSignals termination;
     // umask is process-wide; capture it before Qt can start any threads.
     book::initializePagePermissions();
     QApplication app(argc,argv);
@@ -30,7 +33,12 @@ int main(int argc,char** argv) {
     // the controller has closed SANE on its owner thread.
     app.setQuitOnLastWindowClosed(false);
     book::MainWindow window;
+    termination.watch(window);
     QObject::connect(&window, &book::MainWindow::exitRequested, &app,
                      [&app](int code){ app.exit(code); });
     return app.exec();
+}
+catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
+    return 1;
 }

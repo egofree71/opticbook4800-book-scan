@@ -1,5 +1,15 @@
 # Project state
 
+## Version 0.1.9 — focused audit corrections
+
+Keep scanner and file commands disabled after successful preview, save and
+discard until `scan-busy` clears; do not obscure the image or add a return
+message. Route SIGINT, SIGTERM and SIGHUP through Qt to normal deferred
+shutdown. Fix literal percent placeholders in filename metadata and the
+Qt 6.4 large-image header-only test. Rename the bounded display sampler
+`LiveImage`, extract the progress publication method, share the resolved
+rotation angle and simplify cancellation error selection. No backend change.
+
 ## Version 0.1.8 — progressive image display
 
 Receive completed rows through the standard SANE read loop and build a
@@ -77,6 +87,27 @@ before every final scan, including changes made outside the application.
 
 ## Validation
 
+- **0.1.9 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
+  on Debian 13 x86-64, rebuilt `interruptible-restart` simulation backend.
+  Both complete CTest runs passed (three suites, seventeen isolated integration
+  executable runs per suite); final run 23.44 s with `QT_IMAGEIO_MAXALLOC=128`.
+  The header-only size check avoids decoding a large page. Qt 6.4 itself was
+  not available for this follow-up. New GUI tests hold the reported busy
+  status in the test executable only, proving that successful page/preview
+  return retains the command interlock without overlay or button polling.
+  A progressive quarter-turn scan exercises literal percent placeholders in
+  the filename/progress/metadata. SIGINT, SIGTERM and SIGHUP (including repeat
+  delivery) cancel a gated partial scan and close without publication.
+  An additional run of the actual application executable received SIGTERM
+  during simulated acquisition, exited zero, recorded `CANCEL_RESTED` and
+  published no page. No physical hardware access; targeted 0.1.9 validation
+  is pending. No driver files changed.
+
+- **Interruptible-restart backend — 30 November 2026:** the owner reported
+  successful targeted physical XSane checks of the new driver revision.
+  XSane showed its own standard cancellation dialog; the dedicated frontend
+  continues to suppress voluntary cancellation dialogs. No new log supplied.
+
 - **0.1.8 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
   on Debian 13 x86-64; all three CTest suites passed (22.14 s total),
   including twelve isolated simulation executable runs with the rebuilt
@@ -86,8 +117,9 @@ before every final scan, including changes made outside the application.
   delivery before EOF, normal saving, cancellation with exact cached-view
   restoration, unnumbered live preview, and injected I/O failure after partial
   delivery with no file publication. The existing workflow scenarios passed.
-  Physical GUI rendering, timing, and long-session performance are pending;
-  the driver was not modified.
+  The owner confirmed the targeted physical GUI checks on Linux Mint on
+  30 November 2026. No separate GUI timing benchmark or long-session test
+  was supplied; the driver was not modified.
 
 - **Progressive backend physical evidence — 30 November 2026:** the supplied
   `scanner-progressive(1).log` confirms 12 successful acquisitions and one
@@ -97,7 +129,7 @@ before every final scan, including changes made outside the application.
   54.828 s, and Color 300 dpi with this frontend 11.007 s. The recorded
   acquisition phase at 300 dpi remains about 3.796 s. These are backend cycle
   timings, not GUI render/save timings or a controlled paired benchmark.
-  The new live GUI display still requires physical observation.
+  The owner subsequently confirmed the live GUI checks with 0.1.8.
 
 
 - **0.1.7 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
@@ -189,12 +221,11 @@ before every final scan, including changes made outside the application.
 
 ## Next priorities
 
-Check the 0.1.8 live display on Linux Mint with preview, alternating page
-rotation and cancellation after pixels appear. Observe responsiveness and
-confirm that the previous cache is restored after interruption. Continue
-frontend development based on physical usage feedback. Validate
-remaining ordinary workflow and long scanning sessions as needed. No full
-driver validation campaign is needed unless a relevant problem arises.
+Check the 0.1.9 release interlock after a successful page and preview, and
+orderly Ctrl+C during a scan after pixels appear, on Linux Mint. Continue
+frontend development based on physical usage feedback. Validate remaining
+ordinary workflow and long scanning sessions as needed. No full driver
+validation campaign is needed unless a relevant problem arises.
 
 Current limits: single deletion/rotation target in the current sequence and
 session; no advanced image processing or document management. Retry uses the

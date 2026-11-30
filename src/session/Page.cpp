@@ -44,7 +44,9 @@ int rotationDegrees(Rotation rotation, int number) {
     return 0;
 }
 void rotatePage(QImage& image, Rotation rotation, int number) {
-    const int degrees = rotationDegrees(rotation, number);
+    rotateImage(image, rotationDegrees(rotation, number));
+}
+void rotateImage(QImage& image, int degrees) {
     if (degrees == 90 || degrees == -90) {
         const int dpm = image.dotsPerMeterX();
         image = image.transformed(QTransform().rotate(degrees));

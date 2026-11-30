@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QRectF>
 #include <optional>
+#include <QElapsedTimer>
+#include "LiveImage.h"
 
 namespace book {
 /**
@@ -21,7 +23,7 @@ public:
     void shutdown();
     /// Consume a panel event while idle; report errors instead of throwing across threads.
     void pollButtons();
-    /// Query backend activity after an interrupted acquisition; not a hardware health check.
+    /// Query backend activity after an acquisition; not a hardware health check.
     void pollBusy();
     /** Invalidate the only eligible deletion/rotation target. */
     void forgetLastPage() { lastPage_.reset(); }
@@ -81,6 +83,9 @@ signals:
     /// New cached orientation on success; null image and error on failure.
     void rotated(QImage image, QString error);
 private:
+    /// Sample complete rows and publish at most one snapshot every 100 ms.
+    void publishProgress(LiveImage& live, QElapsedTimer& refresh,
+                         const Frame& frame, int rows, int degrees);
     Scanner scanner_;
     std::atomic<bool> progressPending_{false}; ///< At most one queued display snapshot.
     struct LastPage {

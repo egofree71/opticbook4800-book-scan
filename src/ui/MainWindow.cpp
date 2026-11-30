@@ -134,7 +134,7 @@ MainWindow::MainWindow(): worker_(new Worker) {
         const bool first=!displayingAcquisition_;
         displayingAcquisition_=true;
         view_->showAcquisition(std::move(image));
-        info_->setText(tr("%1  |  %2%").arg(activityLabel_->text()).arg(percent));
+        info_->setText(tr("%1  |  %2%").arg(activityLabel_->text(), QString::number(percent)));
         if (first) updateControls();
     });
     connect(worker_,&Worker::acquired,this,&MainWindow::onAcquired);
@@ -387,9 +387,8 @@ void MainWindow::buildUi() {
     connect(retry_,&QPushButton::clicked,this,&MainWindow::savePending);
     connect(discard_,&QPushButton::clicked,this,[this]{
         pending_={};
-        state_=State::Ready;
+        waitForRelease(false);
         showPage();
-        finishOrClose();
     });
     right->addWidget(viewTools);
     right->addStretch();
@@ -466,9 +465,9 @@ void MainWindow::updatePageInfo(const QString& path) {
     const QFileInfo file(path);
     const auto mode=page_.depth()==1?Mode::Binary:page_.format()==QImage::Format_Grayscale8?Mode::Gray:Mode::Color;
     pageInfo_ = tr("%1  |  %2  |  %3 × %4 px  |  %5 dpi  |  %6 KiB")
-        .arg(file.fileName(), modeText(mode))
-        .arg(page_.width()).arg(page_.height())
-        .arg(qRound(page_.dotsPerMeterX() * 0.0254)).arg(file.size() / 1024);
+        .arg(file.fileName(), modeText(mode), QString::number(page_.width()),
+             QString::number(page_.height()), QString::number(qRound(page_.dotsPerMeterX() * 0.0254)),
+             QString::number(file.size() / 1024));
 }
 void MainWindow::rotateLast(int degrees) {
     if(state_!=State::Ready || closing_ || modalOpen_ || !pageView_->isChecked() || page_.isNull() || !lastPageEligible_) return;
@@ -543,7 +542,7 @@ void MainWindow::outputChanged(bool persist) {
 void MainWindow::updateControls() {
     const bool ready = state_ == State::Ready && !closing_ && !modalOpen_;
     activityPanel_->setVisible(shutdownStarted_ || state_==State::Connecting || (state_==State::Scanning && (!displayingAcquisition_ || cancelRequested_)) ||
-        state_==State::Returning || state_==State::Saving || state_==State::Removing || state_==State::Rotating);
+        (state_==State::Returning && interruptedReturn_) || state_==State::Saving || state_==State::Removing || state_==State::Rotating);
     scanSettings_->setEnabled(ready);
     outputSettings_->setEnabled(ready);
     previewButton_->setEnabled(ready);
@@ -556,7 +555,8 @@ void MainWindow::updateControls() {
     discard_->setVisible(state_==State::SaveFailed);
     preferences_->setEnabled(ready);
     for(auto* b:manualRotation_) b->setEnabled(ready && pageView_->isChecked() && !page_.isNull() && lastPageEligible_);
-    const bool canNavigate=state_!=State::Scanning && state_!=State::Saving && state_!=State::Returning;
+    const bool canNavigate=state_!=State::Scanning && state_!=State::Saving &&
+        !(state_==State::Returning && interruptedReturn_);
     previewView_->setEnabled(canNavigate && !preview_.isNull());
     pageView_->setEnabled(canNavigate && (!page_.isNull() || state_==State::SaveFailed));
     for(auto* button:navigation_) button->setEnabled(canNavigate);
@@ -597,10 +597,10 @@ void MainWindow::tick() {
         worker_->cancel();
         return;
     }
-    // A cancelled SANE read can finish before the backend releases the
+    // A SANE read can finish before the backend releases the
     // scanner. Read only software activity here, not physical button events.
     if (state_ == State::Returning) {
-        if (!pollPending_) {
+        if (!pollPending_ && !modalOpen_) {
             pollPending_ = true;
             QMetaObject::invokeMethod(worker_, &Worker::pollBusy, Qt::QueuedConnection);
         }
@@ -647,21 +647,17 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
         displayingAcquisition_=false;
         view_->clearAcquisition();
         info_->setText(previousInfo_);
-        returnError_ = (!cancelled && (!cancelRequested_ || !error.isEmpty())) ?
-            (error.isEmpty() ? tr("Empty image") : error) : QString();
-        state_ = State::Returning;
-        activity(tr("Finishing scan…"));
-        updateControls();
-        tick();
+        const bool discarded = cancelled || (cancelRequested_ && error.isEmpty());
+        returnError_ = discarded ? QString() : (error.isEmpty() ? tr("Empty image") : error);
+        waitForRelease(true);
         return;
     }
     if(previewRequest_) {
         displayingAcquisition_=false;
         view_->clearAcquisition();
         preview_=std::move(image);
-        state_=State::Ready;
+        waitForRelease(false);
         showPreview();
-        finishOrClose();
         return;
     }
     pending_=std::move(image);
@@ -701,9 +697,15 @@ void MainWindow::onSaved(QString error) {
     updatePageInfo(pendingPath_);
     displayedPagePath_ = pendingPath_;
     lastPageEligible_ = true;
-    state_=State::Ready;
+    waitForRelease(false);
     showPage();
-    finishOrClose();
+}
+void MainWindow::waitForRelease(bool interrupted) {
+    state_ = State::Returning;
+    interruptedReturn_ = interrupted;
+    if (interrupted) activity(tr("Finishing scan…"));
+    updateControls();
+    tick();
 }
 void MainWindow::deleteLast() {
     if(state_!=State::Ready || !lastPageEligible_ || closing_ || modalOpen_) return;
