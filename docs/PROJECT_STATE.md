@@ -53,6 +53,20 @@ before every final scan, including changes made outside the application.
 
 ## Validation
 
+- **Scripted-button GUI test correction — 30 November 2026:** deletion
+  runs on the worker; directory discovery can observe the removed file before
+  the queued `removed` signal restores the GUI to Ready. The test now waits
+  for number reuse, file absence and re-enabled scan controls together, then
+  checks that deletion is disabled. No fixed delay or application change.
+  On Debian 13 x86-64 (GCC 14.2, Qt 6.8.2, isolated libsane and the
+  `frontend-busy-status` simulation backend), the original test reproduced
+  `Unexpected controls after deletion` once in eight runs. All 16 repeated
+  scripted-button runs passed after the correction, and both CTest suites
+  passed, including all eight simulation integration scenarios. The targeted
+  repetitions used isolated settings, output and simulation state directories,
+  with up to four test processes in parallel. No physical test was needed;
+  application version remains 0.1.6.
+
 - **Physical validation of 0.1.6 — 30 November 2026:** the owner reported
   that the targeted Linux Mint campaign passed, including normal acquisition,
   display and saving, numbering and alternating rotation, mid-scan cancellation
@@ -78,11 +92,10 @@ before every final scan, including changes made outside the application.
   checks with `-Wdocumentation` passed for all nine C++ translation units.
   Both CTest suites passed on the initial and final successful runs. One
   intermediate run failed the scripted-button test at the immediate control
-  assertion after file deletion. The unchanged test waits for the filesystem
-  result, not the queued GUI completion signal; this is a suspected timing
-  race in the test. Three targeted runs on the 0.1.5 baseline passed. No
-  test logic was changed in this comment-only release. Physical validation
-  was subsequently completed as described above.
+  assertion after file deletion. The test waited for the filesystem result,
+  not the queued GUI completion signal. Three targeted runs on the 0.1.5
+  baseline passed. No test logic was changed in the comment-only release;
+  the subsequent correction and physical validation are recorded above.
 
 - 0.1.5: GCC 14.2, Qt 6.8.2, Debian 13 x86-64. Release build and both
   CTest suites passed (page tests and eight simulation integration runs).
@@ -117,11 +130,9 @@ before every final scan, including changes made outside the application.
 
 ## Next priorities
 
-1. Investigate the intermittent scripted-button GUI test separately; its
-   suspected synchronization issue is not yet confirmed or fixed.
-2. Continue frontend development based on physical usage feedback. Validate
-   remaining ordinary workflow and long scanning sessions as needed. No full
-   driver validation campaign is needed unless a relevant problem arises.
+Continue frontend development based on physical usage feedback. Validate
+remaining ordinary workflow and long scanning sessions as needed. No full
+driver validation campaign is needed unless a relevant problem arises.
 
 Current limits: single deletion/rotation target in the current sequence and
 session; no advanced image processing or document management. Retry uses the

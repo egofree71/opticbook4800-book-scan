@@ -65,8 +65,8 @@ preserves existing Unix permission bits. At 1200 dpi, color can require over
 This is an early development version. Version 0.1.6 passed targeted physical
 validation on Linux Mint on 30 November 2026 with the matching backend,
 including cancellation, automatic control re-enabling and recovery after
-power-on. Offline simulation tests also passed, with one intermittent GUI
-test failure documented in the project state. Long physical sessions remain
-unverified.
+power-on. Offline simulation tests passed after correcting an intermittent
+synchronization issue in the scripted-button GUI test. Long physical sessions
+remain unverified.
 See [project state](docs/PROJECT_STATE.md), [requirements](docs/REQUIREMENTS.md),
 [architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md).

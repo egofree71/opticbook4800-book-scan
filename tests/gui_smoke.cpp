@@ -135,8 +135,11 @@ int main(int argc,char** argv) try {
         std::cout << "In-flight cancellation, interlock and restart passed\n";
     } else if(app.arguments().contains("--buttons")) {
         until([&]{return QFile::exists(file(1)) && QFile::exists(file(2)) && next()==4;},"Scripted scans not completed");
-        until([&]{return next()==3 && !QFile::exists(file(3));},"Scripted Delete failed");
-        require(color->isEnabled() && !remove->isEnabled(),"Unexpected controls after deletion");
+        // File removal can become visible before the queued GUI completion
+        // signal is handled. Wait for both the filesystem and the ready UI.
+        until([&]{return next()==3 && !QFile::exists(file(3)) && color->isEnabled();},
+              "Scripted Delete did not complete or restore scan controls");
+        require(!remove->isEnabled(),"Unexpected controls after deletion");
         std::cout<<"GUI physical-button workflow passed\n";
     } else {
         require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Unexpected automatic scan");
