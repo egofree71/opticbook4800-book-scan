@@ -26,8 +26,9 @@ all hardware operations and scanner recovery.
   ratio for its initial viewport, and stores subsequent user geometry and
   splitter position. Preferences stage infrequently used settings until OK.
   View controls sit in the right panel. A centered child-widget overlay
-  displays indeterminate activity without replacing the image; operation
-  errors use asynchronous modal dialogs.
+  displays indeterminate activity until the first live snapshot and during
+  other operations; the footer shows received-row progress during acquisition.
+  Operation errors use asynchronous modal dialogs.
 
 ## Concurrency and lifetime
 
@@ -69,6 +70,22 @@ The frame reader compares dimensions with the configured SANE parameters
 and validates stride, total byte count and EOF.
 It reads into one aligned, owned buffer and transfers that buffer to QImage.
 RGB888 and Gray8 avoid four-byte RGB expansion; mono1 remains packed.
+An optional synchronous row observer runs on the acquisition thread, only
+with completed rows and no reference escaping that call. `ScanPreview`
+creates a display-only RGB32 sample, at most 1200 pixels on either axis;
+unreceived rows are neutral gray. It samples each destination row once.
+The worker publishes immutable oriented snapshots no more often than every 100 ms
+with one queued snapshot outstanding (GUI acknowledgment is atomic and
+nonblocking). The GUI never reads the mutable full-resolution frame. A slow
+GUI drops intermediate updates rather than blocking the worker. No full-frame
+copy is made for progressive display; bounded thumbnail copies and rotations
+may occur. Final orientation uses the same resolved page number and policy;
+preview always stays in scanner orientation. The complete frame still requires
+exact byte count and explicit EOF. The temporary fitted view is separate from
+the prior cached image, crop and zoom/pan state. On failure/cancellation it
+is cleared, restoring the cached view; on success the complete oriented image
+is displayed, then committed as last page only after successful saving.
+Progress is based on delivered rows (0–99% before EOF), not carriage position.
 Alternating 180° rotation swaps pixels in place; 90° rotation can allocate
 another image. The previous page and a small preview may remain in memory
 while a new page is acquired. High-resolution memory and redraw performance

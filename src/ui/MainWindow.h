@@ -122,6 +122,8 @@ private:
     int exitCode_=0; ///< Nonzero for terminal startup or activity-status failures.
     bool pollPending_=false; ///< At most one queued button or busy-status poll.
     bool previewRequest_=false;
+    bool displayingAcquisition_=false; ///< Temporary fitted image, not a committed cache.
+    QString previousInfo_; ///< Restore metadata if the scan is interrupted.
     bool cancelRequested_=false; ///< Repeated until the acquisition result arrives.
     bool closing_=false; ///< Deferred close request; never abandons an unsaved page.
     bool modalOpen_=false; ///< Interlock for dialogs that can process nested GUI events.
@@ -137,6 +139,7 @@ private:
     int pendingQuality_=95; ///< JPEG quality snapshot retained for save retry.
     ImageView* view_;
     QWidget* scanSettings_; QWidget* outputSettings_;
+    std::array<QPushButton*,4> navigation_{};
     std::array<QComboBox*,3> dpi_{};
     std::array<int,3> dpiValues_{300,300,300};
     int threshold_=128, digits_=4, quality_=95;

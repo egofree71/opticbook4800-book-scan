@@ -92,7 +92,53 @@ int main(int argc,char** argv) try {
     require(window.isVisible() && exit.isEmpty(), "Main window did not open after connection");
     require(!cropView->isEnabled() && !pageView->isEnabled(), "Startup acquired an image");
     require(!activity->isVisible() && progress->minimum()==0 && progress->maximum()==0,"Incorrect idle progress");
-    if (app.arguments().contains("--close-scan")) {
+    if (app.arguments().contains("--progressive") || app.arguments().contains("--progressive-fault")) {
+        // The simulation blocks after a raw prefix, so a complete image/EOF
+        // cannot arrive before we release the gate. No timing guess is needed.
+        const auto gate=qEnvironmentVariable("OPTICBOOK4800_SIM_PREFIX_GATE");
+        require(!gate.isEmpty(),"Missing progressive gate");
+        auto release=[&]{ QFile f(gate); require(f.open(QIODevice::WriteOnly) && f.write("release")==7,"Release gate"); };
+        auto* view=widget<book::ImageView>(window,"imageView");
+        widget<QPushButton>(window,"fullArea")->click();
+        color->click();
+        until([&]{return info->text().contains('%');},"No display before EOF");
+        require(cancel->isEnabled() && !activity->isVisible() && next()==1,"Progress committed a page or hid cancellation");
+        require(!pageView->isEnabled() && !cropView->isEnabled(),"Cached view can replace partial scan");
+        release();
+        if (app.arguments().contains("--progressive-fault")) {
+            until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Partial failure not reported");
+            require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty() &&
+                    !info->text().contains('%') && !pageView->isEnabled(),"Partial failure left a committed or transient page");
+            window.findChild<QMessageBox*>("operationError")->accept();
+            until([&]{return color->isEnabled();},"Partial failure did not restore ready state");
+            window.close();
+            until([&]{return !window.isVisible() && !exit.isEmpty();},"Partial failure shutdown");
+            require(exit.size()==1 && exit.at(0).at(0).toInt()==0,"Partial failure exit code");
+            std::cout<<"Partial delivery followed by I/O failure passed\n";
+            return 0;
+        }
+        until([&]{return color->isEnabled() && next()==2;},"Progressive scan did not save");
+        const auto metadata=info->text();
+        const auto previous=view->grab().toImage();
+        require(QFile::remove(gate),"Reset gate");
+        color->click();
+        until([&]{return info->text().contains('%');},"Second progressive scan not visible");
+        require(view->grab().toImage()!=previous && next()==2,"Partial image not displayed or file published");
+        cancel->click();
+        release();
+        until([&]{return color->isEnabled();},"Progressive cancellation did not finish");
+        require(next()==2 && info->text()==metadata && pageView->isChecked() &&
+                view->grab().toImage()==previous,"Cancellation did not restore cached view");
+        require(!window.findChild<QMessageBox*>("operationError"),"Unexpected cancellation error");
+        // A fresh preview is also progressive, unrotated and unnumbered.
+        require(QFile::remove(gate),"Reset preview gate");
+        preview->click();
+        until([&]{return info->text().contains('%');},"Preview not progressive");
+        release();
+        until([&]{return color->isEnabled();},"Preview did not finish");
+        require(cropView->isChecked() && next()==2,"Preview consumed a number or lost crop view");
+        std::cout<<"Progressive page and preview before EOF, cancellation and cache restoration passed\n";
+    } else if (app.arguments().contains("--close-scan")) {
         color->click();
         QTest::qWait(150);
         require(cancel->isEnabled(), "Acquisition finished before close test");

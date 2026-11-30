@@ -3,6 +3,10 @@
  */
 #include "Worker.h"
 #include <QFile>
+#include <QElapsedTimer>
+#include <QTransform>
+#include <algorithm>
+#include "ScanPreview.h"
 namespace book {
 namespace {
 QString scanError(const ScanError& error) {
@@ -54,7 +58,19 @@ void Worker::scan(Request request, Rotation rotation, OutputSettings output) {
             destination = preparePage(output);
             emit destinationPrepared(destination.path);
         }
-        auto image = toImage(scanner_.acquire(request));
+        ScanPreview preview;
+        QElapsedTimer refresh;
+        const int degrees = request.preview ? 0 : rotationDegrees(rotation, destination.number);
+        auto image = toImage(scanner_.acquire(request, [&](const Frame& frame, int rows) {
+            preview.append(frame, rows);
+            if (preview.image().isNull() || rows < std::min(8,frame.height) ||
+                (refresh.isValid() && refresh.elapsed() < 100)) return;
+            // Never queue an unbounded number of images or wait for the GUI.
+            if (progressPending_.exchange(true)) return;
+            refresh.start();
+            QImage snapshot = degrees ? preview.image().transformed(QTransform().rotate(degrees)) : preview.image();
+            emit scanProgress(std::move(snapshot), std::min(99, rows*100/frame.height));
+        }));
         if (!request.preview) rotatePage(image, rotation, destination.number);
         emit acquired(std::move(image),{},false);
     } catch (const ScanError& e) { emit acquired({},scanError(e),e.status()==SANE_STATUS_CANCELLED); }

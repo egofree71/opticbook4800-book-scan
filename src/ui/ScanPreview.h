@@ -1,0 +1,21 @@
+#pragma once
+#include "Scanner.h"
+#include <QImage>
+
+namespace book {
+/**
+ * @brief Build a bounded display-only image from completed acquisition rows.
+ * Worker-thread only; samples pixels without copying the full frame. Unreceived
+ * rows are neutral gray. Published QImage copies are immutable snapshots.
+ */
+class ScanPreview {
+public:
+    /// Consume completed rows [0, rows); frame geometry is fixed for this acquisition.
+    void append(const Frame& frame, int rows);
+    const QImage& image() const { return image_; }
+private:
+    QImage image_;
+    int nextRow_=0; ///< Next destination row to sample.
+    bool initialized_=false;
+};
+}

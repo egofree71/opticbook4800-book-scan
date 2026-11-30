@@ -1,5 +1,17 @@
 # Project state
 
+## Version 0.1.8 — progressive image display
+
+Receive completed rows through the standard SANE read loop and build a
+bounded, fitted display image for previews and final scans. The temporary
+image follows the resolved page orientation, uses at most 1200 pixels on
+either axis, and updates at most ten times per second with at most one queued
+snapshot. No full-resolution image copy is made for each refresh. Keep the
+previous view separate until successful acquisition; restore it on failure
+or cancellation. File publication, numbering, rotation and busy interlock
+remain unchanged. The progressive driver is recommended; the older
+`scan-busy` compatible backend can still be used without true live delivery.
+
 ## Version 0.1.7 — automatic scanner connection
 
 Discover and open the OpticBook 4800 on the worker before displaying the main
@@ -58,11 +70,35 @@ number change. The preview remains in physical platen orientation.
 
 View controls now sit in the right panel. Only image metadata remains below
 the image; the status bar and next-number/next-file controls are removed.
-An indeterminate central overlay indicates active operations; errors are
-shown in dialogs. The file number is rediscovered from the output directory
+An indeterminate central overlay indicates preparation and other active
+operations; live image delivery replaces it with the temporary image and
+footer progress. Errors are shown in dialogs. The file number is rediscovered from the output directory
 before every final scan, including changes made outside the application.
 
 ## Validation
+
+- **0.1.8 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
+  on Debian 13 x86-64; all three CTest suites passed (22.14 s total),
+  including twelve isolated simulation executable runs with the rebuilt
+  `progressive-sane-read` backend. Synthetic display tests cover RGB, Gray,
+  packed mono, snapshot isolation, bounded size and matching orientation for
+  every rotation policy. The GUI prefix-gate tests prove visible partial
+  delivery before EOF, normal saving, cancellation with exact cached-view
+  restoration, unnumbered live preview, and injected I/O failure after partial
+  delivery with no file publication. The existing workflow scenarios passed.
+  Physical GUI rendering, timing, and long-session performance are pending;
+  the driver was not modified.
+
+- **Progressive backend physical evidence — 30 November 2026:** the supplied
+  `scanner-progressive(1).log` confirms 12 successful acquisitions and one
+  cancelled acquisition, all with HOME/rest, under `progressive-sane-read`;
+  scanimage, XSane, Skanlite and the unchanged frontend 0.1.7 were used.
+  Color 600 dpi took 19.338 s, Color 1200 dpi 101.536 s, Black&White 1200 dpi
+  54.828 s, and Color 300 dpi with this frontend 11.007 s. The recorded
+  acquisition phase at 300 dpi remains about 3.796 s. These are backend cycle
+  timings, not GUI render/save timings or a controlled paired benchmark.
+  The new live GUI display still requires physical observation.
+
 
 - **0.1.7 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
   on Debian 13 x86-64 and both CTest suites passed using the isolated
@@ -73,7 +109,8 @@ before every final scan, including changes made outside the application.
   that no connection control or cached image is present. Existing power-off/on
   recovery, cancellation, button and close-during-work tests passed.
   The incompatible-driver and busy-status-read-failure paths were not separately
-  fault-injected. Targeted physical startup checks on Linux Mint are pending.
+  fault-injected. The owner confirmed the targeted physical startup checks
+  on Linux Mint on 30 November 2026.
 
 - **Scripted-button GUI test correction — 30 November 2026:** deletion
   runs on the worker; directory discovery can observe the removed file before
@@ -152,9 +189,10 @@ before every final scan, including changes made outside the application.
 
 ## Next priorities
 
-Check 0.1.7 startup on Linux Mint with the scanner powered off, then on;
-confirm normal acquisition and recovery after a temporary power-off during the
-session. Continue frontend development based on physical usage feedback. Validate
+Check the 0.1.8 live display on Linux Mint with preview, alternating page
+rotation and cancellation after pixels appear. Observe responsiveness and
+confirm that the previous cache is restored after interruption. Continue
+frontend development based on physical usage feedback. Validate
 remaining ordinary workflow and long scanning sessions as needed. No full
 driver validation campaign is needed unless a relevant problem arises.
 

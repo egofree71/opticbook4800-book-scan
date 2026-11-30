@@ -28,7 +28,10 @@ Post-processing is left to external applications such as ScanTailor.
   full platen. Return to cached preview or the last page without scanning
   again, using clearly marked view controls.
 - Each manual or physical mode button acquires the selected area using its
-  own resolution. The last acquired page is displayed after successful saving.
+  own resolution. Display incoming pixels during acquisition, for both preview
+  and final scans, in fit mode and final orientation. Never publish a partial
+  frame. The last acquired page is committed after successful saving. Restore
+  the previous cached view on cancellation or acquisition failure.
 - Optimize the initial window and viewport for a portrait full-platen image.
   Fit landscape images inside the same viewport without widening the window.
   Keep manual window resizing and remember the window and splitter geometry.
@@ -70,10 +73,13 @@ Post-processing is left to external applications such as ScanTailor.
 - Save failure: retain the oriented image in memory, block new acquisitions,
   offer retry at the same path or explicit discard. No number is consumed.
 - Keep view selection, zoom and manual rotation controls in the right panel.
-  Reserve the footer for image metadata (filename, mode, pixel dimensions,
-  DPI and file size for a saved page). Do not show a permanent operation log.
-  Show an indeterminate activity indicator centered over the image while
-  working, and a dismissible dialog for operation errors. Suppress repeated
+  Reserve the idle footer for image metadata (filename, mode, pixel dimensions,
+  DPI and file size for a saved page); during acquisition show received-row
+  progress. Do not show a permanent operation log. Show an indeterminate
+  activity indicator centered over the image before the first pixels and
+  during other operations; do not obscure progressive pixels during normal
+  receipt. Suspend view navigation during acquisition, saving and return.
+  Show a dismissible dialog for operation errors. Suppress repeated
   identical polling errors until a successful poll or a different error.
 - After cancellation, disable scan and deletion commands and ignore physical
   buttons until the backend worker is no longer busy. No cancellation popup,

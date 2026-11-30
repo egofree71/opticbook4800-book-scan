@@ -49,3 +49,12 @@ OPTICBOOK4800_SIM_STATE_DIR="$work/close-scan" OPTICBOOK4800_SIM_BUTTONS='' \
     OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 "$build/gui_smoke" --close-scan
 OPTICBOOK4800_SIM_STATE_DIR="$work/close-save" OPTICBOOK4800_SIM_BUTTONS='' \
     "$build/gui_smoke" --close-save
+
+# Requires the progressive-sane-read simulation backend: block USB after a prefix.
+mkdir -m 700 "$work/progressive"
+OPTICBOOK4800_SIM_STATE_DIR="$work/progressive" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_PREFIX_GATE="$work/progressive-release" "$build/gui_smoke" --progressive
+mkdir -m 700 "$work/progressive-fault"
+OPTICBOOK4800_SIM_STATE_DIR="$work/progressive-fault" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_PREFIX_GATE="$work/progressive-fault-release" OPTICBOOK4800_SIM_PREFIX_FAULT=1 \
+    "$build/gui_smoke" --progressive-fault

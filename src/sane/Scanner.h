@@ -7,6 +7,7 @@
 #include <vector>
 #include <array>
 #include <cstdint>
+#include <functional>
 
 namespace book {
 /// Acquisition modes: interleaved RGB8, Gray8 and packed monochrome (1 bit).
@@ -24,7 +25,7 @@ struct Request {
     Area area{}; ///< Within platen bounds; each dimension at least 1 mm (rounding tolerance).
     bool preview = false; ///< Full platen, color, 100 dpi; never a numbered page.
 };
-/// Complete owned image buffer, independent of the SANE handle.
+/// Owned image buffer, independent of the SANE handle; complete on successful acquisition.
 struct Frame {
     int width, height, stride, dpi; ///< Pixel dimensions, aligned bytes per row (multiple of 4), acquisition dpi.
     Mode mode; ///< Determines channel count, bit depth and pixel interpretation.
@@ -79,9 +80,13 @@ public:
      * @throws std::exception If the required option cannot be read or validated.
      */
     bool busy() const;
+    using RowsReceived = std::function<void(const Frame&, int)>;
     /**
      * @brief Acquire one complete frame, without returning partial image data.
      * @param request Physical geometry and acquisition settings.
+     * @param rows Optional synchronous observer of completed rows (exclusive end).
+     * Only rows below the supplied count are valid; do not retain frame references.
+     * Called on the acquisition thread, never on the GUI thread.
      * @pre Open session; arm() called before submitting the request.
      * @return A top-down, four-byte-aligned frame in the requested mode
      * (color at 100 dpi for preview).
@@ -90,7 +95,7 @@ public:
      * @warning A cancelled or failed acquisition may leave the backend busy
      * until its worker releases the scanner; query busy() before resuming polling.
      */
-    Frame acquire(const Request& request);
+    Frame acquire(const Request& request, const RowsReceived& rows = {});
     /// Thread-safe: mark the request cancelled and cancel active SANE acquisition; never close the handle.
     void requestCancel() noexcept;
     /// Thread-safe reset, called once before queuing a new acquisition, never during an existing request.

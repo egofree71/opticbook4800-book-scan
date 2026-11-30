@@ -128,6 +128,15 @@ MainWindow::MainWindow(): worker_(new Worker) {
         pendingPath_ = std::move(path);
         if (!cancelRequested_) activity(tr("Scanning %1…").arg(QFileInfo(pendingPath_).fileName()));
     });
+    connect(worker_, &Worker::scanProgress, this, [this](QImage image, int percent) {
+        worker_->acknowledgeProgress();
+        if (state_!=State::Scanning || cancelRequested_ || closing_ || image.isNull()) return;
+        const bool first=!displayingAcquisition_;
+        displayingAcquisition_=true;
+        view_->showAcquisition(std::move(image));
+        info_->setText(tr("%1  |  %2%").arg(activityLabel_->text()).arg(percent));
+        if (first) updateControls();
+    });
     connect(worker_,&Worker::acquired,this,&MainWindow::onAcquired);
     connect(worker_,&Worker::saved,this,&MainWindow::onSaved);
     connect(worker_, &Worker::publicationWarning, this, &MainWindow::showError);
@@ -186,7 +195,8 @@ void MainWindow::buildUi() {
     auto* plus=new QPushButton(tr("+"),display);
     auto* fit=new QPushButton(tr("Fit"),display);
     auto* actual=new QPushButton(tr("100%"),display);
-    for(auto* button:{minus,plus,fit,actual}) {
+    navigation_={minus,plus,fit,actual};
+    for(auto* button:navigation_) {
         button->setMinimumWidth(36);
         button->setMaximumWidth(60);
         tools->addWidget(button);
@@ -532,7 +542,7 @@ void MainWindow::outputChanged(bool persist) {
 }
 void MainWindow::updateControls() {
     const bool ready = state_ == State::Ready && !closing_ && !modalOpen_;
-    activityPanel_->setVisible(shutdownStarted_ || state_==State::Connecting || state_==State::Scanning ||
+    activityPanel_->setVisible(shutdownStarted_ || state_==State::Connecting || (state_==State::Scanning && (!displayingAcquisition_ || cancelRequested_)) ||
         state_==State::Returning || state_==State::Saving || state_==State::Removing || state_==State::Rotating);
     scanSettings_->setEnabled(ready);
     outputSettings_->setEnabled(ready);
@@ -546,8 +556,11 @@ void MainWindow::updateControls() {
     discard_->setVisible(state_==State::SaveFailed);
     preferences_->setEnabled(ready);
     for(auto* b:manualRotation_) b->setEnabled(ready && pageView_->isChecked() && !page_.isNull() && lastPageEligible_);
-    previewView_->setEnabled(!preview_.isNull());
-    pageView_->setEnabled(!page_.isNull() || state_==State::SaveFailed);
+    const bool canNavigate=state_!=State::Scanning && state_!=State::Saving && state_!=State::Returning;
+    previewView_->setEnabled(canNavigate && !preview_.isNull());
+    pageView_->setEnabled(canNavigate && (!page_.isNull() || state_==State::SaveFailed));
+    for(auto* button:navigation_) button->setEnabled(canNavigate);
+    view_->setNavigationEnabled(canNavigate);
 }
 void MainWindow::updateCropLabel() {
     cropLabel_->setText(tr("%1 × %2 mm").arg(crop_.width(),0,'f',1).arg(crop_.height(),0,'f',1));
@@ -611,6 +624,8 @@ void MainWindow::startScan(Mode mode,bool preview) {
     }
     Request request{mode, dpiValues_[int(mode)], threshold_,
                     {crop_.left(), crop_.top(), crop_.right(), crop_.bottom()}, preview};
+    previousInfo_=info_->text();
+    displayingAcquisition_=false;
     previewRequest_=preview;
     cancelRequested_=false;
     state_=State::Scanning;
@@ -629,6 +644,9 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
     // A late Cancel still wins over an image result queued to the GUI.
     // Suppress cancelled pixels and defer any real error until worker release.
     if(cancelRequested_ || cancelled || !error.isEmpty() || image.isNull()) {
+        displayingAcquisition_=false;
+        view_->clearAcquisition();
+        info_->setText(previousInfo_);
         returnError_ = (!cancelled && (!cancelRequested_ || !error.isEmpty())) ?
             (error.isEmpty() ? tr("Empty image") : error) : QString();
         state_ = State::Returning;
@@ -638,6 +656,8 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
         return;
     }
     if(previewRequest_) {
+        displayingAcquisition_=false;
+        view_->clearAcquisition();
         preview_=std::move(image);
         state_=State::Ready;
         showPreview();
@@ -645,6 +665,10 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
         return;
     }
     pending_=std::move(image);
+    // Replace the display-only sample with the complete oriented frame, but
+    // do not commit it as the last saved page until publication succeeds.
+    view_->showAcquisition(pending_);
+    info_->setText(tr("Acquisition complete"));
     savePending();
 }
 void MainWindow::savePending() {
@@ -660,6 +684,8 @@ void MainWindow::savePending() {
     },Qt::QueuedConnection);
 }
 void MainWindow::onSaved(QString error) {
+    displayingAcquisition_=false;
+    view_->clearAcquisition();
     if(!error.isEmpty()) {
         // Keep the uncommitted page visible and prevent further acquisitions
         // until the user resolves the save failure.

@@ -9,8 +9,8 @@ namespace book {
  * @brief Executes serialized scanner and file operations outside the GUI thread.
  *
  * Owns the SANE session and the sole eligible last-page file record. The GUI
- * queues operations one at a time and handles the result signals; only arm()
- * and cancel() may be called directly from another thread.
+ * queues operations one at a time and handles the result signals; only arm(),
+ * cancel() and acknowledgeProgress() may be called directly from another thread.
  */
 class Worker : public QObject {
     Q_OBJECT
@@ -53,6 +53,8 @@ public:
     void rotateSaved(QImage image, int degrees);
     /// Direct cross-thread call before queueing a new acquisition.
     void arm() noexcept { scanner_.arm(); }
+    /// GUI acknowledges the queued snapshot, allowing the next one to be published.
+    void acknowledgeProgress() noexcept { progressPending_.store(false); }
     /// Direct cross-thread cancellation; cannot wait for the worker event loop.
     void cancel() noexcept { scanner_.requestCancel(); }
 signals:
@@ -66,6 +68,8 @@ signals:
     void busyPolled(bool busy, QString error);
     /// Final-scan path resolved before acquisition; not a filesystem reservation.
     void destinationPrepared(QString path);
+    /// Immutable bounded display snapshot, oriented like the final page; percent is 0–99.
+    void scanProgress(QImage image, int percent);
     /// Complete image on success; null image on failure; cancelled marks SANE cancellation.
     void acquired(QImage image, QString error, bool cancelled);
     /// Nonempty error means publication failed; otherwise the page is committed.
@@ -78,6 +82,7 @@ signals:
     void rotated(QImage image, QString error);
 private:
     Scanner scanner_;
+    std::atomic<bool> progressPending_{false}; ///< At most one queued display snapshot.
     struct LastPage {
         QString path, format;
         int quality;

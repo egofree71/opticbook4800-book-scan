@@ -13,7 +13,9 @@ cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure
 ```
 
-The default CTest suite is independent of scanner hardware. It covers
+The default CTest suite is independent of scanner hardware. Display sampling
+tests exercise RGB, Gray and packed mono, bounded dimensions, immutable
+snapshots and all rotation policies against full-resolution output. It also covers
 frame conversion, rotation and metadata, last-page deletion, Unix permissions and next-number discovery across prefixes, formats and widths, path validation, file encoding and no-replace publication,
 including simultaneous attempts to publish the same path. Manual replacement
 tests cover repeated rotations, replacement of externally changed pages, missing/non-regular targets and preserving the original
@@ -50,7 +52,13 @@ remain disabled until release. Other checks cover crop persistence only on
 release, deletion and rotation of externally replaced last pages, and compressed TIFF.
 Set `-DOPTICBOOK4800_SIMULATION_DRIVER=/path/to/opticbook4800-linux` during
 configuration to run the isolated integration suite through CTest; otherwise
-it is explicitly skipped. Rebuild the simulation backend after driver changes.
+it is explicitly skipped. Rebuild the simulation backend after driver changes. The progressive GUI
+scenario requires `progressive-sane-read` or newer: the synthetic prefix
+gate prevents EOF until the test releases it, proving the partial display
+is visible before completion. It checks normal publication, cancellation
+after partial delivery, restoration of the previous view and live preview.
+A separate prefix-gate fault run injects an I/O error after partial delivery
+and checks that no partial file or transient display survives.
 
 ## Initial physical validation
 
@@ -72,6 +80,12 @@ check the error guidance, then switch it on and confirm that acquisition
 resumes without restarting the application. Close and reopen;
 check persisted settings and the absence of an automatic scan. Keep the
 existing driver diagnostics available if anything fails.
+
+For live display, acquire a new preview and a normal 300-dpi page with
+alternating rotation; observe the image growing from the appropriate edge,
+then cancel a subsequent acquisition after pixels appear. Verify that the
+previous image returns, no page is saved and commands resume after return.
+Use a high-resolution scan to check responsiveness and elapsed time if needed.
 
 The simulation checks do not prove real scanner timing, in-flight physical
 cancellation, USB button latency or long-session performance. Validate these

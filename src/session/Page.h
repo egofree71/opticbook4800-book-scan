@@ -6,6 +6,8 @@
 namespace book {
 /// Right/Left are 90-degree turns; Even/Odd select 180 degrees by output number.
 enum class Rotation { None, Right, Left, Even, Odd };
+/// Clockwise orientation in degrees for a prepared positive page number.
+int rotationDegrees(Rotation rotation, int number);
 /**
  * @brief Transfer an acquired frame into a QImage without copying pixel data.
  * @param frame Owned, validated frame; pass by move to avoid copying its buffer.

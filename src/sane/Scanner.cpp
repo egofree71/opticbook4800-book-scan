@@ -135,7 +135,7 @@ void Scanner::requestCancel() noexcept {
 void Scanner::checkCancel() const {
     if (cancelled_.load()) throw ScanError("Scan cancelled", SANE_STATUS_CANCELLED);
 }
-Frame Scanner::acquire(const Request& request) {
+Frame Scanner::acquire(const Request& request, const RowsReceived& rows) {
     checkCancel();
     const Area bounds = platen();
     const Area area = request.preview ? bounds : request.area;
@@ -206,6 +206,7 @@ Frame Scanner::acquire(const Request& request) {
     for (int y=0; y<p.lines; ++y) {
         readExact(result.pixels.data()+static_cast<size_t>(y)*stride, payload);
         readExact(padding.data(), p.bytes_per_line-payload);
+        if (rows) rows(result, y+1);
     }
     // A complete byte count is not sufficient: require the explicit SANE EOF
     // so trailing bytes or a final backend error cannot be mistaken for success.

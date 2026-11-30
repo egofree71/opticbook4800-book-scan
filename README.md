@@ -20,7 +20,9 @@ ctest --test-dir build --output-on-failure
 The TIFF image plugin is optional. Install the OpticBook 4800 SANE backend
 separately and use its ordinary-user setup. Version 0.1.4 and later require the driver
 revision `frontend-busy-status` or a compatible newer revision exposing
-`scan-busy`. Update the driver before starting the application. Do not run this application as
+`scan-busy`. For live image display, use `progressive-sane-read` (30 November
+2026) or newer. Older compatible backends still work but may deliver pixels
+only at the end. Update the driver before starting the application. Do not run this application as
 root. Close other SANE frontends and button pollers before starting it.
 Power on and connect the scanner before launching the application. The main
 window opens only after successful automatic SANE discovery and opening. If
@@ -56,8 +58,14 @@ while editing settings. PNG is the default; JPEG and optional TIFF are
 available. New acquisitions never overwrite existing files. Retry a scan after
 a collision; numbering will be rediscovered. A failed save retains the acquired
 page for retry at its original path or explicit discard.
-The image footer shows its metadata. An indeterminate activity indicator is
-centered over the image during work; operation failures appear in a dialog.
+The image appears progressively in fit mode during acquisition, including
+full-platen preview and the selected automatic page orientation. The footer
+shows received-row progress until the complete image is available. An
+indeterminate overlay indicates preparation, cancellation, saving and other
+work; operation failures appear in a dialog. View navigation and crop editing
+are unavailable during acquisition, saving and interrupted-scan return.
+Cancellation or acquisition failure restores the preceding cached view;
+only the complete validated frame is saved. The idle footer shows metadata.
 After cancellation, controls remain disabled until the driver has released its
 worker. Panel presses during that interval are ignored; cancellation itself is
 not an error. If the scanner is switched off during an open session, a scan
@@ -69,9 +77,10 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-Version 0.1.7 removes manual connection and requires successful scanner opening
-at startup. Its startup and shutdown changes are tested in simulation; targeted
-physical checks remain pending. Version 0.1.6 passed targeted physical
+Version 0.1.8 adds bounded progressive image display. Physical validation of
+the new display is pending. Version 0.1.7 removes manual connection and requires
+successful scanner opening at startup; the owner confirmed its targeted physical
+startup checks on 30 November 2026. Version 0.1.6 passed targeted physical
 validation on Linux Mint on 30 November 2026 with the matching backend,
 including cancellation, automatic control re-enabling and recovery after
 power-on. Offline simulation tests passed after correcting an intermittent

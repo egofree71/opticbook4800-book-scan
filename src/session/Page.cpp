@@ -37,16 +37,22 @@ QImage toImage(Frame frame) {
     image.setDotsPerMeterY(dpm);
     return image;
 }
+int rotationDegrees(Rotation rotation, int number) {
+    if (rotation == Rotation::Right) return 90;
+    if (rotation == Rotation::Left) return -90;
+    if ((rotation == Rotation::Odd && number % 2) || (rotation == Rotation::Even && number % 2 == 0)) return 180;
+    return 0;
+}
 void rotatePage(QImage& image, Rotation rotation, int number) {
-    if (rotation == Rotation::Right || rotation == Rotation::Left) {
+    const int degrees = rotationDegrees(rotation, number);
+    if (degrees == 90 || degrees == -90) {
         const int dpm = image.dotsPerMeterX();
-        image = image.transformed(QTransform().rotate(rotation == Rotation::Right ? 90 : -90));
+        image = image.transformed(QTransform().rotate(degrees));
         if (image.isNull()) throw std::runtime_error("Cannot rotate image");
         image.setDotsPerMeterX(dpm); image.setDotsPerMeterY(dpm);
         return;
     }
-    if (!((rotation == Rotation::Odd && number % 2) || (rotation == Rotation::Even && number % 2 == 0))) return;
-    rotate180(image);
+    if (degrees == 180) rotate180(image);
 }
 void rotate180(QImage& image) {
     // Swap opposing pixels, not entire scanline padding. Keep mono images packed.

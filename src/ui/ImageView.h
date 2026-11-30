@@ -23,12 +23,18 @@ public:
      * @pre In crop mode with an image, bounds are nonempty and crop is within them.
      */
     void showImage(QImage image, bool cropMode, QRectF bounds, QRectF crop);
+    /// Temporarily display fitted acquisition pixels without replacing the cached view.
+    void showAcquisition(QImage image);
+    /// Restore the cached image, crop and navigation state.
+    void clearAcquisition();
     /// Fit the entire image; maintain fit mode on subsequent viewport resizes.
     void fit();
     /// Multiply current scale around the viewport center; exits fit mode.
     void zoom(double factor);
     /// One image pixel per logical widget coordinate; exits fit mode.
     void actualSize();
+    /// Block navigation and cancel any active drag while an acquisition is pending.
+    void setNavigationEnabled(bool enabled);
     /// Set selection in scanner millimeters, without emitting user-edit signals.
     void setCrop(QRectF crop);
     /// Enable or disable mouse crop editing independently of navigation.
@@ -53,9 +59,11 @@ private:
     void zoomAt(double scale, QPointF point);
     void fitImage();
     QImage image_;
+    QImage acquisition_; ///< Transient immutable snapshot or complete unsaved image.
     QRectF bounds_, crop_, originalCrop_;
     QPointF offset_, press_, originalOffset_;
     double scale_=1; ///< Logical widget units per image pixel.
+    bool navigationEnabled_=true;
     bool cropMode_=false, cropEditable_=true, fit_=true, dragging_=false, panning_=false;
     int edges_=0; ///< 1 left, 2 right, 4 top, 8 bottom; 0 moves the rectangle.
 };

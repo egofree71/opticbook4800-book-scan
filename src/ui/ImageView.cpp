@@ -15,7 +15,18 @@ ImageView::ImageView(QWidget* parent): QWidget(parent) {
 }
 void ImageView::showImage(QImage image, bool cropMode, QRectF bounds, QRectF crop) {
     image_=std::move(image); cropMode_=cropMode; bounds_=bounds; crop_=crop;
-    dragging_=false; fit();
+    dragging_=false; fit_=true; fitImage(); update();
+}
+void ImageView::showAcquisition(QImage image) {
+    acquisition_=std::move(image);
+    dragging_=false;
+    unsetCursor();
+    update();
+}
+void ImageView::clearAcquisition() { acquisition_={}; update(); }
+void ImageView::setNavigationEnabled(bool enabled) {
+    navigationEnabled_=enabled;
+    if (!enabled) { dragging_=false; unsetCursor(); }
 }
 void ImageView::setCrop(QRectF crop) { crop_=crop; update(); }
 QRectF ImageView::imageRect() const { return {offset_, QSizeF(image_.width()*scale_,image_.height()*scale_)}; }
@@ -35,9 +46,9 @@ void ImageView::fitImage() {
     scale_=std::min(double(std::max(1,width()-8))/image_.width(),double(std::max(1,height()-8))/image_.height());
     offset_={(width()-image_.width()*scale_)/2,(height()-image_.height()*scale_)/2};
 }
-void ImageView::fit() { fit_=true; fitImage(); update(); }
+void ImageView::fit() { if (!navigationEnabled_ || !acquisition_.isNull()) return; fit_=true; fitImage(); update(); }
 void ImageView::zoomAt(double scale, QPointF p) {
-    if (image_.isNull()) return;
+    if (!navigationEnabled_ || image_.isNull() || !acquisition_.isNull()) return;
     const double next=std::clamp(scale,0.005,16.0);
     // Keep the same image point under the mouse or viewport-center anchor.
     offset_=p-(p-offset_)*(next/scale_); scale_=next; fit_=false; update();
@@ -47,6 +58,14 @@ void ImageView::actualSize() { zoomAt(1,rect().center()); }
 void ImageView::resizeEvent(QResizeEvent*) { if (fit_) fitImage(); }
 void ImageView::paintEvent(QPaintEvent*) {
     QPainter painter(this); painter.fillRect(rect(),palette().color(QPalette::Window));
+    if (!acquisition_.isNull()) {
+        const double scale=std::min(double(std::max(1,width()-8))/acquisition_.width(),
+                                    double(std::max(1,height()-8))/acquisition_.height());
+        const QSizeF size(acquisition_.width()*scale,acquisition_.height()*scale);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform,scale<1);
+        painter.drawImage(QRectF(QPointF((width()-size.width())/2,(height()-size.height())/2),size),acquisition_);
+        return;
+    }
     if (image_.isNull()) {
         painter.setPen(palette().color(QPalette::WindowText));
         painter.drawText(rect(),Qt::AlignCenter,tr("No image")); return;
@@ -73,7 +92,7 @@ void ImageView::paintEvent(QPaintEvent*) {
 }
 void ImageView::wheelEvent(QWheelEvent* e) { zoomAt(scale_*std::pow(1.15,e->angleDelta().y()/120.0),e->position()); e->accept(); }
 void ImageView::mousePressEvent(QMouseEvent* e) {
-    if(image_.isNull()) return;
+    if(!navigationEnabled_ || image_.isNull() || !acquisition_.isNull()) return;
     press_=e->position(); originalOffset_=offset_; originalCrop_=crop_; edges_=0;
     if(e->button()==Qt::MiddleButton || (!cropMode_ && e->button()==Qt::LeftButton) || e->button()==Qt::RightButton) {
         dragging_=panning_=true; fit_=false; setCursor(Qt::ClosedHandCursor); return;
