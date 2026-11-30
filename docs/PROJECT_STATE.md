@@ -1,5 +1,10 @@
 # Project state
 
+## Version 0.1.12 — larger toolbar icons
+
+Increase toolbar icons from 32 to 40 logical pixels following feedback on
+the Linux Mint layout. Artwork, action placement and behavior are unchanged.
+
 ## Version 0.1.11 — primary action toolbar
 
 Move the twelve primary commands to a fixed top icon toolbar: zoom in/out,
@@ -108,6 +113,12 @@ before every final scan, including changes made outside the application.
 
 ## Validation
 
+- **0.1.12 — 30 November 2026:** Release build and all three CTest suites
+  passed with the `interruptible-restart` simulation backend (23.74 s,
+  seventeen isolated integration executable runs, `QT_IMAGEIO_MAXALLOC=128`).
+  The toolbar test checks the new 40-pixel size and normal/disabled icons.
+  Target Linux Mint appearance at this size remains to be checked.
+
 - **0.1.11 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
   on Debian 13 x86-64 with the `interruptible-restart` simulation backend.
   Two complete CTest runs passed (three suites and seventeen isolated
@@ -119,9 +130,10 @@ before every final scan, including changes made outside the application.
   Existing scan, rotation, deletion, preferences, save recovery and
   cancellation scenarios pass through the new controls. The test environment
   lacks the Qt 6 SVG plugin, so the embedded PNG fallback is exercised;
-  native SVG rendering and target Linux Mint appearance remain unverified.
-  No driver changes. The owner has not yet reported a separate physical
-  validation of 0.1.10 or 0.1.11.
+  native SVG rendering was not tested separately. The owner confirmed the
+  toolbar appearance on Linux Mint with a screenshot showing a cached crop
+  preview and requested larger icons. Full physical workflow validation of
+  0.1.10 and 0.1.11 has not been separately reported. No driver changes.
 
 - **0.1.10 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
   on Debian 13 x86-64 using the `interruptible-restart` simulation backend.

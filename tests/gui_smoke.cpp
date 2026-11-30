@@ -139,7 +139,7 @@ int main(int argc,char** argv) try {
     require(spinnerIdle(),"Incorrect idle progress");
     // Test the actual action widgets, including icon rendering without an SVG plugin.
     auto* toolbar = widget<QToolBar>(window, "mainToolbar");
-    require(toolbar->iconSize()==QSize(32,32) && toolbar->toolButtonStyle()==Qt::ToolButtonIconOnly &&
+    require(toolbar->iconSize()==QSize(40,40) && toolbar->toolButtonStyle()==Qt::ToolButtonIconOnly &&
             window.toolBarArea(toolbar)==Qt::TopToolBarArea && !toolbar->isMovable() && !toolbar->isFloatable() && !toolbar->toggleViewAction()->isVisible(),
             "Incorrect toolbar placement or style");
     const QStringList expected{"zoomIn", "zoomOut", "zoomFit", "zoomActual", "|",
@@ -152,8 +152,8 @@ int main(int argc,char** argv) try {
             continue;
         }
         names << action->objectName();
-        require(!action->toolTip().isEmpty() && !action->icon().pixmap(32,32).isNull() &&
-                !action->icon().pixmap(32,32,QIcon::Disabled).isNull(), "Missing toolbar artwork or tooltip");
+        require(!action->toolTip().isEmpty() && !action->icon().pixmap(40,40).isNull() &&
+                !action->icon().pixmap(40,40,QIcon::Disabled).isNull(), "Missing toolbar artwork or tooltip");
         require(!window.findChild<QPushButton*>(action->objectName()), "Duplicate legacy action button");
     }
     require(names==expected, "Incorrect toolbar order or grouping");

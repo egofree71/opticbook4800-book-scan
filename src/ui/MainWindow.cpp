@@ -356,7 +356,7 @@ void MainWindow::buildToolbar() {
     toolbar->setFloatable(false);
     // These are the only copies of the primary commands. Do not offer hiding them.
     toolbar->toggleViewAction()->setVisible(false);
-    toolbar->setIconSize(QSize(32, 32));
+    toolbar->setIconSize(QSize(40, 40));
     toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
     addToolBar(Qt::TopToolBarArea, toolbar);
 
