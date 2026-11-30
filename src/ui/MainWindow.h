@@ -155,10 +155,11 @@ private:
     QSplitter* splitter_;
     QAction* settingsAction_;
     QAction* deleteAction_;
-    std::array<QAction*,3> rotationActions_{};
+    QAction* previewAction_;
+    std::array<QAction*,2> rotationActions_{};
     QLineEdit *folder_, *prefix_;
     QComboBox *format_, *rotation_;
-    QPushButton *previewButton_, *previewView_, *pageView_, *cancel_, *retry_, *discard_, *resetCrop_;
+    QPushButton *previewView_, *pageView_, *cancel_, *retry_, *discard_, *resetCrop_;
     std::array<QAction*,3> scanActions_{};
     QLabel *cropLabel_, *info_;
 };

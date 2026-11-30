@@ -36,9 +36,10 @@ Post-processing is left to external applications such as ScanTailor.
   Fit landscape images inside the same viewport without widening the window.
   Keep manual window resizing and remember the window and splitter geometry.
 - Keep the twelve primary actions in a top icon toolbar: zoom in/out, fit,
-  actual size, manual rotations, three scan modes, deletion and Settings.
+  actual size, two manual quarter-turns, preview, three scan modes, deletion
+  and Settings.
   Use tooltips and preserve the existing command interlocks. Keep scan/output
-  settings, preview/crop, cached view selection, cancellation and save recovery
+  settings, full-area crop reset, cached view selection, cancellation and save recovery
   in the right panel for this layout iteration.
 - Zoom and pan in both views when an image is displayed. Disable zoom actions
   in an empty view, even if the other view has cached pixels. The preview remains unrotated, independent of
@@ -57,7 +58,7 @@ Post-processing is left to external applications such as ScanTailor.
 - Rotation options: none, clockwise 90°, counterclockwise 90°, 180° for even
   or odd output numbers. Alternating rotation follows the actual file number,
   not a separate toggle. Changing the rotation affects future acquisitions.
-- Manual rotations of 90° left/right or 180° apply only to the last saved
+- Manual rotations of 90° left/right (two quarter-turns for 180°) apply only to the last saved
   page eligible in the current sequence, when its page view is active.
   Update that file atomically using the cached acquired pixels; preserve the
   next number, original encoding settings and automatic rotation policy.

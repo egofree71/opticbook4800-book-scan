@@ -114,7 +114,7 @@ int main(int argc,char** argv) try {
         return 0;
     }
     auto* color=toolbarButton(window,"scan0"); auto* gray=toolbarButton(window,"scan1"); auto* bw=toolbarButton(window,"scan2");
-    auto* preview=widget<QPushButton>(window,"previewButton"); auto* remove=toolbarButton(window,"deleteLast");
+    auto* preview=toolbarButton(window,"acquirePreview"); auto* remove=toolbarButton(window,"deleteLast");
     auto* cancel=widget<QPushButton>(window,"cancelScan"); auto* retry=widget<QPushButton>(window,"retrySave");
     require(!window.findChild<QSpinBox*>("nextNumber"),"Manual number field still present"); auto* folder=widget<QLineEdit>(window,"outputFolder");
     auto* prefix=widget<QLineEdit>(window,"outputPrefix");
@@ -130,7 +130,6 @@ int main(int argc,char** argv) try {
     auto* colorDpi=widget<QComboBox>(window,"dpi0");
     auto* rotateLeft=toolbarButton(window,"rotate0");
     auto* rotateRight=toolbarButton(window,"rotate1");
-    auto* rotateHalf=toolbarButton(window,"rotate2");
     auto* preferences=toolbarButton(window,"preferences");
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
     until([&]{return color->isEnabled();},"Scanner did not open");
@@ -143,7 +142,7 @@ int main(int argc,char** argv) try {
             window.toolBarArea(toolbar)==Qt::TopToolBarArea && !toolbar->isMovable() && !toolbar->isFloatable() && !toolbar->toggleViewAction()->isVisible(),
             "Incorrect toolbar placement or style");
     const QStringList expected{"zoomIn", "zoomOut", "zoomFit", "zoomActual", "|",
-                               "rotate0", "rotate1", "rotate2", "|", "scan0", "scan1", "scan2",
+                               "rotate0", "rotate1", "|", "acquirePreview", "scan0", "scan1", "scan2",
                                "|", "deleteLast", "|", "preferences"};
     QStringList names;
     for (auto* action : toolbar->actions()) {
@@ -157,6 +156,9 @@ int main(int argc,char** argv) try {
         require(!window.findChild<QPushButton*>(action->objectName()), "Duplicate legacy action button");
     }
     require(names==expected, "Incorrect toolbar order or grouping");
+    require(!window.findChild<QPushButton*>("previewButton") &&
+            !window.findChild<QAction*>("rotate2"), "Obsolete preview button or half-turn action");
+    require(preview->isEnabled(), "Preview unavailable on empty startup view");
     auto requireZoomEnabled = [&](bool enabled) {
         for (const char* name : {"zoomIn", "zoomOut", "zoomFit", "zoomActual"}) {
             auto* button = toolbarButton(window, name);
@@ -193,7 +195,7 @@ int main(int argc,char** argv) try {
         const int beforePreview = busyReads.load();
         preview->click();
         until([&]{return cropView->isChecked() && busyReads.load() > beforePreview;}, "Preview did not enter busy interlock");
-        require(!color->isEnabled() && spinnerActive() && next()==2, "Preview return interlock or numbering");
+        require(!color->isEnabled() && !preview->isEnabled() && spinnerActive() && next()==2, "Preview return interlock or numbering");
         holdBusy.store(false);
         until([&]{return color->isEnabled();}, "Preview interlock did not clear");
         require(spinnerIdle(), "Spinner continued after preview release");
@@ -417,9 +419,10 @@ int main(int argc,char** argv) try {
         rotateRight->click(); until([&]{return color->isEnabled();},"Manual rotation failed");
         require(QImage(file(1))==first.transformed(QTransform().rotate(90)),"Saved page not rotated right");
         require(next()==2 && window.size()==originalWindowSize,"Rotation changed numbering or window size");
-        rotateHalf->click(); until([&]{return color->isEnabled();},"Half rotation failed");
-        require(QImage(file(1))==first.transformed(QTransform().rotate(-90)),"Saved page not rotated 180 degrees");
-        rotateRight->click(); until([&]{return color->isEnabled();},"Return rotation failed");
+        rotateRight->click(); until([&]{return color->isEnabled();},"Second right rotation failed");
+        require(QImage(file(1))==first.transformed(QTransform().rotate(180)),"Two quarter-turns did not rotate page 180 degrees");
+        rotateLeft->click(); until([&]{return color->isEnabled();},"First return rotation failed");
+        rotateLeft->click(); until([&]{return color->isEnabled();},"Second return rotation failed");
         require(QImage(file(1))==first,"Repeated rotation changed image pixels");
         rotateLeft->click(); until([&]{return color->isEnabled();},"Left rotation failed");
         rotateRight->click(); until([&]{return color->isEnabled();},"Inverse rotation failed");

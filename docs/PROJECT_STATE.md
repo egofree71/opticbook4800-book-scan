@@ -1,5 +1,34 @@
 # Project state
 
+## Version 0.1.21 — matching acquisition icon proportions
+
+Match the Preview frame geometry to the three scan-mode pictograms,
+retaining its blue colors. Scale the eye uniformly to keep clearance inside
+the narrower frame. Regenerate the 96-pixel PNG fallback. Preserve the
+40-logical-pixel toolbar size and action behavior. No driver change.
+
+## Version 0.1.20 — preview toolbar action
+
+Move explicit full-platen preview acquisition to an eye icon immediately
+before the three scan modes. Remove the dedicated manual 180° action and its
+unused artwork; two quarter-turns remain available. Keep the underlying
+rotation implementation and automatic alternate rotation unchanged. Retain
+the full-area reset and cached view switches in the right panel. Preview
+uses the existing Ready interlock, spinner and unnumbered 100 dpi acquisition.
+No driver change.
+
+## Version 0.1.19 — inward Fit arrows
+
+Replace the Fit artwork with the approved SVG using thinner inward-pointing
+arrows. Preserve the existing blue frame, 40-logical-pixel toolbar size and
+action behavior. Regenerate the 96-pixel PNG fallback. No driver change.
+
+## Version 0.1.18 — magnifier handle color
+
+Recolor both zoom icon handles in warm brown (`#98613e`), matching the
+color scan icon border. Preserve lens and symbol colors, geometry, icon
+size and action behavior. Regenerate both 96-pixel PNG fallbacks. No driver change.
+
 ## Version 0.1.17 — toolbar color groups
 
 Recolor the three rotation icons in emerald green (`#32966f`) and the
@@ -134,12 +163,11 @@ The initial viewport is sized for the portrait platen, including a one-time
 adjustment of saved non-maximized window geometry from earlier versions.
 Subsequent window and splitter geometry is remembered. Preferences contain
 number width, JPEG quality and binary threshold. All three resolutions default
-to 300 dpi; existing saved values remain intact. Manual 90° left/right and
-180° rotations update only the eligible last saved page, without a scan or a
+to 300 dpi; existing saved values remain intact. Manual 90° left/right rotations (two quarter-turns for 180°) update only the eligible last saved page, without a scan or a
 number change. The preview remains in physical platen orientation.
 
-Cached view switches sit in the right panel; zoom, manual rotation, scan
-modes, deletion and Settings are in the top toolbar. When idle, only image metadata remains below
+Cached view switches sit in the right panel; zoom, manual rotation, preview
+acquisition, scan modes, deletion and Settings are in the top toolbar. When idle, only image metadata remains below
 the image; the status bar and next-number/next-file controls are removed.
 A small translucent spinner indicates activity through progressive delivery,
 saving and backend release; the footer shows the operation and row progress. Errors are shown in dialogs. The file number is rediscovered from the output directory
@@ -147,11 +175,42 @@ before every final scan, including changes made outside the application.
 
 ## Validation
 
+- **0.1.21 — 30 November 2026:** Preview and the three scan-mode SVGs
+  have identical rendered outer bounds at 40 and 96 pixels. The eye is
+  uniformly scaled without distortion, and the embedded PNG fallback is
+  regenerated. Release build and all three CTest suites passed (23.37 s)
+  with the `interruptible-restart` simulation backend. Native SVG rendering
+  and Linux Mint appearance remain to be checked.
+
+- **0.1.20 — 30 November 2026:** Release build and all three CTest suites
+  passed (23.19 s) with the `interruptible-restart` simulation backend.
+  GUI checks cover the new preview action, its Ready/busy interlock,
+  unnumbered progressive preview, absence of the old controls and a manual
+  half-turn via two quarter-turns. The eye SVG was rendered at 40 and 96
+  pixels; the embedded PNG fallback is generated from it. Native SVG and
+  Linux Mint layout remain to be checked. The owner subsequently confirmed
+  the toolbar appearance and requested matching acquisition icon proportions.
+
+- **0.1.19 — 30 November 2026:** The approved Fit SVG rendered at 40 and
+  96 pixels without clipping; the original frame is unchanged and the PNG
+  fallback regenerated. Release build and all three CTest suites passed
+  (23.45 s) with the `interruptible-restart` simulation backend. Native SVG
+  rendering was not independently verified. The owner subsequently confirmed
+  the Fit appearance on Linux Mint.
+
+- **0.1.18 — 30 November 2026:** Both recolored magnifier SVGs rendered at
+  40 and 96 pixels with identical alpha masks; PNG fallbacks regenerated.
+  Release build and all three CTest suites passed (23.30 s) with the
+  `interruptible-restart` simulation backend. Native SVG rendering was not
+  independently verified. The owner subsequently confirmed the updated
+  magnifier appearance on Linux Mint.
+
 - **0.1.17 — 30 November 2026:** Four recolored SVGs rendered at 40 and
   96 pixels with identical alpha masks to the previous artwork; PNG fallbacks
   regenerated. Release build and all three CTest suites passed (23.47 s)
   with the `interruptible-restart` simulation backend. Native SVG rendering
-  and Linux Mint appearance remain to be checked.
+  was not independently verified. The owner subsequently confirmed the
+  emerald and brown palette on Linux Mint.
 
 - **0.1.16 — 30 November 2026:** The three supplied SVGs rendered at 40 and
   96 pixels with unchanged height and wider unclipped artwork; PNG fallbacks

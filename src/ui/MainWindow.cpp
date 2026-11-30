@@ -263,14 +263,9 @@ void MainWindow::buildUi() {
     }
     cropLabel_=new QLabel(scans);
     form->addRow(tr("Scan area"),cropLabel_);
-    previewButton_=new QPushButton(tr("Acquire preview"),scans);
-    previewButton_->setObjectName("previewButton");
     resetCrop_=new QPushButton(tr("Full area"),scans);
     resetCrop_->setObjectName("fullArea");
-    form->addRow(previewButton_,resetCrop_);
-    connect(previewButton_,&QPushButton::clicked,this,[this]{
-        startScan(Mode::Color,true);
-    });
+    form->addRow(QString(), resetCrop_);
     connect(resetCrop_,&QPushButton::clicked,this,[this]{
         crop_=bounds_;
         view_->setCrop(crop_);
@@ -378,11 +373,11 @@ void MainWindow::buildToolbar() {
     connect(actual, &QAction::triggered, view_, &ImageView::actualSize);
 
     toolbar->addSeparator();
-    const std::array<int, 3> angles{-90, 90, 180};
-    const std::array<const char*, 3> rotationIcons{"rotate-left", "rotate-right", "rotate-180"};
-    const std::array<QString, 3> rotationLabels{
-        tr("Rotate last page 90° left"), tr("Rotate last page 90° right"), tr("Rotate last page 180°")};
-    for (int i = 0; i < 3; ++i) {
+    const std::array<int, 2> angles{-90, 90};
+    const std::array<const char*, 2> rotationIcons{"rotate-left", "rotate-right"};
+    const std::array<QString, 2> rotationLabels{
+        tr("Rotate last page 90° left"), tr("Rotate last page 90° right")};
+    for (int i = 0; i < 2; ++i) {
         const auto name = QStringLiteral("rotate%1").arg(i);
         auto* action = addAction(name, rotationIcons[i], rotationLabels[i]);
         rotationActions_[i] = action;
@@ -390,6 +385,8 @@ void MainWindow::buildToolbar() {
     }
 
     toolbar->addSeparator();
+    previewAction_ = addAction("acquirePreview", "preview", tr("Acquire preview"));
+    connect(previewAction_, &QAction::triggered, this, [this]{ startScan(Mode::Color, true); });
     const std::array<const char*, 3> scanIcons{"scan-color", "scan-grayscale", "scan-black-white"};
     const std::array<QString, 3> scanLabels{tr("Scan in color"), tr("Scan in grayscale"), tr("Scan in black and white")};
     for (int i = 0; i < 3; ++i) {
@@ -556,7 +553,7 @@ void MainWindow::updateControls() {
         state_==State::Removing || state_==State::Rotating);
     scanSettings_->setEnabled(ready);
     outputSettings_->setEnabled(ready);
-    previewButton_->setEnabled(ready);
+    previewAction_->setEnabled(ready);
     resetCrop_->setEnabled(ready);
     view_->setCropEditable(ready);
     for(auto* action:scanActions_) action->setEnabled(ready);

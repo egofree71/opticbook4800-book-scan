@@ -2,8 +2,8 @@
     <qresource prefix="/toolbar">
         <file alias="delete.png">icons/delete.png</file>
         <file alias="delete.svg">icons/delete.svg</file>
-        <file alias="rotate-180.png">icons/rotate-180.png</file>
-        <file alias="rotate-180.svg">icons/rotate-180.svg</file>
+        <file alias="preview.png">icons/preview.png</file>
+        <file alias="preview.svg">icons/preview.svg</file>
         <file alias="rotate-left.png">icons/rotate-left.png</file>
         <file alias="rotate-left.svg">icons/rotate-left.svg</file>
         <file alias="rotate-right.png">icons/rotate-right.png</file>

@@ -33,7 +33,7 @@ startup fails, acknowledge the error, resolve the cause and restart the applicat
 1. Choose a destination folder, prefix, format,
    rotation and the resolution for each acquisition mode. The next number
    is discovered automatically before each scan from existing files with that prefix.
-2. Select **Acquire preview** to acquire the entire platen in color at 100 dpi.
+2. Select **Acquire preview** (the eye icon in the toolbar) to acquire the entire platen in color at 100 dpi.
    Move or resize the single rectangle. It is reused across subsequent scans.
 3. Press Color, Gray or B/W on the scanner (or in the application). A page
    is acquired, oriented, saved automatically and displayed. The file number
@@ -42,9 +42,9 @@ startup fails, acknowledge the error, resolve the cause and restart the applicat
    session and normally reuse its number (unless the directory has changed externally). The image display becomes empty; the crop
    and cached preview remain available.
 
-The top icon toolbar groups zoom, manual rotation, three scan modes, Delete
+The top icon toolbar groups zoom, two manual quarter-turns, preview and three scan modes, Delete
 and Settings, with 40-logical-pixel icons. Hover over an icon for its action name. The right panel keeps
-the scan/output settings, preview/crop controls, view switches, Cancel and
+the scan/output settings, full-area crop reset, view switches, Cancel and
 conditional save recovery commands. The supplied SVG artwork is embedded;
 Qt installations without SVG rendering use embedded 96-pixel PNG versions
 of the same icons (no additional runtime dependency).
@@ -52,7 +52,7 @@ of the same icons (no additional runtime dependency).
 Use **Crop preview** and **Last page** to switch between the cached images
 without scanning again. Zoom actions are disabled when the displayed view is empty. Use the mouse wheel for zoom, Fit or 100% to change scale, and drag with
 the middle/right mouse button to pan (left drag also pans in page view).
-Use the three toolbar rotation actions to rotate the last saved page and update its
+Use the two toolbar rotation actions (two quarter-turns for 180°) to rotate the last saved page and update its
 file without changing its number or the automatic rotation setting. The preview
 remains in physical platen orientation. During a scanning session, the output
 directory is reserved for this application: Delete removes the eligible last
@@ -88,7 +88,12 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-Version 0.1.17 differentiates the rotation controls with emerald green and
+Version 0.1.21 matches the Preview icon frame to the three scan-mode icons.
+Version 0.1.20 moves Acquire preview to the toolbar before the scan modes and
+removes the dedicated manual half-turn action; automatic 180° rotation remains
+unchanged. Version 0.1.19 revises the Fit icon with thinner inward-pointing arrows,
+retaining the existing frame and action behavior. Version 0.1.18 uses the same warm brown for both magnifier handles as for
+the color scan icon border. Version 0.1.17 differentiates the rotation controls with emerald green and
 a warm brown border for the color scan icon. Version 0.1.16 widens the three scan-mode pictograms by 10% without changing
 their height or the toolbar layout. Version 0.1.15 replaces the half-turn toolbar icon with two blue arrows, without a text label.
 Version 0.1.14 disables zoom actions for an empty view. Version 0.1.13 updates the fit, rotation and scan-mode artwork without changing
