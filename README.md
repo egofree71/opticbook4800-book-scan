@@ -62,8 +62,11 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-This is an early development version. The initial version was exercised
-on the physical scanner by the project owner; this update has been tested
-with the simulation backend. See the project state for remaining validation.
+This is an early development version. Version 0.1.6 passed targeted physical
+validation on Linux Mint on 30 November 2026 with the matching backend,
+including cancellation, automatic control re-enabling and recovery after
+power-on. Offline simulation tests also passed, with one intermittent GUI
+test failure documented in the project state. Long physical sessions remain
+unverified.
 See [project state](docs/PROJECT_STATE.md), [requirements](docs/REQUIREMENTS.md),
 [architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md).

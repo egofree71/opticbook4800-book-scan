@@ -53,6 +53,27 @@ before every final scan, including changes made outside the application.
 
 ## Validation
 
+- **Physical validation of 0.1.6 — 30 November 2026:** the owner reported
+  that the targeted Linux Mint campaign passed, including normal acquisition,
+  display and saving, numbering and alternating rotation, mid-scan cancellation
+  without a saved page or consumed number, disabled controls during return,
+  automatic re-enabling without a cancellation dialog, physical-button restart,
+  scanner-off error guidance, recovery after power-on, and crop/zoom/pan.
+  The supplied `scanner-validation-0.1.6.log` confirms the backend revision
+  `opticbook4800-scan 2026-11-29 frontend-busy-status` and six successful Color
+  acquisitions (two at 100 dpi and four at 300 dpi), one mid-image cancellation
+  and one expected scanner-unavailable refusal. All seven started acquisitions
+  reached `HOME_IDLE_OBSERVED` and the corresponding rested state. Cancellation
+  completed in 1.647 s; the next acquisition succeeded. After power-on the same
+  frontend process (PID 5194) acquired another image successfully. No unexpected
+  ERROR, WARN or `UNCERTAIN` was found in the dated campaign entries. Successful
+  acquisitions took 9.206–11.018 s including return and finalization, with
+  calibration reuse on the last scan. UI behavior, button origin and file
+  handling are owner-reported, not independently recorded in the driver log.
+  The log contains older trials; these counts exclude them. This is targeted
+  physical validation of the current frontend and its busy interlock, not a
+  new full driver qualification or a long-session test.
+
 - 0.1.6: GCC 14.2 / Qt 6.8.2 release build passed; Clang 17 syntax-only
   checks with `-Wdocumentation` passed for all nine C++ translation units.
   Both CTest suites passed on the initial and final successful runs. One
@@ -60,7 +81,8 @@ before every final scan, including changes made outside the application.
   assertion after file deletion. The unchanged test waits for the filesystem
   result, not the queued GUI completion signal; this is a suspected timing
   race in the test. Three targeted runs on the 0.1.5 baseline passed. No
-  test logic was changed in this comment-only release. No physical testing.
+  test logic was changed in this comment-only release. Physical validation
+  was subsequently completed as described above.
 
 - 0.1.5: GCC 14.2, Qt 6.8.2, Debian 13 x86-64. Release build and both
   CTest suites passed (page tests and eight simulation integration runs).
@@ -75,7 +97,8 @@ before every final scan, including changes made outside the application.
   acquisition/save. The driver API contract test passed, including busy
   status before, during and after worker release and absence of sensor reads.
   TIFF compression, permissions, external replacement refusal and crop
-  persistence were exercised offline. Physical validation remains pending.
+  persistence were exercised offline. The targeted physical checks were
+  subsequently completed with 0.1.6 as described above.
 
 - The owner reported successful physical use of 0.1.0 on Linux Mint, including
   preview, crop adjustment and image files saved to disk. 0.1.1 added editable
@@ -94,10 +117,11 @@ before every final scan, including changes made outside the application.
 
 ## Next priorities
 
-1. Install the matching driver and check physical mid-scan cancellation,
-   automatic re-enabling of commands, physical button restart and scanner-off
-   error guidance on Mint. No full driver validation campaign is needed.
-2. Verify the remaining ordinary physical workflow as needed.
+1. Investigate the intermittent scripted-button GUI test separately; its
+   suspected synchronization issue is not yet confirmed or fixed.
+2. Continue frontend development based on physical usage feedback. Validate
+   remaining ordinary workflow and long scanning sessions as needed. No full
+   driver validation campaign is needed unless a relevant problem arises.
 
 Current limits: single deletion/rotation target in the current sequence and
 session; no advanced image processing or document management. Retry uses the

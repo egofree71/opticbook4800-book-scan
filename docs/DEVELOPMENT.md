@@ -58,7 +58,12 @@ Select a new empty output directory. Confirm that startup does not scan.
 Acquire a preview; adjust the rectangle; test a few pages in each mode,
 using physical buttons and GUI controls. Check the saved images, crop,
 rotation and numbering, then Delete and rescan the same number. Cancel a
-scan and verify that no file or number is consumed. Close and reopen;
+scan during acquisition and verify that no file or number is consumed.
+Confirm that scan controls remain disabled during return and are re-enabled
+without a cancellation dialog once `scan-busy` becomes false. Restart with a
+physical scan button. At rest, switch the scanner off, request acquisition,
+check the error guidance, then switch it on and confirm that acquisition
+resumes without restarting the application. Close and reopen;
 check persisted settings and the absence of an automatic scan. Keep the
 existing driver diagnostics available if anything fails.
 
