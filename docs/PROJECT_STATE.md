@@ -1,5 +1,11 @@
 # Project state
 
+## Version 0.1.15 — double-arrow half-turn icon
+
+Replace the half-turn icon with the owner-supplied blue double-arrow SVG
+without text and regenerate its 96-pixel PNG fallback. Retain the
+40-logical-pixel icon size, action behavior and other artwork. No driver change.
+
 ## Version 0.1.14 — empty-view navigation interlock
 
 Disable all four zoom actions unless the displayed cached view contains an
@@ -126,6 +132,12 @@ saving and backend release; the footer shows the operation and row progress. Err
 before every final scan, including changes made outside the application.
 
 ## Validation
+
+- **0.1.15 — 30 November 2026:** Replacement SVG rendered at 40 and 96
+  pixels; PNG fallback regenerated and transparency checked. Release build
+  and all three CTest suites passed (23.06 s) with the simulation backend.
+  No command logic changes. Native SVG rendering and target Linux Mint
+  appearance remain to be checked.
 
 - **0.1.14 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
   on Debian 13 using the `interruptible-restart` simulation backend. All
