@@ -1,5 +1,15 @@
 # Project state
 
+## Version 0.1.10 — continuous activity spinner
+
+Replace the central text/progress-bar panel with a 64-logical-pixel translucent
+spinner of twelve rounded segments. Animate at approximately 12 frames/s on
+the GUI thread only while visible. Keep the spinner throughout preparation,
+progressive receipt, saving and backend release, including cancelled return;
+restore cached metadata on interrupted acquisition. Move operation text to
+the footer. Stop animation at Ready or when a save failure awaits a decision.
+No change to acquisition, image delivery, driver, command interlock or numbering.
+
 ## Version 0.1.9 — focused audit corrections
 
 Keep scanner and file commands disabled after successful preview, save and
@@ -78,14 +88,26 @@ to 300 dpi; existing saved values remain intact. Manual 90° left/right and
 180° rotations update only the eligible last saved page, without a scan or a
 number change. The preview remains in physical platen orientation.
 
-View controls now sit in the right panel. Only image metadata remains below
+View controls now sit in the right panel. When idle, only image metadata remains below
 the image; the status bar and next-number/next-file controls are removed.
-An indeterminate central overlay indicates preparation and other active
-operations; live image delivery replaces it with the temporary image and
-footer progress. Errors are shown in dialogs. The file number is rediscovered from the output directory
+A small translucent spinner indicates activity through progressive delivery,
+saving and backend release; the footer shows the operation and row progress. Errors are shown in dialogs. The file number is rediscovered from the output directory
 before every final scan, including changes made outside the application.
 
 ## Validation
+
+- **0.1.10 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
+  on Debian 13 x86-64 using the `interruptible-restart` simulation backend.
+  Both complete CTest runs passed (three suites and seventeen isolated
+  integration executable runs per suite; final run 24.25 s with
+  `QT_IMAGEIO_MAXALLOC=128`). The GUI tests verify the centered, mouse-transparent
+  spinner, changing rendered animation frames during gated acquisition and
+  simulated extended return, active saving, timer shutdown at idle, and
+  cancellation with exact cached-view restoration. The partial-image comparison
+  excludes spinner pixels. The existing preview, error, save/retry, physical
+  button simulation, numbering, rotation and signal-shutdown tests passed.
+  Physical appearance and GUI repaint cost on Linux Mint remain unverified.
+  No driver files changed.
 
 - **0.1.9 — 30 November 2026:** Release build with GCC 14.2 / Qt 6.8.2
   on Debian 13 x86-64, rebuilt `interruptible-restart` simulation backend.
@@ -100,8 +122,9 @@ before every final scan, including changes made outside the application.
   delivery) cancel a gated partial scan and close without publication.
   An additional run of the actual application executable received SIGTERM
   during simulated acquisition, exited zero, recorded `CANCEL_RESTED` and
-  published no page. No physical hardware access; targeted 0.1.9 validation
-  is pending. No driver files changed.
+  published no page. The owner subsequently confirmed that the targeted 0.1.9
+  physical checks passed on Linux Mint on 30 November 2026. No additional log
+  was supplied. No driver files changed.
 
 - **Interruptible-restart backend — 30 November 2026:** the owner reported
   successful targeted physical XSane checks of the new driver revision.
@@ -221,8 +244,8 @@ before every final scan, including changes made outside the application.
 
 ## Next priorities
 
-Check the 0.1.9 release interlock after a successful page and preview, and
-orderly Ctrl+C during a scan after pixels appear, on Linux Mint. Continue
+Check the 0.1.10 spinner through preparation, live receipt, saving and backend
+release on Linux Mint, including cancellation and preview. Continue
 frontend development based on physical usage feedback. Validate remaining
 ordinary workflow and long scanning sessions as needed. No full driver
 validation campaign is needed unless a relevant problem arises.

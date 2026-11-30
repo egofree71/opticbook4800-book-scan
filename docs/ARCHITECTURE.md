@@ -25,9 +25,12 @@ all hardware operations and scanner recovery.
   display coordinates and millimeters. The window uses the platen portrait
   ratio for its initial viewport, and stores subsequent user geometry and
   splitter position. Preferences stage infrequently used settings until OK.
-  View controls sit in the right panel. A centered child-widget overlay
-  displays indeterminate activity until the first live snapshot and during
-  other operations; the footer shows received-row progress during acquisition.
+  View controls sit in the right panel. `ActivitySpinner` is a 64-logical-pixel
+  transparent child centered over the image, with 12 rounded segments and
+  its own GUI-thread timer (83 ms interval, stopped while hidden). The timer
+  requests only the small widget's repaint; it neither copies the image nor
+  schedules a worker operation. The footer shows the operation name and
+  received-row progress during acquisition.
   Operation errors use asynchronous modal dialogs.
 
 ## Concurrency and lifetime
@@ -58,9 +61,13 @@ polled approximately every 220 ms while ready, with at most one queued poll.
 The backend owns its endpoint caching, stale-event draining and HOME return.
 After a cancelled or failed acquisition, a cached preview, successful save,
 or explicit discard after save failure, the GUI enters Returning, querying
-only `scan-busy` until false. A successful return has no overlay or new
-message: scan and file commands remain disabled, while the image is visible
-and view navigation is available. It then re-enables controls (or displays the
+only `scan-busy` until false. The spinner remains visible throughout Scanning,
+Saving and Returning, independently of the first live snapshot or EOF. A
+successful return has no extra message: scan and file commands remain disabled,
+while the image is visible and view navigation is available. On save failure,
+the spinner stops while the user decides whether to retry or discard; either
+choice resumes the existing interlock. A release indication is software worker
+activity, not a direct HOME sensor reading. It then re-enables controls (or displays the
 failure); status query failure closes the application after error acknowledgment
 rather than re-enabling commands or reconnecting. Recoverable acquisition
 errors retain the open session and its cached images. `scan-busy` is a software

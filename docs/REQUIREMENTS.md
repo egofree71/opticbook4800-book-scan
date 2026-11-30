@@ -74,16 +74,17 @@ Post-processing is left to external applications such as ScanTailor.
   offer retry at the same path or explicit discard. No number is consumed.
 - Keep view selection, zoom and manual rotation controls in the right panel.
   Reserve the idle footer for image metadata (filename, mode, pixel dimensions,
-  DPI and file size for a saved page); during acquisition show received-row
-  progress. Do not show a permanent operation log. Show an indeterminate
-  activity indicator centered over the image before the first pixels and
-  during other operations; do not obscure progressive pixels during normal
-  receipt. Suspend view navigation during acquisition, saving and interrupted return.
+  DPI and file size for a saved page); during acquisition show the operation
+  name and received-row progress. Do not show a permanent operation log.
+  Show a small translucent indeterminate spinner centered over the image
+  throughout preparation, acquisition, saving, cancellation and backend
+  release, as well as during other active operations. Stop it when idle or
+  when waiting for a save retry/discard decision. Suspend view navigation during acquisition, saving and interrupted return.
   Show a dismissible dialog for operation errors. Suppress repeated
   identical polling errors until a successful poll or a different error.
 - After any acquisition, disable scan and file commands and ignore physical
   buttons until the backend worker is no longer busy. A successful return
-  needs no extra message or overlay. No cancellation popup, queued scan or
+  needs no extra message besides the existing spinner. No cancellation popup, queued scan or
   fixed return delay.
 - Handle SIGINT, SIGTERM and SIGHUP through orderly cancellation and shutdown,
   preserving the explicit save retry/discard policy.

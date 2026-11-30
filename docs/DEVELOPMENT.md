@@ -45,14 +45,17 @@ error and retry, I/O fault guidance, power-off/on recovery, and window shutdown,
 The GUI test also covers preference acceptance/cancellation, default color/gray
 resolution, manual rotation of saved pages (including inverse rotations),
 unchanged numbering/window size and disabling rotation in the preview view.
-The GUI smoke test checks the indeterminate overlay, its disappearance on
-completion, and saved image metadata. It uses temporary settings and output files. The in-flight cancellation test
+The GUI smoke test checks the centered activity spinner, its animation during
+gated partial delivery, its disappearance and timer stop on completion, and
+saved image metadata. It uses temporary settings and output files. The in-flight cancellation test
 holds the simulated main transfer for 500 ms and checks that scan controls
 remain disabled until release. Other checks cover crop persistence only on
 release, deletion and rotation of externally replaced last pages, and compressed TIFF.
 The 0.1.9 GUI smoke test extends the simulated busy result using a test-only
 linker wrapper, so successful-return interlocks can be tested even when the
-simulated return has no wall-clock duration. The quarter-turn progressive
+simulated return has no wall-clock duration. In 0.1.10, the same fixture
+checks spinner visibility during successful page/preview return and cancelled
+return. The quarter-turn progressive
 scenario uses a prefix containing literal percent placeholders. Three signal
 scenarios send real POSIX termination signals twice during a gated partial
 acquisition and verify orderly shutdown without file publication.
@@ -92,8 +95,10 @@ alternating rotation; observe the image growing from the appropriate edge,
 then cancel a subsequent acquisition after pixels appear. Verify that the
 previous image returns, no page is saved and commands resume after return.
 Use a high-resolution scan to check responsiveness and elapsed time if needed.
-For 0.1.9, verify a successful preview and page save with scan commands
-gray until release (no new overlay/message). From a terminal, press Ctrl+C
+Verify a successful preview and page save with scan commands gray until
+release. The spinner should remain active over the progressive and complete
+image, then disappear without an extra message; the idle footer should show
+metadata. Check the same behavior on cancellation. From a terminal, press Ctrl+C
 during a scan after partial pixels appear; the application should cancel,
 wait for return and exit without saving that page. Do not test SIGKILL or
 physically interrupt a moving scanner.

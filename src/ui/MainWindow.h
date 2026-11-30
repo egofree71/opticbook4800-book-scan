@@ -8,6 +8,7 @@
 #include <array>
 class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
 namespace book {
+class ActivitySpinner;
 /**
  * @brief Coordinates one scanning session and displays cached preview/page images.
  *
@@ -38,7 +39,7 @@ private:
      * preview, or Saving for a final page. All acquisitions enter Returning until
      * backend activity clears; a status read failure -> Stopping.
      * Saving -> Returning on commit, or SaveFailed until retry/discard.
-     * Successful return is silent; the committed image stays navigable.
+     * Successful return keeps the spinner and the committed image navigable.
      * Ready -> Removing/Rotating -> Ready. Only Ready accepts scan commands
      * and panel events, and neither does so during a dialog or shutdown.
      * Closing is orthogonal: defer until Ready/Stopping, then shut down.
@@ -89,12 +90,12 @@ private:
      * @param error Nonempty failure details from the worker.
      * @param cancelled True for SANE cancellation.
      * Cancel/failure enters Returning; success caches the preview or saves the
-     * final page before waiting silently for backend release.
+     * final page before waiting for backend release.
      */
     void onAcquired(QImage image, QString error, bool cancelled);
     /// Queue publication or retry of the same pending image, path and encoding.
     void savePending();
-    /// Keep commands disabled until backend release; no overlay after a successful scan.
+    /// Keep commands disabled and the spinner active until backend release.
     void waitForRelease(bool interrupted);
     /// Commit display/eligibility on success; otherwise keep pending pixels for retry/discard.
     void onSaved(QString error);
@@ -126,8 +127,7 @@ private:
     int exitCode_=0; ///< Nonzero for terminal startup or activity-status failures.
     bool pollPending_=false; ///< At most one queued button or busy-status poll.
     bool previewRequest_=false;
-    bool displayingAcquisition_=false; ///< Temporary fitted image, not a committed cache.
-    QString previousInfo_; ///< Restore metadata if the scan is interrupted.
+    QString previousInfo_; ///< Restore metadata if an operation is interrupted or fails.
     bool cancelRequested_=false; ///< Repeated until the acquisition result arrives.
     bool closing_=false; ///< Deferred close request; never abandons an unsaved page.
     bool modalOpen_=false; ///< Interlock for dialogs that can process nested GUI events.
@@ -137,7 +137,7 @@ private:
     QImage preview_, page_, pending_; ///< Cached preview, committed page and unsaved acquisition.
     QString displayedPagePath_; ///< Display metadata only; Worker owns the deletion target.
     bool lastPageEligible_ = false; ///< GUI eligibility only; worker owns the target path.
-    bool interruptedReturn_=false; ///< Only interrupted acquisitions show the return overlay.
+    bool interruptedReturn_=false; ///< Interrupted returns retain the navigation interlock.
     QString returnError_; ///< Defer acquisition error until backend activity clears.
     QTimer settingsTimer_; ///< Single-shot 500 ms debounce for text settings.
     QString pendingPath_, pendingFormat_, pageInfo_; ///< Frozen pending destination/encoder; display text.
@@ -148,8 +148,8 @@ private:
     std::array<QComboBox*,3> dpi_{};
     std::array<int,3> dpiValues_{300,300,300};
     int threshold_=128, digits_=4, quality_=95;
-    QWidget* activityPanel_;
-    QLabel* activityLabel_;
+    ActivitySpinner* spinner_;
+    QString activityText_; ///< Current operation name, used for row-progress text.
     QSplitter* splitter_;
     QPushButton* preferences_;
     std::array<QPushButton*,3> manualRotation_{};

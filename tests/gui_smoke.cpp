@@ -18,7 +18,7 @@
 #include <QLineEdit>
 #include <QLabel>
 #include <QMessageBox>
-#include <QProgressBar>
+#include <QPainter>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalSpy>
@@ -109,8 +109,12 @@ int main(int argc,char** argv) try {
     require(!window.findChild<QSpinBox*>("nextNumber"),"Manual number field still present"); auto* folder=widget<QLineEdit>(window,"outputFolder");
     auto* prefix=widget<QLineEdit>(window,"outputPrefix");
     auto next=[&]{return book::discoverNextNumber(folder->text(),prefix->text());};
-    auto* activity=widget<QWidget>(window,"activityPanel");
-    auto* progress=widget<QProgressBar>(window,"activityProgress");
+    auto* activity=widget<QWidget>(window,"activitySpinner");
+    auto* animation=activity->findChild<QTimer*>();
+    require(animation && activity->size()==QSize(64,64) &&
+            activity->testAttribute(Qt::WA_TransparentForMouseEvents), "Incorrect spinner geometry or input policy");
+    auto spinnerActive=[&]{return activity->isVisible() && animation->isActive();};
+    auto spinnerIdle=[&]{return !activity->isVisible() && !animation->isActive();};
     auto* info=widget<QLabel>(window,"imageInfo");
     auto* cropView=widget<QPushButton>(window,"cropView"); auto* pageView=widget<QPushButton>(window,"pageView");
     auto* colorDpi=widget<QComboBox>(window,"dpi0");
@@ -122,7 +126,7 @@ int main(int argc,char** argv) try {
     until([&]{return color->isEnabled();},"Scanner did not open");
     require(window.isVisible() && exit.isEmpty(), "Main window did not open after connection");
     require(!cropView->isEnabled() && !pageView->isEnabled(), "Startup acquired an image");
-    require(!activity->isVisible() && progress->minimum()==0 && progress->maximum()==0,"Incorrect idle progress");
+    require(spinnerIdle(),"Incorrect idle progress");
     if (app.arguments().contains("--return-success")) {
         // Hold only the reported software status; the underlying simulation
         // still runs its normal acquisition, EOF, save and HOME sequence.
@@ -136,26 +140,29 @@ int main(int argc,char** argv) try {
         until([&]{return busyReads.load() > returningReads;}, "Busy status not polled again");
         require(!color->isEnabled() && !gray->isEnabled() && !bw->isEnabled() &&
                 !preview->isEnabled() && !remove->isEnabled(), "Commands enabled during successful return");
-        require(!activity->isVisible() && pageView->isEnabled() && info->text().contains("scan_0001.png"),
-                "Successful return obscured the committed page");
+        require(spinnerActive() && pageView->isEnabled() && info->text().contains("scan_0001.png"),
+                "Successful return lost spinner or committed page");
+        const auto returnFrame=activity->grab().toImage();
+        until([&]{return activity->grab().toImage()!=returnFrame;}, "Spinner did not animate during return", 2000);
         require(buttonReads.load() == initialButtonReads, "Physical buttons polled during return");
         holdBusy.store(false);
         until([&]{return color->isEnabled();}, "Success interlock did not clear");
-        require(remove->isEnabled() && next()==2, "Committed page eligibility lost");
+        require(spinnerIdle() && remove->isEnabled() && next()==2, "Committed page eligibility lost");
         holdBusy.store(true);
         const int beforePreview = busyReads.load();
         preview->click();
         until([&]{return cropView->isChecked() && busyReads.load() > beforePreview;}, "Preview did not enter busy interlock");
-        require(!color->isEnabled() && !activity->isVisible() && next()==2, "Preview return interlock or numbering");
+        require(!color->isEnabled() && spinnerActive() && next()==2, "Preview return interlock or numbering");
         holdBusy.store(false);
         until([&]{return color->isEnabled();}, "Preview interlock did not clear");
-        std::cout << "Silent success and preview return interlocks passed\n";
+        require(spinnerIdle(), "Spinner continued after preview release");
+        std::cout << "Animated success and preview return interlocks passed\n";
     } else if (app.arguments().contains("--signal-scan")) {
         const auto gate = qEnvironmentVariable("OPTICBOOK4800_SIM_PREFIX_GATE");
         require(!gate.isEmpty(), "Missing signal prefix gate");
         widget<QPushButton>(window,"fullArea")->click();
         color->click();
-        until([&]{return info->text().contains('%');}, "No partial image before signal");
+        until([&]{return info->text().endsWith('%');}, "No partial image before signal");
         const int signum = qEnvironmentVariableIntValue("OPTICBOOK_TEST_SIGNAL");
         require(signum == SIGINT || signum == SIGTERM || signum == SIGHUP, "Invalid test signal");
         require(kill(getpid(), signum) == 0, "Send termination signal");
@@ -183,17 +190,24 @@ int main(int argc,char** argv) try {
         }
         widget<QPushButton>(window,"fullArea")->click();
         color->click();
-        until([&]{return info->text().contains('%');},"No display before EOF");
-        require(cancel->isEnabled() && !activity->isVisible() && next()==1,"Progress committed a page or hid cancellation");
+        require(spinnerActive() && info->text().startsWith("Scanning"), "No preparation activity");
+        until([&]{return info->text().endsWith('%');},"No display before EOF");
+        require(cancel->isEnabled() && spinnerActive() && next()==1,"Progress committed a page or hid cancellation");
         if (quarter) require(info->text().contains("p%1_%3_0001.png") &&
                              info->text().endsWith('%') && !info->text().endsWith("%2%"),
                              "Progress replaced a literal filename placeholder");
         require(!pageView->isEnabled() && !cropView->isEnabled(),"Cached view can replace partial scan");
+        require(activity->parentWidget()==view &&
+                (activity->geometry().center()-view->rect().center()).manhattanLength()<=2,
+                "Spinner not centered over image");
+        const auto firstFrame=activity->grab().toImage();
+        until([&]{return activity->grab().toImage()!=firstFrame;}, "Spinner did not animate during partial delivery", 2000);
+        require(spinnerActive(), "Spinner disappeared during partial delivery");
         release();
         if (app.arguments().contains("--progressive-fault")) {
             until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Partial failure not reported");
-            require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty() &&
-                    !info->text().contains('%') && !pageView->isEnabled(),"Partial failure left a committed or transient page");
+            require(spinnerIdle() && next()==1 && QDir(output).entryList(QDir::Files).isEmpty() &&
+                    !info->text().endsWith('%') && !pageView->isEnabled(),"Partial failure left a committed or transient page");
             window.findChild<QMessageBox*>("operationError")->accept();
             until([&]{return color->isEnabled();},"Partial failure did not restore ready state");
             window.close();
@@ -203,6 +217,7 @@ int main(int argc,char** argv) try {
             return 0;
         }
         until([&]{return color->isEnabled() && next()==2;},"Progressive scan did not save");
+        require(spinnerIdle(), "Spinner remained after page release");
         const auto metadata=info->text();
         if (quarter) require(metadata.startsWith("p%1_%3_0001.png") &&
                              metadata.contains("3510 × 2550 px") &&
@@ -211,21 +226,38 @@ int main(int argc,char** argv) try {
         const auto previous=view->grab().toImage();
         require(QFile::remove(gate),"Reset gate");
         color->click();
-        until([&]{return info->text().contains('%');},"Second progressive scan not visible");
-        require(view->grab().toImage()!=previous && next()==2,"Partial image not displayed or file published");
+        until([&]{return info->text().endsWith('%');},"Second progressive scan not visible");
+        // Exclude the spinner itself: changing animation pixels cannot prove
+        // that the live acquisition is actually visible.
+        auto withoutSpinner=[&](QImage image) {
+            QPainter painter(&image);
+            painter.fillRect(activity->geometry(), Qt::black);
+            painter.end();
+            return image;
+        };
+        require(withoutSpinner(view->grab().toImage())!=withoutSpinner(previous) && next()==2,
+                "Partial image not displayed or file published");
+        holdBusy.store(true);
+        const int beforeCancel = busyReads.load();
         cancel->click();
+        require(spinnerActive(), "Spinner stopped at cancellation request");
         release();
+        until([&]{return busyReads.load()>beforeCancel;}, "Cancelled scan did not enter return interlock");
+        require(spinnerActive() && !color->isEnabled() && info->text()==metadata,
+                "Cancellation return lost spinner, interlock or restored metadata");
+        holdBusy.store(false);
         until([&]{return color->isEnabled();},"Progressive cancellation did not finish");
+        require(spinnerIdle(), "Spinner continued after cancellation release");
         require(next()==2 && info->text()==metadata && pageView->isChecked() &&
                 view->grab().toImage()==previous,"Cancellation did not restore cached view");
         require(!window.findChild<QMessageBox*>("operationError"),"Unexpected cancellation error");
         // A fresh preview is also progressive, unrotated and unnumbered.
         require(QFile::remove(gate),"Reset preview gate");
         preview->click();
-        until([&]{return info->text().contains('%');},"Preview not progressive");
+        until([&]{return info->text().endsWith('%');},"Preview not progressive");
         release();
         until([&]{return color->isEnabled();},"Preview did not finish");
-        require(cropView->isChecked() && next()==2,"Preview consumed a number or lost crop view");
+        require(spinnerIdle() && cropView->isChecked() && next()==2,"Preview consumed a number or lost crop view");
         std::cout<<"Progressive page and preview before EOF, cancellation and cache restoration passed\n";
     } else if (app.arguments().contains("--close-scan")) {
         color->click();
@@ -244,7 +276,8 @@ int main(int argc,char** argv) try {
         full->click();
         widget<QComboBox>(window,"dpi1")->setEditText("600");
         gray->click();
-        until([&]{return widget<QLabel>(window,"activityLabel")->text().startsWith("Saving");}, "Did not observe save in progress");
+        until([&]{return info->text().startsWith("Saving");}, "Did not observe save in progress");
+        require(spinnerActive(), "Spinner stopped during saving");
         window.close();
         until([&]{return !window.isVisible() && !exit.isEmpty();}, "Close during save failed");
         require(exit.size()==1 && exit.at(0).at(0).toInt()==0, "Normal shutdown exit code");
@@ -327,10 +360,10 @@ int main(int argc,char** argv) try {
         require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Preferences not committed");
         editPreferences(true,4,95,128);
         require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1,"Preferences triggered acquisition");
-        preview->click(); require(activity->isVisible(),"Preview progress not shown"); until([&]{return color->isEnabled();},"Preview failed");
+        preview->click(); require(spinnerActive(),"Preview progress not shown"); until([&]{return color->isEnabled();},"Preview failed");
         require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1 && cropView->isChecked() && !pageView->isEnabled(),"Preview consumed a page or view state incorrect");
         color->click(); until([&]{return next()==2 && color->isEnabled();},"Color scan not saved");
-        require(!activity->isVisible() && info->text().contains("scan_0001.png") && info->text().contains("300 dpi"),"Missing saved image metadata or stale progress");
+        require(spinnerIdle() && info->text().contains("scan_0001.png") && info->text().contains("300 dpi"),"Missing saved image metadata or stale progress");
         // 30 x 40 mm at 300 dpi, truncated to 354 x 472 simulated pixels.
         QImage first(file(1)); require(first.size()==QSize(354,472),"Saved scan did not use the persisted crop");
         require(qRound(first.dotsPerMeterX()*0.0254)==300,"DPI metadata");
@@ -390,10 +423,10 @@ int main(int argc,char** argv) try {
         colorDpi->setCurrentIndex(colorDpi->findText("300"));
         const auto failure=dir.filePath("failure"); require(QDir().mkpath(failure),"Failure fixture directory");
         folder->setText(failure); require(next()==1,"New folder did not reset numbering"); color->click();
-        until([&]{return widget<QLabel>(window,"activityLabel")->text().contains("scan_0001.png");}, "Output path not prepared");
+        until([&]{return info->text().contains("scan_0001.png");}, "Output path not prepared");
         require(QDir().rmdir(failure),"Cannot remove fixture directory");
         until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Save failure did not show error dialog");
-        require(!activity->isVisible() && retry->isVisible(),"Save error did not retain page or hide progress");
+        require(spinnerIdle() && retry->isVisible(),"Save error did not retain page or hide progress");
         window.findChild<QMessageBox*>("operationError")->accept();
         require(next()==1 && !color->isEnabled(),"Save error advanced number or enabled scan");
         require(QDir().mkpath(failure),"Cannot repair failure fixture"); retry->click();

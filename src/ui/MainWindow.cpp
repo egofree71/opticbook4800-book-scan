@@ -2,6 +2,7 @@
  * @brief Book scanning controls, settings and coordination of one page at a time.
  */
 #include "MainWindow.h"
+#include "ActivitySpinner.h"
 #include <QCloseEvent>
 #include <QButtonGroup>
 #include <QIntValidator>
@@ -23,9 +24,7 @@
 #include <QSpinBox>
 #include <QSplitter>
 #include <QMessageBox>
-#include <QProgressBar>
 #include <QGridLayout>
-#include <QFrame>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -131,11 +130,8 @@ MainWindow::MainWindow(): worker_(new Worker) {
     connect(worker_, &Worker::scanProgress, this, [this](QImage image, int percent) {
         worker_->acknowledgeProgress();
         if (state_!=State::Scanning || cancelRequested_ || closing_ || image.isNull()) return;
-        const bool first=!displayingAcquisition_;
-        displayingAcquisition_=true;
         view_->showAcquisition(std::move(image));
-        info_->setText(tr("%1  |  %2%").arg(activityLabel_->text(), QString::number(percent)));
-        if (first) updateControls();
+        info_->setText(tr("%1  |  %2%").arg(activityText_, QString::number(percent)));
     });
     connect(worker_,&Worker::acquired,this,&MainWindow::onAcquired);
     connect(worker_,&Worker::saved,this,&MainWindow::onSaved);
@@ -205,29 +201,13 @@ void MainWindow::buildUi() {
     view_=new ImageView(display);
     view_->setObjectName("imageView");
     left->addWidget(view_,1);
-    // A child overlay leaves the underlying image and its geometry unchanged.
+    // Center the small transparent child without changing image geometry.
     auto* overlay=new QGridLayout(view_);
     overlay->setContentsMargins(0,0,0,0);
-    auto* frame=new QFrame(view_);
-    activityPanel_=frame;
-    frame->setObjectName("activityPanel");
-    frame->setFrameShape(QFrame::StyledPanel);
-    frame->setAutoFillBackground(true);
-    frame->setAttribute(Qt::WA_TransparentForMouseEvents);
-    auto* activityLayout=new QVBoxLayout(frame);
-    activityLabel_=new QLabel(frame);
-    activityLabel_->setObjectName("activityLabel");
-    activityLabel_->setAlignment(Qt::AlignCenter);
-    activityLabel_->setWordWrap(true);
-    auto* progress=new QProgressBar(frame);
-    progress->setObjectName("activityProgress");
-    progress->setRange(0,0);
-    progress->setTextVisible(false);
-    progress->setMinimumWidth(170);
-    activityLayout->addWidget(activityLabel_);
-    activityLayout->addWidget(progress);
-    overlay->addWidget(frame,0,0,Qt::AlignCenter);
-    frame->hide();
+    spinner_=new ActivitySpinner(view_);
+    spinner_->setObjectName("activitySpinner");
+    overlay->addWidget(spinner_,0,0,Qt::AlignCenter);
+    spinner_->hide();
     auto* pageTools=new QHBoxLayout;
     const std::array<int,3> angles{-90,90,180};
     const std::array<QString,3> labels{tr("↶ 90°"),tr("↷ 90°"),tr("180°")};
@@ -471,6 +451,7 @@ void MainWindow::updatePageInfo(const QString& path) {
 }
 void MainWindow::rotateLast(int degrees) {
     if(state_!=State::Ready || closing_ || modalOpen_ || !pageView_->isChecked() || page_.isNull() || !lastPageEligible_) return;
+    previousInfo_=info_->text();
     state_=State::Rotating;
     activity(tr("Rotating last page…"));
     updateControls();
@@ -487,7 +468,10 @@ void MainWindow::onRotated(QImage image, QString error) {
         page_=std::move(image);
         updatePageInfo(displayedPagePath_);
         showPage();
-    } else showError(error);
+    } else {
+        info_->setText(previousInfo_);
+        showError(error);
+    }
     finishOrClose();
 }
 void MainWindow::restoreSettings() {
@@ -541,8 +525,9 @@ void MainWindow::outputChanged(bool persist) {
 }
 void MainWindow::updateControls() {
     const bool ready = state_ == State::Ready && !closing_ && !modalOpen_;
-    activityPanel_->setVisible(shutdownStarted_ || state_==State::Connecting || (state_==State::Scanning && (!displayingAcquisition_ || cancelRequested_)) ||
-        (state_==State::Returning && interruptedReturn_) || state_==State::Saving || state_==State::Removing || state_==State::Rotating);
+    spinner_->setVisible(shutdownStarted_ || state_==State::Connecting ||
+        state_==State::Scanning || state_==State::Returning || state_==State::Saving ||
+        state_==State::Removing || state_==State::Rotating);
     scanSettings_->setEnabled(ready);
     outputSettings_->setEnabled(ready);
     previewButton_->setEnabled(ready);
@@ -566,7 +551,8 @@ void MainWindow::updateCropLabel() {
     cropLabel_->setText(tr("%1 × %2 mm").arg(crop_.width(),0,'f',1).arg(crop_.height(),0,'f',1));
 }
 void MainWindow::activity(QString text) {
-    activityLabel_->setText(std::move(text));
+    activityText_=std::move(text);
+    info_->setText(activityText_);
 }
 void MainWindow::showError(const QString& text) {
     if (modalOpen_) return;
@@ -625,7 +611,6 @@ void MainWindow::startScan(Mode mode,bool preview) {
     Request request{mode, dpiValues_[int(mode)], threshold_,
                     {crop_.left(), crop_.top(), crop_.right(), crop_.bottom()}, preview};
     previousInfo_=info_->text();
-    displayingAcquisition_=false;
     previewRequest_=preview;
     cancelRequested_=false;
     state_=State::Scanning;
@@ -644,7 +629,6 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
     // A late Cancel still wins over an image result queued to the GUI.
     // Suppress cancelled pixels and defer any real error until worker release.
     if(cancelRequested_ || cancelled || !error.isEmpty() || image.isNull()) {
-        displayingAcquisition_=false;
         view_->clearAcquisition();
         info_->setText(previousInfo_);
         const bool discarded = cancelled || (cancelRequested_ && error.isEmpty());
@@ -653,7 +637,6 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
         return;
     }
     if(previewRequest_) {
-        displayingAcquisition_=false;
         view_->clearAcquisition();
         preview_=std::move(image);
         waitForRelease(false);
@@ -664,7 +647,6 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
     // Replace the display-only sample with the complete oriented frame, but
     // do not commit it as the last saved page until publication succeeds.
     view_->showAcquisition(pending_);
-    info_->setText(tr("Acquisition complete"));
     savePending();
 }
 void MainWindow::savePending() {
@@ -680,7 +662,6 @@ void MainWindow::savePending() {
     },Qt::QueuedConnection);
 }
 void MainWindow::onSaved(QString error) {
-    displayingAcquisition_=false;
     view_->clearAcquisition();
     if(!error.isEmpty()) {
         // Keep the uncommitted page visible and prevent further acquisitions
@@ -703,12 +684,12 @@ void MainWindow::onSaved(QString error) {
 void MainWindow::waitForRelease(bool interrupted) {
     state_ = State::Returning;
     interruptedReturn_ = interrupted;
-    if (interrupted) activity(tr("Finishing scan…"));
     updateControls();
     tick();
 }
 void MainWindow::deleteLast() {
     if(state_!=State::Ready || !lastPageEligible_ || closing_ || modalOpen_) return;
+    previousInfo_=info_->text();
     state_=State::Removing;
     activity(tr("Deleting last page…"));
     updateControls();
@@ -722,7 +703,10 @@ void MainWindow::onRemoved(QString error) {
         pageInfo_.clear();
         showPage();
     }
-    else showError(error);
+    else {
+        info_->setText(previousInfo_);
+        showError(error);
+    }
     state_=State::Ready;
     finishOrClose();
 }
