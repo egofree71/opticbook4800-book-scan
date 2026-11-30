@@ -16,12 +16,13 @@ Post-processing is left to external applications such as ScanTailor.
   There is no manual connection or reconnection control.
 - Keep the session open after a recoverable acquisition error, including a
   scanner switched off at rest. Allow scanning after power-on without losing
-  the crop, settings or cached images. If backend activity cannot be verified
-  after a failed or cancelled scan, show an error and close the application;
+  the crop, settings or preceding committed view. If backend activity cannot be verified
+  after any acquisition, show an error and close the application;
   restart only when the scanner is safe to use.
 - Expose independent 100–1200 dpi resolutions for color, grayscale and
   black-and-white, plus the backend's 0–255 binary threshold. Provide
-  common resolution presets and allow entering any integer within that range.
+  presets of 100, 200, 300, 400 and 600 dpi and allow entering any integer
+  within the full supported range.
 - Preview explicitly: color, 100 dpi, full platen, no file and no number
   consumed. Every successful preview resets the single movable/resizable
   rectangle to the full platen. Preserve the selection in scanner coordinates
@@ -70,7 +71,8 @@ Post-processing is left to external applications such as ScanTailor.
   rotation is an explicit replacement of the eligible page only. Advance the number only after successful
   file publication. An acquisition cancellation or failure consumes no number.
 - Delete (physical or GUI) permanently removes the last successfully saved
-  eligible page by its recorded path and clears its display only on successful removal. The next
+  eligible page by its recorded path (even while a preview is displayed) and clears
+  the display only on successful removal. The next
   scan rediscovers the highest remaining number, normally reusing the deleted
   number and orientation when the directory and rotation setting are unchanged. Preserve the crop and scan settings.
 - Initial implementation: only the most recent file from the current output

@@ -421,7 +421,22 @@ int main(int argc,char** argv) try {
         std::cout<<"GUI physical-button workflow passed\n";
     } else {
         require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Unexpected automatic scan");
-        require(colorDpi->currentText()=="300" && widget<QComboBox>(window,"dpi1")->currentText()=="300","Default resolutions");
+        require(info->contentsMargins() == QMargins(8, 0, 0, 0), "Incorrect footer padding");
+        const QStringList presets{"100", "200", "300", "400", "600"};
+        for (int mode = 0; mode < 3; ++mode) {
+            auto* dpi = widget<QComboBox>(window, qPrintable(QString("dpi%1").arg(mode)));
+            require(dpi->currentText() == "300" && dpi->isEditable(), "Default resolution or editability");
+            for (const QString& custom : {QStringLiteral("150"), QStringLiteral("1200"), QStringLiteral("300")}) {
+                dpi->setEditText(custom);
+                require(dpi->lineEdit()->hasAcceptableInput(), "Valid custom DPI rejected");
+                require(QMetaObject::invokeMethod(dpi->lineEdit(), "editingFinished"), "Cannot commit DPI edit");
+                require(dpi->currentText() == custom && QSettings().value(QString("dpi/%1").arg(mode)).toInt() == custom.toInt(),
+                        "Custom resolution not preserved");
+                QStringList items;
+                for (int i = 0; i < dpi->count(); ++i) items << dpi->itemText(i);
+                require(items == presets, "Unexpected resolution presets or insertion of custom resolution");
+            }
+        }
         // Preferences are transactional and never start an acquisition.
         auto editPreferences=[&](bool accept,int digits,int quality,int threshold){
             QTimer::singleShot(0,&window,[&window,accept,digits,quality,threshold]{

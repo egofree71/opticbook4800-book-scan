@@ -198,6 +198,7 @@ void MainWindow::buildUi() {
     info_->setObjectName("imageInfo");
     info_->setTextFormat(Qt::PlainText);
     info_->setWordWrap(true);
+    info_->setContentsMargins(8, 0, 0, 0);
     info_->setMinimumHeight(info_->fontMetrics().height());
     left->addWidget(info_);
     connect(view_,&ImageView::cropChanged,this,[this](QRectF crop){
@@ -215,7 +216,7 @@ void MainWindow::buildUi() {
         dpi_[i]->setObjectName(QString("dpi%1").arg(i));
         dpi_[i]->setEditable(true);
         dpi_[i]->setInsertPolicy(QComboBox::NoInsert);
-        dpi_[i]->addItems({"100","150","200","300","400","600","1200"});
+        dpi_[i]->addItems({"100","200","300","400","600"});
         auto* validator=new QIntValidator(100,1200,dpi_[i]);
         auto locale=QLocale::c();
         locale.setNumberOptions(QLocale::RejectGroupSeparator);
@@ -298,6 +299,7 @@ void MainWindow::buildUi() {
     });
     connect(retry_,&QPushButton::clicked,this,&MainWindow::savePending);
     connect(discard_,&QPushButton::clicked,this,[this]{
+        // Discard returns to the last saved page, not to a removed preview cache.
         pending_={};
         waitForRelease(false);
         showPage();
@@ -529,6 +531,7 @@ void MainWindow::updateControls() {
     for(auto* action:rotationActions_) action->setEnabled(ready && !previewDisplayed_ && !page_.isNull() && lastPageEligible_);
     const bool canNavigate=state_!=State::Scanning && state_!=State::Saving &&
         !(state_==State::Returning && interruptedReturn_);
+    // A Ready controller does not imply that the view contains an image.
     const bool canZoom = canNavigate && view_->hasCachedImage();
     for(auto* action:navigationActions_) action->setEnabled(canZoom);
     view_->setNavigationEnabled(canZoom);

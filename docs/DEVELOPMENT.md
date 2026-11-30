@@ -41,6 +41,9 @@ hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
 
+The latest 0.1.23 Release build and three CTest suites passed (23.74 s) on
+30 November 2026 with the `interruptible-restart` simulation backend
+(GCC 14.2, Qt 6.8.2, Debian 13 x86-64; 17 isolated integration executable runs).
 The integration checks cover automatic opening before showing the main window,
 no connection button, failed startup with simulated power off or no registered
 backend (error acknowledgment and nonzero exit request), cropped color/gray/mono scans,
@@ -61,6 +64,8 @@ It checks all four zoom actions on startup, after cancellation without an
 image, after acquisition and after deletion. It verifies the preview footer,
 full-area reset, edited-crop persistence across scans, and preservation of the
 previous selection and display after preview cancellation or failure.
+It checks footer padding, the five resolution presets for each mode and
+manual entry/persistence of 150 and 1200 dpi without adding them to the list.
 It also checks the centered activity spinner, its animation during
 gated partial delivery, its disappearance and timer stop on completion, and
 saved image metadata. It uses temporary settings and output files. The in-flight cancellation test
@@ -96,7 +101,10 @@ without a connection button or automatic acquisition. For a broader workflow
 check, select a new empty output directory.
 Acquire a preview; adjust the rectangle; test a few pages in each mode,
 using physical buttons and GUI controls. Check the saved images, crop,
-rotation and numbering, then Delete and rescan the same number. Cancel a
+rotation and numbering, then Delete and rescan the same number. Acquire a new
+preview and verify that the crop resets to the full platen; cancel or fail a
+preview only through ordinary supported actions and check that the preceding
+crop remains intact. Cancel a
 scan during acquisition and verify that no file or number is consumed.
 Confirm that scan controls remain disabled during return and are re-enabled
 without a cancellation dialog once `scan-busy` becomes false. Restart with a
@@ -114,7 +122,7 @@ Use a high-resolution scan to check responsiveness and elapsed time if needed.
 Verify a successful preview and page save with scan commands gray until
 release. The spinner should remain active over the progressive and complete
 image, then disappear without an extra message; the idle footer should show
-metadata. Check the same behavior on cancellation. From a terminal, press Ctrl+C
+selection dimensions for a preview or saved-page metadata for a final scan. Check the same behavior on cancellation. From a terminal, press Ctrl+C
 during a scan after partial pixels appear; the application should cancel,
 wait for return and exit without saving that page. Do not test SIGKILL or
 physically interrupt a moving scanner.

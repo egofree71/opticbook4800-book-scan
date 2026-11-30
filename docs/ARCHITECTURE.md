@@ -25,7 +25,7 @@ all hardware operations and scanner recovery.
   display coordinates and millimeters. The window uses the platen portrait
   ratio for its initial viewport, and stores subsequent user geometry and
   splitter position. Preferences stage infrequently used settings until OK.
-  The fixed top `QToolBar` owns twelve `QAction` objects for zoom, manual
+  The fixed top `QToolBar` uses 40-logical-pixel icons and owns twelve `QAction` objects for zoom, manual
   quarter-turns, preview acquisition, scan modes, deletion and preferences. `updateControls()` remains the single
   source of their eligibility. The supplied SVG artwork and raster fallbacks
   are embedded through Qt resources. The right panel contains scan/output
@@ -74,7 +74,7 @@ choice resumes the existing interlock. A release indication is software worker
 activity, not a direct HOME sensor reading. It then re-enables controls (or displays the
 failure); status query failure closes the application after error acknowledgment
 rather than re-enabling commands or reconnecting. Recoverable acquisition
-errors retain the open session and its cached images. `scan-busy` is a software
+errors retain the open session and preceding committed view. `scan-busy` is a software
 activity indicator, not a health check. No extra scan or USB poll is issued.
 Crop coordinates are persisted on mouse release, independently of other
 settings. A successful full-platen preview resets and persists the selection;

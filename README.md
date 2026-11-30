@@ -88,32 +88,8 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-Version 0.1.22 simplifies the preview workflow: a successful preview resets
-the selection to the full platen, with live dimensions in the footer. Remove
-the cached view switches and separate full-area reset.
-Version 0.1.21 matches the Preview icon frame to the three scan-mode icons.
-Version 0.1.20 moves Acquire preview to the toolbar before the scan modes and
-removes the dedicated manual half-turn action; automatic 180° rotation remains
-unchanged. Version 0.1.19 revises the Fit icon with thinner inward-pointing arrows,
-retaining the existing frame and action behavior. Version 0.1.18 uses the same warm brown for both magnifier handles as for
-the color scan icon border. Version 0.1.17 differentiates the rotation controls with emerald green and
-a warm brown border for the color scan icon. Version 0.1.16 widens the three scan-mode pictograms by 10% without changing
-their height or the toolbar layout. Version 0.1.15 replaces the half-turn toolbar icon with two blue arrows, without a text label.
-Version 0.1.14 disables zoom actions for an empty view. Version 0.1.13 updates the fit, rotation and scan-mode artwork without changing
-command behavior or toolbar size. Version 0.1.12 increases toolbar icon size from 32 to 40 logical pixels.
-Version 0.1.11 moves the twelve primary actions to a fixed icon toolbar
-without changing their behavior. Version 0.1.10 replaces the central activity panel with a continuous translucent
-spinner and moves operation text to the footer. Version 0.1.9 addresses the focused 0.1.8 audit, with orderly signal-driven
-shutdown and a release interlock for successful scans; the owner confirmed
-the targeted physical checks on Linux Mint on 30 November 2026. Version 0.1.8
-adds bounded progressive display; the owner confirmed the targeted physical
-GUI checks on Linux Mint on 30 November 2026. Version 0.1.7 removes manual connection and requires
-successful scanner opening at startup; the owner confirmed its targeted physical
-startup checks on 30 November 2026. Version 0.1.6 passed targeted physical
-validation on Linux Mint on 30 November 2026 with the matching backend,
-including cancellation, automatic control re-enabling and recovery after
-power-on. Offline simulation tests passed after correcting an intermittent
-synchronization issue in the scripted-button GUI test. Long physical sessions
-remain unverified.
+The current version is **0.1.23**. All three editable resolution lists offer
+100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 See [project state](docs/PROJECT_STATE.md), [requirements](docs/REQUIREMENTS.md),
-[architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md).
+[architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md)
+for current behavior, validation and known limits. Git records the release history.

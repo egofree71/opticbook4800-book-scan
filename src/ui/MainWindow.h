@@ -10,7 +10,7 @@ class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit
 namespace book {
 class ActivitySpinner;
 /**
- * @brief Coordinates one scanning session and displays cached preview/page images.
+ * @brief Coordinates one scanning session and displays its current preview or page.
  *
  * GUI-thread controller: owns widgets, persistent settings and the operation
  * state machine. Worker owns SANE and the eligible file record. Blocking scan
@@ -56,7 +56,8 @@ private:
     void showPreferences();
     /**
      * @brief Queue an explicit rotation of the eligible last page.
-     * @param degrees -90 (left), 90 (right) or 180.
+     * @param degrees -90 (left) or 90 (right) from the toolbar; the rotation
+     *        worker also accepts 180.
      * Requires Ready and last-page view; preserves file number and scan policy.
      */
     void rotateLast(int degrees);
@@ -106,7 +107,7 @@ private:
     void deleteLast();
     /// Clear the displayed page only after successful removal.
     void onRemoved(QString error);
-    /// Display the last saved page or the pending page after a save failure.
+    /// Display the last saved page (possibly empty) or a pending page after save failure.
     void showPage();
     void activity(QString text);
     /// Open one asynchronous modal warning; ignore additional warnings while a dialog is open.
