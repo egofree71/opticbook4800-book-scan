@@ -70,7 +70,8 @@ private:
     void rememberCrop();
     /// Derive command availability from state, dialog, shutdown and page eligibility.
     void updateControls();
-    void updateCropLabel();
+    /// Show live selection dimensions in the footer of a completed preview.
+    void updateCropInfo();
     /**
      * @brief Service cancellation, backend activity or physical button polling.
      *
@@ -91,7 +92,7 @@ private:
      * @param image Complete acquired pixels, null on failure.
      * @param error Nonempty failure details from the worker.
      * @param cancelled True for SANE cancellation.
-     * Cancel/failure enters Returning; success caches the preview or saves the
+     * Cancel/failure enters Returning; success displays a full-area preview or saves the
      * final page before waiting for backend release.
      */
     void onAcquired(QImage image, QString error, bool cancelled);
@@ -105,8 +106,6 @@ private:
     void deleteLast();
     /// Clear the displayed page only after successful removal.
     void onRemoved(QString error);
-    /// Display the cached full-platen preview in physical orientation; no scanner access.
-    void showPreview();
     /// Display the last saved page or the pending page after a save failure.
     void showPage();
     void activity(QString text);
@@ -128,7 +127,8 @@ private:
     State state_=State::Connecting;
     int exitCode_=0; ///< Nonzero for terminal startup or activity-status failures.
     bool pollPending_=false; ///< At most one queued button or busy-status poll.
-    bool previewRequest_=false;
+    bool previewRequest_=false; ///< True for the current acquisition request.
+    bool previewDisplayed_=false; ///< Last committed view is a full-platen preview.
     QString previousInfo_; ///< Restore metadata if an operation is interrupted or fails.
     bool cancelRequested_=false; ///< Repeated until the acquisition result arrives.
     bool closing_=false; ///< Deferred close request; never abandons an unsaved page.
@@ -136,7 +136,7 @@ private:
     QString lastPollError_; ///< Suppress repeated identical polling errors until a successful poll.
     bool restoring_=false, shutdownStarted_=false, shutdownComplete_=false;
     QRectF bounds_, crop_; ///< Physical platen and selection in millimeters.
-    QImage preview_, page_, pending_; ///< Cached preview, committed page and unsaved acquisition.
+    QImage page_, pending_; ///< Last saved page and unsaved acquisition; ImageView owns displayed pixels.
     QString displayedPagePath_; ///< Display metadata only; Worker owns the deletion target.
     bool lastPageEligible_ = false; ///< GUI eligibility only; worker owns the target path.
     bool interruptedReturn_=false; ///< Interrupted returns retain the navigation interlock.
@@ -159,8 +159,8 @@ private:
     std::array<QAction*,2> rotationActions_{};
     QLineEdit *folder_, *prefix_;
     QComboBox *format_, *rotation_;
-    QPushButton *previewView_, *pageView_, *cancel_, *retry_, *discard_, *resetCrop_;
+    QPushButton *cancel_, *retry_, *discard_;
     std::array<QAction*,3> scanActions_{};
-    QLabel *cropLabel_, *info_;
+    QLabel *info_;
 };
 }

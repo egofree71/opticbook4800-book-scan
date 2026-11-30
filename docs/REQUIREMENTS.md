@@ -23,10 +23,11 @@ Post-processing is left to external applications such as ScanTailor.
   black-and-white, plus the backend's 0–255 binary threshold. Provide
   common resolution presets and allow entering any integer within that range.
 - Preview explicitly: color, 100 dpi, full platen, no file and no number
-  consumed. Keep one movable/resizable rectangle in scanner coordinates,
-  including across new previews and restarts. The user may reset it to the
-  full platen. Return to cached preview or the last page without scanning
-  again, using clearly marked view controls.
+  consumed. Every successful preview resets the single movable/resizable
+  rectangle to the full platen. Preserve the selection in scanner coordinates
+  between final scans and restarts; an interrupted preview preserves the old
+  selection and display. Acquire a new preview to edit the crop after a final scan.
+  No cached-view switches or separate full-area reset control.
 - Each manual or physical mode button acquires the selected area using its
   own resolution. Display incoming pixels during acquisition, for both preview
   and final scans, in fit mode and final orientation. Never publish a partial
@@ -39,10 +40,9 @@ Post-processing is left to external applications such as ScanTailor.
   actual size, two manual quarter-turns, preview, three scan modes, deletion
   and Settings.
   Use tooltips and preserve the existing command interlocks. Keep scan/output
-  settings, full-area crop reset, cached view selection, cancellation and save recovery
-  in the right panel for this layout iteration.
+  settings, cancellation and save recovery in the right panel.
 - Zoom and pan in both views when an image is displayed. Disable zoom actions
-  in an empty view, even if the other view has cached pixels. The preview remains unrotated, independent of
+  in an empty view. The preview remains unrotated, independent of
   output rotation. No scan or processing is triggered by adjusting settings.
 - Output settings: existing destination directory, prefix, minimum number
   width, PNG/JPEG/optional TIFF, JPEG quality, rotation.
@@ -62,7 +62,7 @@ Post-processing is left to external applications such as ScanTailor.
   page eligible in the current sequence, when its page view is active.
   Update that file atomically using the cached acquired pixels; preserve the
   next number, original encoding settings and automatic rotation policy.
-  Leave the preview and scanner crop unchanged. Retain the previous image and
+  Leave the scanner crop unchanged. Retain the previous image and
   file on ordinary errors. Treat the output directory as dedicated to the
   scanning session; external edits are unsupported and do not prevent explicit
   deletion or rotation of the eligible last page. Refuse missing or non-regular targets.
@@ -79,9 +79,9 @@ Post-processing is left to external applications such as ScanTailor.
   deletion targets from existing files in a directory or after restart.
 - Save failure: retain the oriented image in memory, block new acquisitions,
   offer retry at the same path or explicit discard. No number is consumed.
-- Keep view selection, zoom and manual rotation controls in the right panel.
-  Reserve the idle footer for image metadata (filename, mode, pixel dimensions,
-  DPI and file size for a saved page); during acquisition show the operation
+- Keep zoom and manual rotation controls in the toolbar.
+  The idle footer shows live selection dimensions in millimeters for a preview,
+  or image metadata (filename, mode, pixel dimensions, DPI and file size) for a saved page; during acquisition show the operation
   name and received-row progress. Do not show a permanent operation log.
   Show a small translucent indeterminate spinner centered over the image
   throughout preparation, acquisition, saving, cancellation and backend

@@ -8,7 +8,6 @@
 #include <QIcon>
 #include <QResource>
 #include <QToolBar>
-#include <QButtonGroup>
 #include <QIntValidator>
 #include <QLocale>
 #include <QComboBox>
@@ -82,7 +81,6 @@ MainWindow::MainWindow(): worker_(new Worker) {
             if (crop_.width() < 1 - 1e-9 || crop_.height() < 1 - 1e-9) crop_ = bounds_;
             view_->setCrop(crop_);
             state_=State::Ready;
-            updateCropLabel();
             rememberCrop();
             remember();
             if (!closing_) {
@@ -186,25 +184,6 @@ void MainWindow::buildUi() {
     auto* panel=new QWidget(splitter);
     auto* right=new QVBoxLayout(panel);
     panel->setMinimumWidth(280);
-    auto* viewTools=new QGroupBox(tr("View"),panel);
-    auto* viewLayout=new QVBoxLayout(viewTools);
-    previewView_=new QPushButton(tr("Crop preview"),display);
-    pageView_=new QPushButton(tr("Last page"),display);
-    previewView_->setObjectName("cropView");
-    pageView_->setObjectName("pageView");
-    auto* views=new QButtonGroup(this);
-    views->setExclusive(true);
-    for(auto* button:{previewView_,pageView_}) {
-        button->setCheckable(true);
-        views->addButton(button);
-    }
-    pageView_->setChecked(true);
-    previewView_->setToolTip(tr("Return to the cached preview to adjust the scan area (no new scan)"));
-    pageView_->setToolTip(tr("Display the latest acquired page (no new scan)"));
-    auto* viewButtons=new QHBoxLayout;
-    viewButtons->addWidget(previewView_);
-    viewButtons->addWidget(pageView_);
-    viewLayout->addLayout(viewButtons);
     view_=new ImageView(display);
     view_->setObjectName("imageView");
     left->addWidget(view_,1);
@@ -221,11 +200,9 @@ void MainWindow::buildUi() {
     info_->setWordWrap(true);
     info_->setMinimumHeight(info_->fontMetrics().height());
     left->addWidget(info_);
-    connect(previewView_,&QPushButton::clicked,this,&MainWindow::showPreview);
-    connect(pageView_,&QPushButton::clicked,this,&MainWindow::showPage);
     connect(view_,&ImageView::cropChanged,this,[this](QRectF crop){
         crop_=crop;
-        updateCropLabel();
+        updateCropInfo();
     });
     // Live crop changes above stay in memory. Persist only the committed
     // mouse gesture to avoid QSettings disk writes on every mouse move.
@@ -261,17 +238,6 @@ void MainWindow::buildUi() {
             remember();
         });
     }
-    cropLabel_=new QLabel(scans);
-    form->addRow(tr("Scan area"),cropLabel_);
-    resetCrop_=new QPushButton(tr("Full area"),scans);
-    resetCrop_->setObjectName("fullArea");
-    form->addRow(QString(), resetCrop_);
-    connect(resetCrop_,&QPushButton::clicked,this,[this]{
-        crop_=bounds_;
-        view_->setCrop(crop_);
-        updateCropLabel();
-        rememberCrop();
-    });
     right->addWidget(scans);
     auto* output=new QGroupBox(tr("Output"),panel);
     outputSettings_=output;
@@ -336,7 +302,6 @@ void MainWindow::buildUi() {
         waitForRelease(false);
         showPage();
     });
-    right->addWidget(viewTools);
     right->addStretch();
     buildToolbar();
     splitter->setStretchFactor(0,1);
@@ -473,7 +438,7 @@ void MainWindow::updatePageInfo(const QString& path) {
              QString::number(file.size() / 1024));
 }
 void MainWindow::rotateLast(int degrees) {
-    if(state_!=State::Ready || closing_ || modalOpen_ || !pageView_->isChecked() || page_.isNull() || !lastPageEligible_) return;
+    if(state_!=State::Ready || closing_ || modalOpen_ || previewDisplayed_ || page_.isNull() || !lastPageEligible_) return;
     previousInfo_=info_->text();
     state_=State::Rotating;
     activity(tr("Rotating last page…"));
@@ -554,7 +519,6 @@ void MainWindow::updateControls() {
     scanSettings_->setEnabled(ready);
     outputSettings_->setEnabled(ready);
     previewAction_->setEnabled(ready);
-    resetCrop_->setEnabled(ready);
     view_->setCropEditable(ready);
     for(auto* action:scanActions_) action->setEnabled(ready);
     deleteAction_->setEnabled(ready && lastPageEligible_);
@@ -562,17 +526,16 @@ void MainWindow::updateControls() {
     retry_->setVisible(state_==State::SaveFailed);
     discard_->setVisible(state_==State::SaveFailed);
     settingsAction_->setEnabled(ready);
-    for(auto* action:rotationActions_) action->setEnabled(ready && pageView_->isChecked() && !page_.isNull() && lastPageEligible_);
+    for(auto* action:rotationActions_) action->setEnabled(ready && !previewDisplayed_ && !page_.isNull() && lastPageEligible_);
     const bool canNavigate=state_!=State::Scanning && state_!=State::Saving &&
         !(state_==State::Returning && interruptedReturn_);
-    previewView_->setEnabled(canNavigate && !preview_.isNull());
-    pageView_->setEnabled(canNavigate && (!page_.isNull() || state_==State::SaveFailed));
     const bool canZoom = canNavigate && view_->hasCachedImage();
     for(auto* action:navigationActions_) action->setEnabled(canZoom);
     view_->setNavigationEnabled(canZoom);
 }
-void MainWindow::updateCropLabel() {
-    cropLabel_->setText(tr("%1 × %2 mm").arg(crop_.width(),0,'f',1).arg(crop_.height(),0,'f',1));
+void MainWindow::updateCropInfo() {
+    if (previewDisplayed_)
+        info_->setText(tr("Scan area: %1 × %2 mm").arg(crop_.width(),0,'f',1).arg(crop_.height(),0,'f',1));
 }
 void MainWindow::activity(QString text) {
     activityText_=std::move(text);
@@ -662,9 +625,14 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
     }
     if(previewRequest_) {
         view_->clearAcquisition();
-        preview_=std::move(image);
+        // Commit the new selection only after a complete preview. A failed
+        // or cancelled preview must leave the previous crop intact.
+        crop_=bounds_;
+        rememberCrop();
+        previewDisplayed_=true;
+        view_->showImage(std::move(image),true,bounds_,crop_);
+        updateCropInfo();
         waitForRelease(false);
-        showPreview();
         return;
     }
     pending_=std::move(image);
@@ -734,15 +702,8 @@ void MainWindow::onRemoved(QString error) {
     state_=State::Ready;
     finishOrClose();
 }
-void MainWindow::showPreview() {
-    if(preview_.isNull()) return;
-    previewView_->setChecked(true);
-    view_->showImage(preview_,true,bounds_,crop_);
-    info_->setText(tr("Full-platen preview  |  %1 × %2 px  |  100 dpi").arg(preview_.width()).arg(preview_.height()));
-    updateControls();
-}
 void MainWindow::showPage() {
-    pageView_->setChecked(true);
+    previewDisplayed_=false;
     if(state_==State::SaveFailed) {
         view_->showImage(pending_,false,{},{});
         info_->setText(tr("Unsaved page"));

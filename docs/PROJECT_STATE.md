@@ -1,5 +1,15 @@
 # Project state
 
+## Version 0.1.22 — simplified preview workflow
+
+Remove the cached Crop preview/Last page switches and Full area button.
+A successful full-platen preview resets and persists the crop, with live
+selection dimensions in millimeters in the footer. Cancelled or failed
+previews preserve the previous view and crop. Final scans continue using the
+selected area and existing metadata. Keep crop persistence across restarts,
+last-page eligibility, progressive display and backend interlocks unchanged.
+No separate preview cache or driver change.
+
 ## Version 0.1.21 — matching acquisition icon proportions
 
 Match the Preview frame geometry to the three scan-mode pictograms,
@@ -166,21 +176,34 @@ number width, JPEG quality and binary threshold. All three resolutions default
 to 300 dpi; existing saved values remain intact. Manual 90° left/right rotations (two quarter-turns for 180°) update only the eligible last saved page, without a scan or a
 number change. The preview remains in physical platen orientation.
 
-Cached view switches sit in the right panel; zoom, manual rotation, preview
-acquisition, scan modes, deletion and Settings are in the top toolbar. When idle, only image metadata remains below
-the image; the status bar and next-number/next-file controls are removed.
+The right panel contains scan/output settings, Cancel and save recovery.
+Zoom, manual rotation, preview acquisition, scan modes, deletion and Settings
+are in the top toolbar. A new successful preview resets the crop to the full
+platen; final scans reuse the selected area. When idle, the footer shows crop
+dimensions for a preview or file metadata for a page. No cached-view switches,
+full-area reset button, status bar or next-number/next-file controls.
 A small translucent spinner indicates activity through progressive delivery,
 saving and backend release; the footer shows the operation and row progress. Errors are shown in dialogs. The file number is rediscovered from the output directory
 before every final scan, including changes made outside the application.
 
 ## Validation
 
+- **0.1.22 — 30 November 2026:** Release build and all three CTest suites
+  passed (23.53 s) with the `interruptible-restart` simulation backend.
+  GUI checks cover the absence of the view switches and Full area control,
+  full-platen reset after each successful preview, live selection dimensions,
+  crop persistence on release and reuse for final scans, cancellation before
+  and during preview delivery, and failed preview recovery with the previous
+  crop and page intact. A final full-area scan verifies the reset geometry.
+  Existing save, rotation, deletion, progressive display and shutdown tests
+  pass. Linux Mint visual and physical validation pending.
+
 - **0.1.21 — 30 November 2026:** Preview and the three scan-mode SVGs
   have identical rendered outer bounds at 40 and 96 pixels. The eye is
   uniformly scaled without distortion, and the embedded PNG fallback is
   regenerated. Release build and all three CTest suites passed (23.37 s)
-  with the `interruptible-restart` simulation backend. Native SVG rendering
-  and Linux Mint appearance remain to be checked.
+  with the `interruptible-restart` simulation backend. Linux Mint appearance
+  confirmed by the owner (screenshot); native SVG engine not independently verified.
 
 - **0.1.20 — 30 November 2026:** Release build and all three CTest suites
   passed (23.19 s) with the `interruptible-restart` simulation backend.

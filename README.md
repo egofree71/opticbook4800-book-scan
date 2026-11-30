@@ -34,23 +34,23 @@ startup fails, acknowledge the error, resolve the cause and restart the applicat
    rotation and the resolution for each acquisition mode. The next number
    is discovered automatically before each scan from existing files with that prefix.
 2. Select **Acquire preview** (the eye icon in the toolbar) to acquire the entire platen in color at 100 dpi.
-   Move or resize the single rectangle. It is reused across subsequent scans.
+   Each successful preview resets the selection to the entire platen. Move or resize the single rectangle as needed.
+   Its dimensions in millimeters appear in the footer. The selection is reused across subsequent scans and restarts until a new preview succeeds.
 3. Press Color, Gray or B/W on the scanner (or in the application). A page
    is acquired, oriented, saved automatically and displayed. The file number
    is based on the files actually saved, not a manually editable counter.
 4. Press Delete to permanently remove the most recent eligible file from this
    session and normally reuse its number (unless the directory has changed externally). The image display becomes empty; the crop
-   and cached preview remain available.
+   remains available for the next scan.
 
 The top icon toolbar groups zoom, two manual quarter-turns, preview and three scan modes, Delete
 and Settings, with 40-logical-pixel icons. Hover over an icon for its action name. The right panel keeps
-the scan/output settings, full-area crop reset, view switches, Cancel and
+the scan/output settings, Cancel and
 conditional save recovery commands. The supplied SVG artwork is embedded;
 Qt installations without SVG rendering use embedded 96-pixel PNG versions
 of the same icons (no additional runtime dependency).
 
-Use **Crop preview** and **Last page** to switch between the cached images
-without scanning again. Zoom actions are disabled when the displayed view is empty. Use the mouse wheel for zoom, Fit or 100% to change scale, and drag with
+To change the selection after a final scan, acquire a new preview. Each successful preview or saved page replaces the previous view. Zoom actions are disabled when the displayed view is empty. Use the mouse wheel for zoom, Fit or 100% to change scale, and drag with
 the middle/right mouse button to pan (left drag also pans in page view).
 Use the two toolbar rotation actions (two quarter-turns for 180°) to rotate the last saved page and update its
 file without changing its number or the automatic rotation setting. The preview
@@ -73,7 +73,7 @@ image during preparation, progressive receipt, saving and backend release.
 It also indicates other active operations; operation failures appear in a dialog. View navigation and crop editing
 are unavailable during acquisition, saving and interrupted-scan return.
 Cancellation or acquisition failure restores the preceding cached view;
-only the complete validated frame is saved. The idle footer shows metadata.
+only the complete validated frame is saved. The idle footer shows the scan area in preview mode and file metadata in page mode.
 After every acquisition, scan and file commands remain disabled until the
 driver has released its worker. The spinner disappears when the acquisition
 and any saving are finished and the driver has released its worker. Successful
@@ -88,6 +88,9 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
+Version 0.1.22 simplifies the preview workflow: a successful preview resets
+the selection to the full platen, with live dimensions in the footer. Remove
+the cached view switches and separate full-area reset.
 Version 0.1.21 matches the Preview icon frame to the three scan-mode icons.
 Version 0.1.20 moves Acquire preview to the toolbar before the scan modes and
 removes the dedicated manual half-turn action; automatic 180° rotation remains

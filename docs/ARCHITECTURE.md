@@ -28,8 +28,8 @@ all hardware operations and scanner recovery.
   The fixed top `QToolBar` owns twelve `QAction` objects for zoom, manual
   quarter-turns, preview acquisition, scan modes, deletion and preferences. `updateControls()` remains the single
   source of their eligibility. The supplied SVG artwork and raster fallbacks
-  are embedded through Qt resources. View switching, full-area crop reset, Cancel
-  and save recovery remain in the right panel. `ActivitySpinner` is a 64-logical-pixel
+  are embedded through Qt resources. The right panel contains scan/output
+  settings, Cancel and save recovery; no cached-view switches or full-area reset. `ActivitySpinner` is a 64-logical-pixel
   transparent child centered over the image, with 12 rounded segments and
   its own GUI-thread timer (83 ms interval, stopped while hidden). The timer
   requests only the small widget's repaint; it neither copies the image nor
@@ -63,7 +63,7 @@ save-failed, removing and rotating states. Stopping is terminal, not a
 reconnectable offline state. No scan queue. Physical button sensors are
 polled approximately every 220 ms while ready, with at most one queued poll.
 The backend owns its endpoint caching, stale-event draining and HOME return.
-After a cancelled or failed acquisition, a cached preview, successful save,
+After a cancelled or failed acquisition, a completed preview, successful save,
 or explicit discard after save failure, the GUI enters Returning, querying
 only `scan-busy` until false. The spinner remains visible throughout Scanning,
 Saving and Returning, independently of the first live snapshot or EOF. A
@@ -77,7 +77,9 @@ rather than re-enabling commands or reconnecting. Recoverable acquisition
 errors retain the open session and its cached images. `scan-busy` is a software
 activity indicator, not a health check. No extra scan or USB poll is issued.
 Crop coordinates are persisted on mouse release, independently of other
-settings; text changes are coalesced. Directory discovery runs on the worker.
+settings. A successful full-platen preview resets and persists the selection;
+failed or cancelled previews never commit that reset. The preview footer shows
+live selection dimensions; final pages show file metadata. Text changes are coalesced. Directory discovery runs on the worker.
 The GUI ignores poll results when its state no longer permits a new action,
 including while a folder, preferences or error dialog is open.
 A per-user lock prevents concurrent instances of this application.
@@ -106,8 +108,10 @@ is cleared, restoring the cached view; on success the complete oriented image
 is displayed, then committed as last page only after successful saving.
 Progress is based on delivered rows (0–99% before EOF), not carriage position.
 Alternating 180° rotation swaps pixels in place; 90° rotation can allocate
-another image. The previous page and a small preview may remain in memory
-while a new page is acquired. High-resolution memory and redraw performance
+another image. ImageView holds the displayed image; there is no separate
+preview cache. The last saved page is retained for rotation and the existing
+save-discard fallback. The previous view remains available during acquisition
+for cancellation and error recovery. High-resolution memory and redraw performance
 must be checked on the target hardware.
 
 The writer encodes into a temporary file in the destination directory,

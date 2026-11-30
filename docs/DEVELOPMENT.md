@@ -45,7 +45,7 @@ The integration checks cover automatic opening before showing the main window,
 no connection button, failed startup with simulated power off or no registered
 backend (error acknowledgment and nonzero exit request), cropped color/gray/mono scans,
 full-platen preview, cancellation before and during acquisition and restart, four scripted
-buttons, the GUI's crop edit and save, cached view switching, custom resolution,
+buttons, the GUI's crop edit and save, full-area reset on successful preview, custom resolution,
 prefix and folder changes, deletion and same-number rescan,
 external file additions before acquisition, induced save failure with modal
 error and retry, I/O fault guidance, power-off/on recovery, and window shutdown, including close during acquisition and saving.
@@ -58,7 +58,9 @@ actual zoom/fit/100% operations and the busy interlock on toolbar commands.
 It checks preview acquisition from the eye action, absence of the old preview
 button and half-turn action, and a half-turn via two quarter-turns.
 It checks all four zoom actions on startup, after cancellation without an
-image, after acquisition and after deletion with a cached preview still available.
+image, after acquisition and after deletion. It verifies the preview footer,
+full-area reset, edited-crop persistence across scans, and preservation of the
+previous selection and display after preview cancellation or failure.
 It also checks the centered activity spinner, its animation during
 gated partial delivery, its disappearance and timer stop on completion, and
 saved image metadata. It uses temporary settings and output files. The in-flight cancellation test
