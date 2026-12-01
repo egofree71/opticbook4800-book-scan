@@ -5,10 +5,10 @@
 
 namespace book {
 /**
- * @brief Displays cached pixels with zoom, pan and an optional single crop.
+ * @brief Displays a fitted platen with a single crop, or a page with zoom and pan.
  *
  * All operations run on the GUI thread. Crop geometry uses physical scanner
- * millimeters, independently of viewport size or zoom; no scanner access.
+ * millimeters, independently of viewport size; no scanner access.
  */
 class ImageView : public QWidget {
     Q_OBJECT
@@ -27,19 +27,19 @@ public:
     void showAcquisition(QImage image);
     /// Restore the cached image, crop and navigation state.
     void clearAcquisition();
-    /// Whether the current cached view contains navigable image pixels.
+    /// Whether the current cached view contains image pixels.
     bool hasCachedImage() const { return !image_.isNull(); }
-    /// Fit the entire image; maintain fit mode on subsequent viewport resizes.
+    /// Fit a page; maintain fit mode on subsequent viewport resizes. No effect in crop mode.
     void fit();
-    /// Multiply current scale around the viewport center; exits fit mode.
+    /// Multiply page scale around the viewport center; no effect in crop mode.
     void zoom(double factor);
-    /// One image pixel per logical widget coordinate; exits fit mode.
+    /// One page pixel per logical widget coordinate; no effect in crop mode.
     void actualSize();
-    /// Block navigation and cancel any active drag while an acquisition is pending.
-    void setNavigationEnabled(bool enabled);
+    /// Block mouse edits and page navigation, cancelling any active drag.
+    void setInteractionEnabled(bool enabled);
     /// Set selection in scanner millimeters, without emitting user-edit signals.
     void setCrop(QRectF crop);
-    /// Enable or disable mouse crop editing independently of navigation.
+    /// Enable or disable mouse crop editing when interaction is enabled.
     void setCropEditable(bool enabled) { cropEditable_=enabled; }
 signals:
     /// Live geometry update in millimeters during a mouse edit.
@@ -65,7 +65,7 @@ private:
     QRectF bounds_, crop_, originalCrop_;
     QPointF offset_, press_, originalOffset_;
     double scale_=1; ///< Logical widget units per image pixel.
-    bool navigationEnabled_=true;
+    bool interactionEnabled_=true;
     bool cropMode_=false, cropEditable_=true, fit_=true, dragging_=false, panning_=false;
     int edges_=0; ///< 1 left, 2 right, 4 top, 8 bottom; 0 moves the rectangle.
 };

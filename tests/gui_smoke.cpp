@@ -29,6 +29,7 @@
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QWheelEvent>
 #include <iostream>
 #include <functional>
 #include <stdexcept>
@@ -214,9 +215,11 @@ int main(int argc,char** argv) try {
         preview->click();
         until([&]{return isPreview() && busyReads.load() > beforePreview;}, "Preview did not enter busy interlock");
         require(!color->isEnabled() && !preview->isEnabled() && spinnerActive() && next()==2, "Preview return interlock or numbering");
+        requireZoomEnabled(false);
         holdBusy.store(false);
         until([&]{return color->isEnabled();}, "Preview interlock did not clear");
         require(spinnerIdle(), "Spinner continued after preview release");
+        requireZoomEnabled(false);
         std::cout << "Animated success and preview return interlocks passed\n";
     } else if (app.arguments().contains("--signal-scan")) {
         const auto gate = qEnvironmentVariable("OPTICBOOK4800_SIM_PREFIX_GATE");
@@ -478,6 +481,31 @@ int main(int argc,char** argv) try {
         rotateLeft->click(); until([&]{return color->isEnabled();},"Left rotation failed");
         rotateRight->click(); until([&]{return color->isEnabled();},"Inverse rotation failed");
         require(QImage(file(1))==first,"Inverse rotation changed image pixels");
+        // All page navigation remains functional after acquisition.
+        auto wheel=[](book::ImageView* view, int delta) {
+            const QPoint center=view->rect().center();
+            QWheelEvent event(center,view->mapToGlobal(center),QPoint(),QPoint(0,delta),
+                              Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+            QApplication::sendEvent(view,&event);
+        };
+        const auto fittedPage=imageView->grab().toImage();
+        toolbarButton(window,"zoomIn")->click();
+        require(imageView->grab().toImage()!=fittedPage,"Zoom in did not change page");
+        const auto enlarged=imageView->grab().toImage();
+        toolbarButton(window,"zoomOut")->click();
+        require(imageView->grab().toImage()!=enlarged,"Zoom out did not change page");
+        toolbarButton(window,"zoomActual")->click();
+        require(imageView->grab().toImage()!=fittedPage,"100% did not change page");
+        toolbarButton(window,"zoomFit")->click();
+        require(imageView->grab().toImage()==fittedPage,"Fit did not restore page");
+        wheel(imageView,120);
+        const auto zoomedPage=imageView->grab().toImage();
+        require(zoomedPage!=fittedPage,"Mouse wheel did not zoom page");
+        const QPoint pageCenter=imageView->rect().center();
+        QTest::mousePress(imageView,Qt::LeftButton,Qt::NoModifier,pageCenter);
+        QTest::mouseMove(imageView,pageCenter+QPoint(25,30));
+        QTest::mouseRelease(imageView,Qt::LeftButton,Qt::NoModifier,pageCenter+QPoint(25,30));
+        require(imageView->grab().toImage()!=zoomedPage,"Left drag did not pan page");
         preview->click(); require(spinnerActive(),"Preview progress not shown"); requireZoomEnabled(false);
         until([&]{return color->isEnabled();},"Preview failed");
         const QRectF fullCrop=selectedCrop();
@@ -485,19 +513,37 @@ int main(int argc,char** argv) try {
                 fullCrop.width()>215 && fullCrop.height()>297 &&
                 info->text()==QString("Scan area: %1 × %2 mm").arg(fullCrop.width(),0,'f',1).arg(fullCrop.height(),0,'f',1),
                 "Preview did not reset crop, show dimensions or preserve numbering");
-        requireZoomEnabled(true);
+        requireZoomEnabled(false);
         auto* view=widget<book::ImageView>(window,"imageView");
-        // The four actual toolbar buttons must operate on the cached preview.
+        // Preview must remain fitted even if a command reaches ImageView directly.
         const auto fitImage = view->grab().toImage();
-        toolbarButton(window,"zoomIn")->click();
-        require(view->grab().toImage()!=fitImage,"Zoom in did not change preview");
-        const auto enlarged = view->grab().toImage();
-        toolbarButton(window,"zoomOut")->click();
-        require(view->grab().toImage()!=enlarged,"Zoom out did not change preview");
-        toolbarButton(window,"zoomActual")->click();
-        require(view->grab().toImage()!=fitImage,"100% did not change preview");
-        toolbarButton(window,"zoomFit")->click();
-        require(view->grab().toImage()==fitImage && next()==2,"Fit did not restore preview or changed numbering");
+        for (const char* name : {"zoomIn", "zoomOut", "zoomFit", "zoomActual"})
+            toolbarButton(window,name)->click();
+        view->zoom(1.25);
+        require(view->grab().toImage()==fitImage,"Direct zoom changed preview");
+        view->actualSize();
+        require(view->grab().toImage()==fitImage,"Direct actual size changed preview");
+        view->fit();
+        wheel(view, 120);
+        require(view->grab().toImage()==fitImage,"Wheel up changed preview");
+        wheel(view, -120);
+        require(view->grab().toImage()==fitImage,"Wheel down changed preview");
+        for (auto button : {Qt::MiddleButton, Qt::RightButton}) {
+            const QPoint center = view->rect().center();
+            QTest::mousePress(view,button,Qt::NoModifier,center);
+            QTest::mouseMove(view,center+QPoint(25,30));
+            QTest::mouseRelease(view,button,Qt::NoModifier,center+QPoint(25,30));
+        }
+        require(view->grab().toImage()==fitImage && selectedCrop()==fullCrop && next()==2,
+                "Preview navigation changed the fitted image, crop or numbering");
+        // Automatic fit survives a window resize, without changing the crop.
+        window.resize(originalWindowSize + QSize(80,60));
+        QTest::qWait(20);
+        require(selectedCrop()==fullCrop && view->grab().toImage().size()!=fitImage.size(),
+                "Window resize changed crop or did not resize preview viewport");
+        window.resize(originalWindowSize);
+        QTest::qWait(20);
+        require(view->grab().toImage()==fitImage,"Preview did not return to fitted geometry");
         // Resize the full-platen rectangle from its bottom-right corner.
         // The simulation preview is 850 x 1170 pixels at 100 dpi.
         const double scale=std::min(double(view->width()-8)/850,double(view->height()-8)/1170);
@@ -522,8 +568,10 @@ int main(int argc,char** argv) try {
         until([&]{return color->isEnabled();},"Cancelled preview did not finish");
         require(selectedCrop()==edited && info->text()==selectedInfo && view->grab().toImage()==selectedImage,
                 "Cancelled preview lost selection or previous view");
+        requireZoomEnabled(false);
         gray->click(); until([&]{return next()==3 && color->isEnabled();},"Gray scan not saved");
         require(QImage(file(2)).width()>first.width(),"Edited crop was not used by scan");
+        requireZoomEnabled(true);
         bw->click(); until([&]{return next()==4 && color->isEnabled();},"B&W scan not saved");
         QImage mono(file(3)); require(!mono.isNull() && mono.depth()==1,"B&W format not packed");
         remove->click(); until([&]{return next()==3 && color->isEnabled();},"Delete did not roll back number");
@@ -601,6 +649,7 @@ int main(int argc,char** argv) try {
         preview->click(); until([&]{return color->isEnabled();},"Second full preview failed");
         require(selectedCrop()==fullCrop && isPreview() && next()==2 && !rotateRight->isEnabled(),
                 "New preview did not reset the edited crop or changed numbering");
+        requireZoomEnabled(false);
         color->click(); until([&]{return color->isEnabled() && next()==3;},"Full-area scan after preview failed");
         require(QImageReader(QDir(failure).filePath("scan_0002.png")).size()==QSize(2550,3510) && !isPreview(),
                 "New preview did not restore full-area acquisition");

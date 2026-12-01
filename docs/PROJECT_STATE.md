@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 1 December 2026 — version 0.1.25.** Read this first;
+**Current as of 1 December 2026 — version 0.1.26.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -32,8 +32,8 @@ until backend release. See the architecture document for thread contracts.
   backend activity closes the application after error acknowledgment.
 - Fixed top toolbar, 40-logical-pixel icons with SVG/96-pixel PNG fallbacks:
   zoom in/out, Fit, actual size; two quarter-turns; Preview and three scan
-  modes; Delete; Settings. Empty views disable zoom. No manual half-turn
-  button (two quarter-turns remain available); automatic half-turn unchanged.
+  modes; Delete; Settings. Preview and empty views disable all four zoom
+  actions. No manual half-turn button (two quarter-turns remain available); automatic half-turn unchanged.
 - Default light appearance: Qt Fusion and the owner-approved modern-light
   stylesheet, with five embedded PNG arrow resources. The theme is applied
   before any windows or startup error dialogs; no external files or
@@ -42,6 +42,8 @@ until backend release. See the architecture document for thread contracts.
   conditional save retry/discard. Preview acquires the whole platen in color
   at 100 dpi without consuming a number. Successful preview resets and
   persists a full-area rectangle; edit it in millimeters via the image.
+  Preview always fits the platen, including on resize; no wheel zoom or
+  panning. Left drag moves/resizes the selection. Page navigation is unchanged.
   Failed or cancelled preview preserves the prior view and crop. To edit
   the crop after a page scan, acquire a new preview. No cached-view switch
   or separate Full area button. Crop survives scans and restarts.
@@ -81,6 +83,13 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.26 Release build and all four CTest suites passed on 1 December 2026
+  (24.86 s; same Debian 13 / Qt 6.8.2 environment and driver simulation).
+  GUI regression checks disabled preview navigation via actions, direct calls,
+  wheel and mouse panning, automatic fit on resize, crop editing and
+  restoration after cancellation, and unchanged page zoom and panning.
+  No physical test was performed.
 
 - 0.1.25 Release build and all four CTest suites passed on 1 December 2026
   (25.15 s; GCC 14.2, Qt 6.8.2, Debian 13, libsane 1.2.1). The full

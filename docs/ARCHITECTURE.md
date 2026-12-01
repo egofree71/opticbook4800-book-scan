@@ -79,7 +79,11 @@ activity indicator, not a health check. No extra scan or USB poll is issued.
 Crop coordinates are persisted on mouse release, independently of other
 settings. A successful full-platen preview resets and persists the selection;
 failed or cancelled previews never commit that reset. The preview footer shows
-live selection dimensions; final pages show file metadata. Text changes are coalesced. Directory discovery runs on the worker.
+live selection dimensions; final pages show file metadata. Preview always
+uses automatic fit, including on resize. `ImageView` rejects navigation in
+crop mode (including direct zoom calls, wheel and all pan gestures);
+`MainWindow::updateControls()` disables the four navigation actions without
+blocking ready-state crop edits. Text changes are coalesced. Directory discovery runs on the worker.
 The GUI ignores poll results when its state no longer permits a new action,
 including while a folder, preferences or error dialog is open.
 A per-user lock prevents concurrent instances of this application.

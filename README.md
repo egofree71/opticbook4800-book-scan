@@ -56,8 +56,13 @@ appearance uses Qt Fusion and an embedded stylesheet, including the arrow
 images for drop-down and spin-box controls. No external theme files or
 launch arguments are required.
 
-To change the selection after a final scan, acquire a new preview. Each successful preview or saved page replaces the previous view. Zoom actions are disabled when the displayed view is empty. Use the mouse wheel for zoom, Fit or 100% to change scale, and drag with
-the middle/right mouse button to pan (left drag also pans in page view).
+To change the selection after a final scan, acquire a new preview. Each
+successful preview or saved page replaces the previous view. The preview
+always fits the entire platen, including after a window resize; zoom, Fit,
+100%, wheel zoom and panning are disabled. Left drag edits the selection.
+In page view, use the mouse wheel for zoom, Fit or 100% to change scale,
+and drag with any mouse button to pan. Zoom actions are also disabled
+when the view is empty.
 Use the two toolbar rotation actions (two quarter-turns for 180°) to rotate the last saved page and update its
 file without changing its number or the automatic rotation setting. The preview
 remains in physical platen orientation. During a scanning session, the output
@@ -94,7 +99,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.25**. All three editable resolution lists offer
+The current version is **0.1.26**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 See [project state](docs/PROJECT_STATE.md), [requirements](docs/REQUIREMENTS.md),
 [architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md)

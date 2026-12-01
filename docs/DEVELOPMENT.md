@@ -48,6 +48,14 @@ hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
 
+The 0.1.26 Release build and all four CTest suites passed on 1 December
+2026 (24.86 s; same environment and 17 simulation scenarios as 0.1.25).
+The GUI test checks page toolbar zoom, Fit, actual size, wheel and left
+button panning; preview disables all four actions and rejects direct
+zoom requests, wheel zoom and middle/right drag. It also checks fit on
+window resize, selection resize/persistence and cancelled-preview recovery,
+and reenabling zoom after a saved scan. No hardware was used.
+
 The 0.1.25 Release build and all four CTest suites passed on 1 December
 2026 (25.15 s; GCC 14.2, Qt 6.8.2, Debian 13, libsane 1.2.1), including
 all 17 integration scenarios against the `interruptible-restart` simulation.
@@ -83,11 +91,11 @@ resolution, manual rotation of saved pages (including inverse rotations),
 unchanged numbering/window size and disabling rotation in the preview view.
 The GUI smoke test checks the twelve toolbar actions and separators, icon
 rendering (including disabled state), tooltips, removal of the old buttons,
-actual zoom/fit/100% operations and the busy interlock on toolbar commands.
+actual page zoom/fit/100% operations and the busy interlock on toolbar commands.
 It checks preview acquisition from the eye action, absence of the old preview
 button and half-turn action, and a half-turn via two quarter-turns.
 It checks all four zoom actions on startup, after cancellation without an
-image, after acquisition and after deletion. It verifies the preview footer,
+image, after preview and page acquisition and after deletion. It verifies the preview footer,
 full-area reset, edited-crop persistence across scans, and preservation of the
 previous selection and display after preview cancellation or failure.
 It checks footer padding, the five resolution presets for each mode and

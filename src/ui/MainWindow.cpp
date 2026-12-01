@@ -529,12 +529,13 @@ void MainWindow::updateControls() {
     discard_->setVisible(state_==State::SaveFailed);
     settingsAction_->setEnabled(ready);
     for(auto* action:rotationActions_) action->setEnabled(ready && !previewDisplayed_ && !page_.isNull() && lastPageEligible_);
-    const bool canNavigate=state_!=State::Scanning && state_!=State::Saving &&
+    const bool canInteract=state_!=State::Scanning && state_!=State::Saving &&
         !(state_==State::Returning && interruptedReturn_);
     // A Ready controller does not imply that the view contains an image.
-    const bool canZoom = canNavigate && view_->hasCachedImage();
+    const bool hasInteractiveImage = canInteract && view_->hasCachedImage();
+    const bool canZoom = hasInteractiveImage && !previewDisplayed_;
     for(auto* action:navigationActions_) action->setEnabled(canZoom);
-    view_->setNavigationEnabled(canZoom);
+    view_->setInteractionEnabled(hasInteractiveImage);
 }
 void MainWindow::updateCropInfo() {
     if (previewDisplayed_)

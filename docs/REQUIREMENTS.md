@@ -42,9 +42,10 @@ Post-processing is left to external applications such as ScanTailor.
   and Settings.
   Use tooltips and preserve the existing command interlocks. Keep scan/output
   settings, cancellation and save recovery in the right panel.
-- Zoom and pan in both views when an image is displayed. Disable zoom actions
-  in an empty view. The preview remains unrotated, independent of
-  output rotation. No scan or processing is triggered by adjusting settings.
+- Zoom and pan only in page view. Disable all four zoom actions in preview
+  and empty views. The preview always fits the entire platen, with no wheel
+  zoom or image panning; left drag edits the selection. The preview remains
+  unrotated, independent of output rotation. No scan or processing is triggered by adjusting settings.
 - Output settings: existing destination directory, prefix, minimum number
   width, PNG/JPEG/optional TIFF, JPEG quality, rotation.
   Keep the number width, JPEG quality and binary threshold in Preferences;
