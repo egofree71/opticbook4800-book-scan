@@ -7,4 +7,8 @@
         <file alias="arrow-up-disabled.png">styles/arrow-up-disabled.png</file>
         <file alias="arrow-down-disabled.png">styles/arrow-down-disabled.png</file>
     </qresource>
+    <qresource prefix="/application">
+        <file alias="scanner.svg">icons/application.svg</file>
+        <file alias="scanner.png">icons/application.png</file>
+    </qresource>
 </RCC>

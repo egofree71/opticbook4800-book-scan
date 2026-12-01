@@ -19,6 +19,7 @@ int main(int argc,char** argv) try {
     book::applyDefaultAppearance(app);
     QCoreApplication::setOrganizationName("OpticBook4800");
     QCoreApplication::setApplicationName("OpticBook4800Scanner");
+    app.setDesktopFileName(QStringLiteral("opticbook4800-scanner"));
     const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     if (config.isEmpty() || !QDir().mkpath(config)) {
         QMessageBox::critical(nullptr, QObject::tr("OpticBook 4800 Scanner"), QObject::tr("Cannot create the application configuration directory."));

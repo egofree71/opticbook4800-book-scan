@@ -22,6 +22,8 @@
 #include <QImageReader>
 #include <QLineEdit>
 #include <QLabel>
+#include <QFormLayout>
+#include <QGroupBox>
 #include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
@@ -146,6 +148,16 @@ int main(int argc,char** argv) try {
     auto isPreview=[&]{return info->text().startsWith("Scan area: ");};
     auto selectedCrop=[&]{return QSettings().value("crop").toRectF();};
     auto* colorDpi=widget<QComboBox>(window,"dpi0");
+    auto* resolutionGroup=qobject_cast<QGroupBox*>(colorDpi->parentWidget());
+    require(resolutionGroup && resolutionGroup->title()=="Scan resolution (dpi)", "Unexpected resolution group title");
+    auto* resolutionForm=qobject_cast<QFormLayout*>(resolutionGroup->layout());
+    require(resolutionForm && resolutionForm->rowCount()==3, "Unexpected resolution form");
+    const QStringList modeLabels{"Color", "Grayscale", "Black and white"};
+    for (int i=0; i<3; ++i) {
+        auto* dpi=window.findChild<QComboBox*>(QString("dpi%1").arg(i));
+        auto* label=dpi ? qobject_cast<QLabel*>(resolutionForm->labelForField(dpi)) : nullptr;
+        require(label && label->text()==modeLabels.at(i), "Unexpected resolution mode label");
+    }
     auto* rotateLeft=toolbarButton(window,"rotate0");
     auto* rotateRight=toolbarButton(window,"rotate1");
     auto* preferences=toolbarButton(window,"preferences");

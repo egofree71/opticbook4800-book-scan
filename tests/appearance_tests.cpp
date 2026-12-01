@@ -6,6 +6,8 @@
 #include <QApplication>
 #include <QFile>
 #include <QImage>
+#include <QIcon>
+#include <QWidget>
 #include <QRegularExpression>
 #include <QSpinBox>
 #include <QStyleOptionSpinBox>
@@ -36,6 +38,13 @@ int main(int argc, char** argv) try {
     require(empty.isValid() && QDir::setCurrent(empty.path()), "Empty working directory");
     book::applyDefaultAppearance(app);
     require(!app.styleSheet().isEmpty(), "Missing default stylesheet");
+    const QImage fallback(":/application/scanner.png");
+    require(fallback.size() == QSize(96, 96) && QFile::exists(":/application/scanner.svg"),
+            "Missing embedded scanner icon resources");
+    for (int size : {16, 24, 32, 48, 96})
+        require(!app.windowIcon().pixmap(size, size).isNull(), "Missing application icon pixmap");
+    QWidget window;
+    require(window.windowIcon().cacheKey() == app.windowIcon().cacheKey(), "Window did not inherit application icon");
     auto urls = QRegularExpression(R"(url\(([^)]+)\))").globalMatch(app.styleSheet());
     int count = 0;
     while (urls.hasNext()) {

@@ -16,7 +16,11 @@ not a build or runtime dependency.
 The default appearance is applied by `src/ui/Appearance.cpp` before any
 window is created. Qt Fusion and `resources/styles/modern-light.qss` define
 the light theme; `resources/styles.qrc` embeds the stylesheet and its five
-PNG arrows. Use `:/styles/` resource URLs rather than working-directory
+PNG arrows plus the `:/application/` scanner SVG and PNG. The application
+icon is set before windows are created. The desktop launcher ID is
+`opticbook4800-scanner`; the application name used for settings is unchanged.
+CMake installs the launcher and both icon formats into the standard share
+subdirectories. Use `:/styles/` resource URLs rather than working-directory
 paths. Changes to the embedded theme require a rebuild. No external
 style library is used.
 
@@ -48,6 +52,16 @@ and the offscreen Qt platform. The simulation backend cannot operate USB
 hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
+
+The 0.1.29 Release build and all five CTest suites passed on 1 December
+2026 (25.08 s; same environment and 17 simulation scenarios). The appearance
+suite checks the embedded application icon at 16, 24, 32, 48 and 96 px,
+the PNG fallback resource and inherited window icon. GUI integration checks
+the shared resolution group title and all three labels. A staged CMake
+installation verified the executable, launcher and both installed icons.
+An X11 launch under Xvfb with the isolated simulation backend confirmed
+`WM_CLASS` matches `StartupWMClass` and `_NET_WM_ICON` is present. The
+Cinnamon taskbar itself and physical hardware were not tested.
 
 The 0.1.28 Release build and all five CTest suites passed on 1 December
 2026 (24.70 s; same environment and 17 simulation scenarios). The GUI

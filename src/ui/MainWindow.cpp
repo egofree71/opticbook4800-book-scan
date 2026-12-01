@@ -209,7 +209,7 @@ void MainWindow::buildUi() {
     // Live crop changes above stay in memory. Persist only the committed
     // mouse gesture to avoid QSettings disk writes on every mouse move.
     connect(view_, &ImageView::cropCommitted, this, &MainWindow::rememberCrop);
-    auto* scans=new QGroupBox(tr("Scan settings"),panel);
+    auto* scans=new QGroupBox(tr("Scan resolution (dpi)"),panel);
     scanSettings_=scans;
     auto* form=new QFormLayout(scans);
     for(int i=0;i<3;++i) {
@@ -224,7 +224,7 @@ void MainWindow::buildUi() {
         validator->setLocale(locale);
         dpi_[i]->setValidator(validator);
         dpi_[i]->setCurrentIndex(dpi_[i]->findText("300"));
-        form->addRow(tr("%1 (dpi)").arg(modeText(Mode(i))),dpi_[i]);
+        form->addRow(modeText(Mode(i)),dpi_[i]);
         // Editable DPI may temporarily contain incomplete input. Keep the
         // last valid value and debounce persistence while the user types.
         connect(dpi_[i],&QComboBox::currentTextChanged,this,[this,i](const QString& text){

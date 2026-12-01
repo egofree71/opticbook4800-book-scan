@@ -30,7 +30,9 @@ all hardware operations and scanner recovery.
   source of their eligibility. The supplied SVG artwork and raster fallbacks
   are embedded through Qt resources. The right panel contains scan/output
   settings, Cancel and save recovery; the compact directory chooser uses the
-  same embedded SVG/PNG icon loader as the toolbar. No cached-view switches or full-area reset. `ActivitySpinner` is a 64-logical-pixel
+  same embedded SVG/PNG icon loader as the toolbar. The three mode labels share
+  the Scan resolution (dpi) group title. The application icon is embedded and
+  applied at startup by `Appearance`. No cached-view switches or full-area reset. `ActivitySpinner` is a 64-logical-pixel
   transparent child centered over the image, with 12 rounded segments and
   its own GUI-thread timer (83 ms interval, stopped while hidden). The timer
   requests only the small widget's repaint; it neither copies the image nor

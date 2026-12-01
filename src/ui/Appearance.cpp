@@ -1,10 +1,11 @@
 /**
  * @file
- * @brief Applies the embedded Qt Widgets theme at application startup.
+ * @brief Applies the embedded Qt Widgets theme and icon at application startup.
  */
 #include "Appearance.h"
 #include <QApplication>
 #include <QFile>
+#include <QIcon>
 #include <QResource>
 #include <stdexcept>
 
@@ -16,6 +17,10 @@ static void initializeStyleResources() {
 namespace book {
 void applyDefaultAppearance(QApplication& app) {
     initializeStyleResources();
+    QIcon icon(QStringLiteral(":/application/scanner.svg"));
+    if (icon.pixmap(32, 32).isNull())
+        icon = QIcon(QStringLiteral(":/application/scanner.png"));
+    app.setWindowIcon(icon);
     QFile stylesheet(":/styles/modern-light.qss");
     if (!stylesheet.open(QIODevice::ReadOnly))
         throw std::runtime_error("Cannot load the embedded application stylesheet.");

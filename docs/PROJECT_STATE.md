@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 1 December 2026 — version 0.1.28.** Read this first;
+**Current as of 1 December 2026 — version 0.1.29.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -38,7 +38,11 @@ until backend release. See the architecture document for thread contracts.
   stylesheet, with five embedded PNG arrow resources. The theme is applied
   before any windows or startup error dialogs; no external files or
   additional dependencies. The scan workflow and settings are unchanged.
-- The right panel holds per-mode DPI and output settings, Cancel and
+- An embedded flatbed scanner icon (flat side profile, transparent background)
+  is set before creating windows; optional
+  CMake installation also installs its desktop launcher and SVG/PNG artwork.
+  The right panel groups the three mode resolutions under Scan resolution (dpi),
+  without repeating units in each label. It also holds output settings, Cancel and
   conditional save retry/discard. A square folder icon opens the destination
   chooser and leaves more width for the editable path. Preview acquires the whole platen in color
   at 100 dpi without consuming a number. Successful preview resets and
@@ -87,6 +91,21 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.29 icon refinement: the SVG and 96 px PNG use a flat side profile
+  with a thin white document outlined in muted gray, clear of the lid.
+  Release build, all four standalone CTest suites (0.20 s), and staged
+  installation of both icon resources passed on Debian 13 / Qt 6.8.2.
+  The simulation integration suite was not repeated for this artwork-only
+  change. Actual Cinnamon taskbar rendering remains to be checked.
+
+- 0.1.29 Release build and all five CTest suites passed on 1 December 2026
+  (25.08 s; same environment and 17 simulation scenarios). Tests check the
+  shared resolution title and all three labels, embedded icon resources,
+  pixmaps at common sizes and window inheritance. Staged installation and
+  an actual X11 window under Xvfb were checked: WM_CLASS matches the desktop
+  launcher and _NET_WM_ICON contains the scanner icon. Cinnamon's taskbar
+  rendering and physical hardware were not tested.
 
 - 0.1.28 Release build and all five CTest suites passed on 1 December 2026
   (24.70 s; same environment and 17 simulation scenarios). GUI checks cover
