@@ -6,7 +6,8 @@ Widgets and Test (when tests are built), libsane; JPEG/TIFF image plugins
 for their optional formats. No driver headers are included by the app.
 
 The toolbar SVGs in `resources/icons` are artwork supplied by the project
-owner, created in a ChatGPT conversation. Their 96 × 96 PNG counterparts
+owner, created in a ChatGPT conversation. The folder-open icon uses the same
+resource collection and visual palette. The 96 × 96 PNG counterparts
 are embedded fallbacks for Qt installations without SVG rendering. If an
 SVG changes, regenerate its matching PNG (for example with the optional
 CairoSVG command `cairosvg icon.svg -o icon.png -W 96 -H 96`). CairoSVG is
@@ -47,6 +48,12 @@ and the offscreen Qt platform. The simulation backend cannot operate USB
 hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
+
+The 0.1.28 Release build and all five CTest suites passed on 1 December
+2026 (24.70 s; same environment and 17 simulation scenarios). The GUI
+checks the folder button geometry, icon and PNG fallback, accessibility
+label, and opening/cancelling the destination chooser without changing
+the path. No hardware was used.
 
 The 0.1.27 Release build and all five CTest suites passed on 1 December
 2026 (25.08 s; same environment and 17 simulation scenarios as 0.1.26).

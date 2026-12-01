@@ -18,6 +18,7 @@
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileDialog>
 #include <QImageReader>
 #include <QLineEdit>
 #include <QLabel>
@@ -153,6 +154,28 @@ int main(int argc,char** argv) try {
     require(window.isVisible() && exit.isEmpty(), "Main window did not open after connection");
     require(!imageView->hasCachedImage(), "Startup acquired an image");
     require(spinnerIdle(),"Incorrect idle progress");
+    auto* browse=widget<QPushButton>(window,"chooseOutputFolder");
+    require(browse->text().isEmpty() && !browse->toolTip().isEmpty() &&
+            !browse->accessibleName().isEmpty() && !browse->icon().pixmap(20,20).isNull() &&
+            !browse->icon().pixmap(20,20,QIcon::Disabled).isNull(), "Missing folder button artwork or label");
+    require(!QImage(":/toolbar/folder-open.png").isNull(), "Missing folder icon fallback");
+    require(browse->width()==browse->height() && browse->height()==folder->height() &&
+            folder->width()>3*browse->width(), "Folder button is not compact or aligned");
+    if (app.arguments().size()==1) {
+        // Verify the same directory chooser is reached without changing the output path on cancel.
+        bool dialogSeen=false;
+        QTimer::singleShot(0,&window,[&]{
+            auto* dialog=qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            if (dialog) {
+                dialogSeen=dialog->fileMode()==QFileDialog::Directory;
+                dialog->reject();
+            } else if (auto* modal=qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+                modal->reject();
+            }
+        });
+        QTest::mouseClick(browse,Qt::LeftButton);
+        require(dialogSeen && folder->text()==output, "Folder chooser did not open or changed path on cancel");
+    }
     // Test the actual action widgets, including icon rendering without an SVG plugin.
     auto* toolbar = widget<QToolBar>(window, "mainToolbar");
     require(toolbar->iconSize()==QSize(40,40) && toolbar->toolButtonStyle()==Qt::ToolButtonIconOnly &&

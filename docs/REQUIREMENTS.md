@@ -51,7 +51,8 @@ Post-processing is left to external applications such as ScanTailor.
   for Fit, preview, empty and transient acquisition views. No scan or
   processing is triggered by adjusting settings.
 - Output settings: existing destination directory, prefix, minimum number
-  width, PNG/JPEG/optional TIFF, JPEG quality, rotation.
+  width, PNG/JPEG/optional TIFF, JPEG quality, rotation. The destination
+  chooser uses a compact, accessible folder icon beside the editable path.
   Keep the number width, JPEG quality and binary threshold in Preferences;
   apply changes only on acceptance, and provide a restore-defaults action.
   No acquisition or button-triggered action while the dialog is open.

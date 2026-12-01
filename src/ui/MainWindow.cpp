@@ -39,7 +39,7 @@ static void initializeToolbarResources() {
 
 namespace book {
 namespace {
-QIcon toolbarIcon(const QString& name) {
+QIcon embeddedIcon(const QString& name) {
     const QString path = QStringLiteral(":/toolbar/") + name;
     QIcon icon(path + QStringLiteral(".svg"));
     // Minimal Qt installations may lack the SVG icon engine. Use the embedded
@@ -173,6 +173,7 @@ MainWindow::~MainWindow() {
     thread_.wait();
 }
 void MainWindow::buildUi() {
+    initializeToolbarResources();
     setWindowTitle(tr("OpticBook 4800 Scanner"));
     resize(850,760);
     auto* splitter=new QSplitter(this);
@@ -245,7 +246,15 @@ void MainWindow::buildUi() {
     auto* out=new QFormLayout(output);
     folder_=new QLineEdit(output);
     folder_->setObjectName("outputFolder");
-    auto* browse=new QPushButton(tr("Browse…"),output);
+    auto* browse=new QPushButton(output);
+    browse->setObjectName("chooseOutputFolder");
+    browse->setIcon(embeddedIcon(QStringLiteral("folder-open")));
+    browse->setIconSize(QSize(20,20));
+    browse->setToolTip(tr("Choose output folder"));
+    browse->setAccessibleName(tr("Choose output folder"));
+    folder_->ensurePolished();
+    const int fieldHeight=folder_->sizeHint().height();
+    browse->setFixedSize(fieldHeight,fieldHeight);
     auto* folderRow=new QHBoxLayout;
     folderRow->addWidget(folder_,1);
     folderRow->addWidget(browse);
@@ -311,7 +320,6 @@ void MainWindow::buildUi() {
     splitter->setSizes({530,310});
 }
 void MainWindow::buildToolbar() {
-    initializeToolbarResources();
     auto* toolbar = new QToolBar(tr("Actions"), this);
     toolbar->setObjectName("mainToolbar");
     toolbar->setMovable(false);
@@ -323,7 +331,7 @@ void MainWindow::buildToolbar() {
     addToolBar(Qt::TopToolBarArea, toolbar);
 
     auto addAction = [toolbar](const QString& name, const char* iconName, const QString& text) {
-        auto* action = toolbar->addAction(toolbarIcon(QString::fromLatin1(iconName)), text);
+        auto* action = toolbar->addAction(embeddedIcon(QString::fromLatin1(iconName)), text);
         action->setObjectName(name);
         action->setToolTip(text);
         return action;

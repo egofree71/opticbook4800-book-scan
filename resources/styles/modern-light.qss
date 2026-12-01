@@ -115,6 +115,7 @@ QPushButton {
     padding: 4px 10px;
     min-height: 19px;
 }
+QPushButton#chooseOutputFolder { padding: 2px; }
 QPushButton:hover { background-color: #e7eff7; }
 QPushButton:pressed { background-color: #d6e9fa; color: #173b59; }
 QPushButton:focus { border-color: #2478b9; }

@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 1 December 2026 — version 0.1.27.** Read this first;
+**Current as of 1 December 2026 — version 0.1.28.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -39,7 +39,8 @@ until backend release. See the architecture document for thread contracts.
   before any windows or startup error dialogs; no external files or
   additional dependencies. The scan workflow and settings are unchanged.
 - The right panel holds per-mode DPI and output settings, Cancel and
-  conditional save retry/discard. Preview acquires the whole platen in color
+  conditional save retry/discard. A square folder icon opens the destination
+  chooser and leaves more width for the editable path. Preview acquires the whole platen in color
   at 100 dpi without consuming a number. Successful preview resets and
   persists a full-area rectangle; edit it in millimeters via the image.
   Preview always fits the platen, including on resize; no wheel zoom or
@@ -86,6 +87,11 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.28 Release build and all five CTest suites passed on 1 December 2026
+  (24.70 s; same environment and 17 simulation scenarios). GUI checks cover
+  compact folder-button geometry, icon resources, accessibility and opening/
+  cancelling the directory chooser. Mint rendering remains to be checked.
 
 - 0.1.27 Release build and all five CTest suites passed on 1 December 2026
   (25.08 s; Debian 13 / Qt 6.8.2, same driver simulation). The new standalone
