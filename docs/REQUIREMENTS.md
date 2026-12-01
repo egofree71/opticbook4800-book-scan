@@ -60,8 +60,10 @@ Post-processing is left to external applications such as ScanTailor.
 - Output settings: existing destination directory, prefix, minimum number
   width, PNG/JPEG/optional TIFF, JPEG quality, rotation. The destination
   chooser uses a compact, accessible folder icon beside the editable path.
-  Keep the number width, JPEG quality and binary threshold in Preferences;
-  apply changes only on acceptance, and provide a restore-defaults action.
+  Keep number width and JPEG quality in the File settings category and the
+  binary threshold in Black and white. Preferences show a category list on
+  the left and the selected page on the right. Apply changes only on
+  acceptance, and provide a global restore-defaults action.
   No acquisition or button-triggered action while the dialog is open.
 - Before each final acquisition, discover
   the lowest unoccupied positive number for the exact prefix and selected format

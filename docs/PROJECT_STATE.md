@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 1 December 2026 — version 0.1.31.** Read this first;
+**Current as of 1 December 2026 — version 0.1.32.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -60,8 +60,10 @@ until backend release. See the architecture document for thread contracts.
   the crop after a page scan, acquire a new preview. No cached-view switch
   or separate Full area button. Crop survives scans and restarts.
 - Default 300 dpi per mode; editable integer 100–1200 dpi. Presets: 100,
-  200, 300, 400, 600. Preferences stage number width, JPEG quality and
-  binary threshold until acceptance. Settings and geometry persist via
+  200, 300, 400, 600. Preferences use an icon category list and stacked pages:
+  File settings (number width and JPEG quality), Black and white (manual
+  threshold). Edits and global Restore Defaults remain staged until OK.
+  No new image processing or settings migration in this release. Settings and geometry persist via
   QSettings. No acquisition while changing settings.
 - Scan via toolbar or physical buttons. Before each final acquisition,
   discover the lowest unoccupied positive number matching the exact
@@ -98,6 +100,13 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.32 Release build and all five CTest suites passed on 1 December 2026
+  (25.05 s, Debian 13 / Qt 6.8.2, 17 isolated simulation scenarios). GUI
+  tests cover category selection by mouse and keyboard, visibility of the
+  selected page, staged values across page switches, OK/Cancel, global
+  Restore Defaults followed by either OK or Cancel, and unchanged Cancel
+  artwork. No physical scanner or Cinnamon visual validation was performed.
 
 - 0.1.31 Release build and all five CTest suites passed on 1 December 2026
   (25.07 s, Debian 13 / Qt 6.8.2, 17 isolated simulation scenarios). Page
@@ -199,10 +208,13 @@ until backend release. See the architecture document for thread contracts.
 
 ## Next priorities and limits
 
-Continue the ergonomic refinement and advanced preferences after discussion
-of the desired options. Do not add generic scanner or document-management
-features. No further backend changes are indicated by the current frontend
-work. Keep the conservative admission rule after Windows; power-cycle at
+Next, add independent color and grayscale tonal adjustments (gamma,
+brightness, contrast and color-only saturation), with neutral defaults and
+a simple preview. Compare adaptive threshold algorithms on real book pages
+before modifying the backend. Keep the existing fixed threshold path intact.
+Automatic levels and bleed-through reduction remain optional later work. Do not add generic scanner or document-management
+features. No backend change is required for the preferences layout or manual tonal
+adjustments. Keep the conservative admission rule after Windows; power-cycle at
 rest if required, investigate only if reproducible. No broad physical
 requalification for visual-only changes. Verify targeted functional changes,
 long book-scanning sessions, memory and responsiveness at high DPI, other

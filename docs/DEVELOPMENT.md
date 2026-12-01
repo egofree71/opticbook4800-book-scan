@@ -53,6 +53,13 @@ hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
 
+The 0.1.32 Release build and all five CTest suites passed on 1 December
+2026 (25.05 s; same environment and 17 simulation scenarios). GUI tests
+exercise mouse and keyboard category navigation, visible page switching,
+staged values across pages, acceptance and cancellation, and restoring all
+defaults with both OK and Cancel. The existing settings keys, defaults and
+acquisition interlock are unchanged. No physical scanner was used.
+
 The 0.1.31 Release build and all five CTest suites passed on 1 December
 2026 (25.07 s; same environment and 17 simulation scenarios). Unit tests
 check filling gaps in ascending order, format independence, equivalent

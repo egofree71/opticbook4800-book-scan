@@ -23,6 +23,8 @@
 #include <QImageWriter>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QStackedWidget>
 #include <QPushButton>
 #include <QShortcut>
 #include <QSpinBox>
@@ -409,7 +411,24 @@ void MainWindow::showPreferences() {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Preferences"));
     auto* layout=new QVBoxLayout(&dialog);
-    auto* files=new QGroupBox(tr("File settings"),&dialog);
+    auto* content=new QHBoxLayout;
+    auto* categories=new QListWidget(&dialog);
+    categories->setObjectName("preferenceCategories");
+    categories->setIconSize(QSize(20,20));
+    categories->setAccessibleName(tr("Preference categories"));
+    categories->setSelectionMode(QAbstractItemView::SingleSelection);
+    categories->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    categories->setUniformItemSizes(true);
+    auto* pages=new QStackedWidget(&dialog);
+    pages->setObjectName("preferencePages");
+    content->addWidget(categories);
+    content->addWidget(pages,1);
+    layout->addLayout(content,1);
+
+    auto* filePage=new QWidget(pages);
+    auto* fileLayout=new QVBoxLayout(filePage);
+    fileLayout->setContentsMargins(0,0,0,0);
+    auto* files=new QGroupBox(tr("File settings"),filePage);
     auto* fileForm=new QFormLayout(files);
     auto* digits=spin(1,9,digits_,files);
     digits->setObjectName("preferenceDigits");
@@ -418,13 +437,28 @@ void MainWindow::showPreferences() {
     quality->setSuffix(" %");
     fileForm->addRow(tr("Number of digits"),digits);
     fileForm->addRow(tr("JPEG quality"),quality);
-    layout->addWidget(files);
-    auto* scan=new QGroupBox(tr("Scan settings"),&dialog);
+    fileLayout->addWidget(files);
+    fileLayout->addStretch();
+    pages->addWidget(filePage);
+    categories->addItem(new QListWidgetItem(embeddedIcon("folder-open"),tr("File settings")));
+
+    auto* binaryPage=new QWidget(pages);
+    auto* binaryLayout=new QVBoxLayout(binaryPage);
+    binaryLayout->setContentsMargins(0,0,0,0);
+    auto* scan=new QGroupBox(tr("Black and white"),binaryPage);
     auto* scanForm=new QFormLayout(scan);
     auto* threshold=spin(0,255,threshold_,scan);
     threshold->setObjectName("preferenceThreshold");
-    scanForm->addRow(tr("Black and white threshold"),threshold);
-    layout->addWidget(scan);
+    scanForm->addRow(tr("Threshold"),threshold);
+    binaryLayout->addWidget(scan);
+    binaryLayout->addStretch();
+    pages->addWidget(binaryPage);
+    categories->addItem(new QListWidgetItem(embeddedIcon("scan-black-white"),tr("Black and white")));
+
+    categories->setFixedWidth(std::max(160,categories->sizeHintForColumn(0)+24));
+    connect(categories,&QListWidget::currentRowChanged,pages,&QStackedWidget::setCurrentIndex);
+    categories->setCurrentRow(0);
+    dialog.resize(540,300);
     auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel|QDialogButtonBox::RestoreDefaults,&dialog);
     // Keep cancellation artwork consistent even if the platform hides dialog button icons.
     buttons->button(QDialogButtonBox::Cancel)->setIcon(cancel_->icon());

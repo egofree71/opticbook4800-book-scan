@@ -24,7 +24,9 @@ all hardware operations and scanner recovery.
   `ImageView` paints a QImage directly and maps the selection between
   display coordinates and millimeters. The window uses the platen portrait
   ratio for its initial viewport, and stores subsequent user geometry and
-  splitter position. Preferences stage infrequently used settings until OK.
+  splitter position. Preferences use a QListWidget category selector and
+  QStackedWidget pages, keeping all edits local until OK. Switching pages
+  preserves pending edits; global Restore Defaults is also staged.
   The fixed top `QToolBar` uses 40-logical-pixel icons and owns twelve `QAction` objects for zoom, manual
   quarter-turns, preview acquisition, scan modes, deletion and preferences. `updateControls()` remains the single
   source of their eligibility. The supplied SVG artwork and raster fallbacks

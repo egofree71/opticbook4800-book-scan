@@ -155,3 +155,20 @@ QSplitter::handle:hover { background: #2478b9; }
 QWidget#imageView { background-color: #e2e7ec; color: #435364; }
 QLabel#imageInfo { color: #506275; }
 QToolTip { background-color: #ffffff; color: #243343; border: 1px solid #d7dfe7; padding: 4px; }
+
+/* Preferences navigation follows the same light palette as the other inputs. */
+QListWidget#preferenceCategories {
+    background-color: #ffffff;
+    color: #243343;
+    border: 1px solid #d7dfe7;
+    border-radius: 6px;
+    padding: 3px;
+    selection-background-color: #d6e9fa;
+    selection-color: #173b59;
+}
+QListWidget#preferenceCategories::item {
+    padding: 6px 4px;
+    border-radius: 4px;
+}
+QListWidget#preferenceCategories::item:hover:!selected { background-color: #e7eff7; }
+QListWidget#preferenceCategories::item:selected { background-color: #d6e9fa; color: #173b59; }

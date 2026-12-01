@@ -21,6 +21,8 @@
 #include <QFileDialog>
 #include <QImageReader>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QStackedWidget>
 #include <QLabel>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -490,11 +492,12 @@ int main(int argc,char** argv) try {
             }
         }
         // Preferences are transactional and never start an acquisition.
-        bool matchingCancelIcon=false;
-        auto editPreferences=[&](bool accept,int digits,int quality,int threshold){
+        bool matchingCancelIcon=false, navigationOk=false;
+        auto editPreferences=[&](bool accept,int digits,int quality,int threshold,bool restore=false){
             matchingCancelIcon=false;
-            QTimer::singleShot(0,&window,[&window,cancel,&matchingCancelIcon,accept,digits,quality,threshold]{
-                auto* dialog=window.findChild<QDialog*>();
+            navigationOk=false;
+            QTimer::singleShot(0,&window,[&]{
+                auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
                 if(!dialog) return;
                 auto* buttons=dialog->findChild<QDialogButtonBox*>();
                 auto* preferenceCancel=buttons ? buttons->button(QDialogButtonBox::Cancel) : nullptr;
@@ -504,19 +507,50 @@ int main(int argc,char** argv) try {
                     matchingCancelIcon=!expected.isNull() && cancel->iconSize()==size &&
                         cancel->icon().pixmap(size).toImage()==expected.toImage();
                 }
-                dialog->findChild<QSpinBox*>("preferenceDigits")->setValue(digits);
-                dialog->findChild<QSpinBox*>("preferenceQuality")->setValue(quality);
-                dialog->findChild<QSpinBox*>("preferenceThreshold")->setValue(threshold);
-                if(accept) dialog->accept(); else dialog->reject();
+                auto* categories=dialog->findChild<QListWidget*>("preferenceCategories");
+                auto* pages=dialog->findChild<QStackedWidget*>("preferencePages");
+                auto* digitsBox=dialog->findChild<QSpinBox*>("preferenceDigits");
+                auto* qualityBox=dialog->findChild<QSpinBox*>("preferenceQuality");
+                auto* thresholdBox=dialog->findChild<QSpinBox*>("preferenceThreshold");
+                if(!categories || !pages || !digitsBox || !qualityBox || !thresholdBox || !buttons ||
+                   categories->count()!=2 || pages->count()!=2) {
+                    dialog->reject();
+                    return;
+                }
+                bool ok=categories->currentRow()==0 && pages->currentIndex()==0 &&
+                    categories->item(0)->text()=="File settings" && categories->item(1)->text()=="Black and white" &&
+                    !categories->item(0)->icon().pixmap(20,20).isNull() &&
+                    !categories->item(1)->icon().pixmap(20,20).isNull() &&
+                    digitsBox->isVisible() && qualityBox->isVisible() && !thresholdBox->isVisible();
+                digitsBox->setValue(digits);
+                qualityBox->setValue(quality);
+                QTest::mouseClick(categories->viewport(),Qt::LeftButton,Qt::NoModifier,
+                                  categories->visualItemRect(categories->item(1)).center());
+                ok=ok && pages->currentIndex()==1 && !digitsBox->isVisible() && thresholdBox->isVisible();
+                thresholdBox->setValue(threshold);
+                QTest::keyClick(categories,Qt::Key_Up);
+                ok=ok && pages->currentIndex()==0 && digitsBox->value()==digits && qualityBox->value()==quality;
+                QTest::keyClick(categories,Qt::Key_Down);
+                ok=ok && pages->currentIndex()==1 && thresholdBox->value()==threshold;
+                if(restore) {
+                    buttons->button(QDialogButtonBox::RestoreDefaults)->click();
+                    ok=ok && digitsBox->value()==4 && qualityBox->value()==95 && thresholdBox->value()==128;
+                }
+                navigationOk=ok;
+                buttons->button(accept?QDialogButtonBox::Ok:QDialogButtonBox::Cancel)->click();
             });
             preferences->click();
             require(matchingCancelIcon,"Scan and Preferences cancel icons differ");
+            require(navigationOk,"Preference category navigation, staging or reset failed");
         };
         editPreferences(false,5,70,100);
         require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95,"Cancelled preferences changed settings");
         editPreferences(true,5,80,110);
         require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Preferences not committed");
-        editPreferences(true,4,95,128);
+        editPreferences(false,6,60,90,true);
+        require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Cancelled restore changed settings");
+        editPreferences(true,6,60,90,true);
+        require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95 && QSettings().value("threshold").toInt()==128,"Restore defaults not committed");
         require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1,"Preferences triggered acquisition");
         color->click(); until([&]{return next()==2 && color->isEnabled();},"Color scan not saved");
         require(spinnerIdle() && info->text().contains("scan_0001.png") && info->text().contains("300 dpi"),"Missing saved image metadata or stale progress");
