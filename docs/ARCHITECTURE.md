@@ -83,7 +83,14 @@ live selection dimensions; final pages show file metadata. Preview always
 uses automatic fit, including on resize. `ImageView` rejects navigation in
 crop mode (including direct zoom calls, wheel and all pan gestures);
 `MainWindow::updateControls()` disables the four navigation actions without
-blocking ready-state crop edits. Text changes are coalesced. Directory discovery runs on the worker.
+blocking ready-state crop edits. In page mode, two child `QScrollBar` widgets
+share the existing image transform. `updateViewport()` resolves bar visibility
+on both axes (including space consumed by the other bar); `syncScrollBars()`
+clamps offsets and updates ranges, page steps and values with signals blocked.
+The paint path clips to the drawable area and retains visible-source rendering;
+no extra image buffer is introduced. Transient acquisition hides the bars
+without changing the cached page transform. Text changes are coalesced.
+Directory discovery runs on the worker.
 The GUI ignores poll results when its state no longer permits a new action,
 including while a folder, preferences or error dialog is open.
 A per-user lock prevents concurrent instances of this application.

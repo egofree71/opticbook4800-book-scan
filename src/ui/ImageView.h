@@ -3,9 +3,11 @@
 #include <QImage>
 #include <QRectF>
 
+class QScrollBar;
+
 namespace book {
 /**
- * @brief Displays a fitted platen with a single crop, or a page with zoom and pan.
+ * @brief Displays a fitted platen with a single crop, or a page with bounded zoom, pan and scroll bars.
  *
  * All operations run on the GUI thread. Crop geometry uses physical scanner
  * millimeters, independently of viewport size; no scanner access.
@@ -60,6 +62,13 @@ private:
     QPointF toMillimeters(QPointF point) const;
     void zoomAt(double scale, QPointF point);
     void fitImage();
+    /// Recompute the drawable area and bar visibility; preserve cached navigation during acquisition.
+    void updateViewport();
+    /// Clamp the page offset to the visible area and synchronize both scroll bars.
+    void syncScrollBars();
+    QRect viewport_; ///< Drawable logical rectangle, excluding visible scroll bars.
+    QScrollBar* horizontalBar_;
+    QScrollBar* verticalBar_;
     QImage image_;
     QImage acquisition_; ///< Transient immutable snapshot or complete unsaved image.
     QRectF bounds_, crop_, originalCrop_;

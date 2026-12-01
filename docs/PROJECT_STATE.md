@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 1 December 2026 — version 0.1.26.** Read this first;
+**Current as of 1 December 2026 — version 0.1.27.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -43,7 +43,10 @@ until backend release. See the architecture document for thread contracts.
   at 100 dpi without consuming a number. Successful preview resets and
   persists a full-area rectangle; edit it in millimeters via the image.
   Preview always fits the platen, including on resize; no wheel zoom or
-  panning. Left drag moves/resizes the selection. Page navigation is unchanged.
+  panning. Left drag moves/resizes the selection. Page view has horizontal
+  and vertical scroll bars on overflowing axes, synchronized with zoom and
+  mouse panning. Navigation stays within the image bounds; fitting axes are
+  centered. Fit, preview, empty and transient acquisition views hide the bars.
   Failed or cancelled preview preserves the prior view and crop. To edit
   the crop after a page scan, acquire a new preview. No cached-view switch
   or separate Full area button. Crop survives scans and restarts.
@@ -83,6 +86,13 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.27 Release build and all five CTest suites passed on 1 December 2026
+  (25.08 s; Debian 13 / Qt 6.8.2, same driver simulation). The new standalone
+  image view suite checks one- and two-axis overflow, bar ranges, actual
+  slider drags, pixel mapping, bounded mouse panning, wheel zoom, zoom-out,
+  resize, fit, preview, and cached navigation after transient acquisition.
+  The existing 17 integration scenarios passed. No physical test was performed.
 
 - 0.1.26 Release build and all four CTest suites passed on 1 December 2026
   (24.86 s; same Debian 13 / Qt 6.8.2 environment and driver simulation).

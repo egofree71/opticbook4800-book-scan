@@ -48,6 +48,14 @@ hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
 
+The 0.1.27 Release build and all five CTest suites passed on 1 December
+2026 (25.08 s; same environment and 17 simulation scenarios as 0.1.26).
+`image_view_tests` uses synthetic pixel patterns and the embedded theme to
+check scroll-bar visibility and ranges (including interdependent axes),
+actual slider drags on both axes, pixel mapping at the bounds, mouse pan
+synchronization, wheel zoom, zoom-out, resizing, Fit, disabled interaction,
+preview and transient acquisition restoration. No hardware was used.
+
 The 0.1.26 Release build and all four CTest suites passed on 1 December
 2026 (24.86 s; same environment and 17 simulation scenarios as 0.1.25).
 The GUI test checks page toolbar zoom, Fit, actual size, wheel and left

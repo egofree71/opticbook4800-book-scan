@@ -45,7 +45,11 @@ Post-processing is left to external applications such as ScanTailor.
 - Zoom and pan only in page view. Disable all four zoom actions in preview
   and empty views. The preview always fits the entire platen, with no wheel
   zoom or image panning; left drag edits the selection. The preview remains
-  unrotated, independent of output rotation. No scan or processing is triggered by adjusting settings.
+  unrotated, independent of output rotation. In page view, provide scroll bars
+  only on overflowing axes, synchronized with zoom and mouse panning. Clamp
+  panning to the image bounds and center any axis that fits. Hide scroll bars
+  for Fit, preview, empty and transient acquisition views. No scan or
+  processing is triggered by adjusting settings.
 - Output settings: existing destination directory, prefix, minimum number
   width, PNG/JPEG/optional TIFF, JPEG quality, rotation.
   Keep the number width, JPEG quality and binary threshold in Preferences;
