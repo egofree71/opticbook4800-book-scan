@@ -540,6 +540,14 @@ int main(int argc,char** argv) try {
                 auto* grayGamma=dialog->findChild<QDoubleSpinBox*>("grayGamma");
                 auto* saturation=dialog->findChild<QSpinBox*>("colorSaturation");
                 if(!colorGamma || !grayGamma || !saturation) { dialog->reject(); return; }
+                // Without a preview, both adjustment pages retain the acquisition hint.
+                for(int pageIndex:{1,2}) {
+                    categories->setCurrentRow(pageIndex);
+                    bool hasHint=false;
+                    for(auto* label:pages->currentWidget()->findChildren<QLabel*>())
+                        hasHint=hasHint || (label->isVisible() && label->text()=="Acquire a platen preview to see the effect of these adjustments.");
+                    ok=ok && hasHint;
+                }
                 categories->setCurrentRow(1);
                 ok=ok && colorGamma->isVisible() && !grayGamma->isVisible();
                 auto* colorBrightness=dialog->findChild<QSpinBox*>("colorBrightness");
@@ -791,10 +799,22 @@ int main(int argc,char** argv) try {
             auto* grayBrightness=dialog->findChild<QSpinBox*>("grayBrightness");
             auto* original=dialog->findChild<QLabel*>("colorToneOriginal");
             auto* adjusted=dialog->findChild<QLabel*>("colorToneAdjusted");
-            if(!categories || !brightness || !grayBrightness || !original || !adjusted) { dialog->reject(); return; }
+            auto* grayOriginal=dialog->findChild<QLabel*>("grayToneOriginal");
+            auto* grayAdjusted=dialog->findChild<QLabel*>("grayToneAdjusted");
+            if(!categories || !brightness || !grayBrightness || !original || !adjusted || !grayOriginal || !grayAdjusted) { dialog->reject(); return; }
+            // With an available sample, only the two image captions are shown.
+            auto comparisonLabelsOk=[](QLabel* image){
+                QStringList texts;
+                for(auto* label:image->parentWidget()->findChildren<QLabel*>())
+                    if(label->isVisible() && !label->text().isEmpty()) texts<<label->text();
+                texts.sort();
+                return texts==QStringList{"Adjusted","Original"};
+            };
+            categories->setCurrentRow(2);
+            const bool grayComparisonOk=comparisonLabelsOk(grayOriginal) && !grayOriginal->pixmap().isNull() && !grayAdjusted->pixmap().isNull();
             categories->setCurrentRow(1);
             const auto source=original->pixmap().toImage();
-            comparisonOk=!source.isNull() && source==adjusted->pixmap().toImage();
+            comparisonOk=grayComparisonOk && comparisonLabelsOk(original) && !source.isNull() && source==adjusted->pixmap().toImage();
             brightness->setValue(100);
             comparisonOk=comparisonOk && source==original->pixmap().toImage() && source!=adjusted->pixmap().toImage();
             grayBrightness->setValue(-100);

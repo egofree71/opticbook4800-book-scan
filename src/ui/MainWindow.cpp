@@ -159,10 +159,6 @@ public:
             corrected_=addView(tr("Adjusted"),"ToneAdjusted");
             original->setPixmap(QPixmap::fromImage(source_));
             compareLayout->addLayout(views);
-            auto* hint=new QLabel(color?tr("Based on the last platen preview (100 dpi)."):
-                tr("Approximation from the green channel of the last platen preview."),comparison);
-            hint->setWordWrap(true);
-            compareLayout->addWidget(hint);
         }
         layout->addWidget(comparison);
         layout->addStretch();

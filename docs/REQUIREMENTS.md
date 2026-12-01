@@ -71,7 +71,8 @@ such as ScanTailor.
   grayscale uses an approximate green-channel sample. No preview sample
   is persisted. The Settings dialog shows a category list on
   the left and the selected page on the right, without repeated headings.
-  The tonal comparison retains the Original and Adjusted labels. Apply changes only on
+  The tonal comparison displays only the Original and Adjusted captions when
+  a sample is available, or an acquisition hint otherwise. Apply changes only on
   acceptance, and provide a global restore-defaults action.
   No acquisition or button-triggered action while the dialog is open.
 - Before each final acquisition, discover

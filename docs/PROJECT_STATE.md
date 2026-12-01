@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 1 December 2026 — version 0.1.33.** Read this first;
+**Current as of 1 December 2026 — version 0.1.34.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -70,7 +70,9 @@ until backend release. See the architecture document for thread contracts.
   and optional saturation in place, before progressive display and saving.
   Defaults are neutral; binary and full-platen preview are unchanged. The
   comparison uses a small sample of the last preview and current selection,
-  with grayscale approximated by the green channel. Edits and global Restore
+  with grayscale approximated by the green channel. Only Original and Adjusted
+  captions appear with a sample; the acquisition hint remains without one.
+  Edits and global Restore
   Defaults remain staged until OK. Settings and geometry persist via QSettings.
   No acquisition while changing settings.
 - Scan via toolbar or physical buttons. Before each final acquisition,
@@ -108,6 +110,11 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.34 Release build and all six CTest suites passed on 1 December 2026
+  (26.36 s, isolated simulation). GUI checks cover caption-only Color and
+  Grayscale comparisons and the acquisition hint when no preview exists.
+  No physical scanner or Cinnamon visual validation was performed.
 
 - 0.1.33 Settings refinement: Release build and all six CTest suites passed
   on 1 December 2026 (five standalone suites in 0.11 s; simulation integration

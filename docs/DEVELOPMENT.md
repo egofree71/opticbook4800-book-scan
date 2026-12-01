@@ -55,6 +55,12 @@ hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
 
+The 0.1.34 Release build and all six CTest suites passed on 1 December
+2026 (26.36 s, including isolated simulation). GUI tests verify only the
+Original and Adjusted captions are shown for available samples in both
+modes, and the acquisition hint remains visible without a sample. No
+physical scanner was used.
+
 The 0.1.33 Settings refinement passed the Release build and all six CTest
 suites on 1 December 2026 (standalone tests 0.11 s, simulation 26.09 s).
 Appearance tests exercise decimal spin-box arrows, stepping and bounds;
