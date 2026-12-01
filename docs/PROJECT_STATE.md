@@ -46,7 +46,7 @@ until backend release. See the architecture document for thread contracts.
   without repeating units in each label. It also holds output settings, conditional
   Cancel and save retry/discard. Cancel scan appears only during acquisition
   (preview or final scan, including preparation), with normal button styling,
-  the standard Qt Cancel icon shared with Preferences and an Esc shortcut.
+  the standard Qt Cancel icon shared with the Settings dialog and an Esc shortcut.
   After a cancellation request, it is disabled and reads Cancelling… until
   the acquisition result arrives. It is hidden during saving and return. A square folder icon opens the destination
   chooser and leaves more width for the editable path. Preview acquires the whole platen in color
@@ -61,10 +61,12 @@ until backend release. See the architecture document for thread contracts.
   the crop after a page scan, acquire a new preview. No cached-view switch
   or separate Full area button. Crop survives scans and restarts.
 - Default 300 dpi per mode; editable integer 100–1200 dpi. Presets: 100,
-  200, 300, 400, 600. Preferences use an icon category list and stacked pages:
-  File settings (number width and JPEG quality), Color, Grayscale and Black
+  200, 300, 400, 600. The Settings dialog uses an icon category list and stacked pages:
+  General (number width and JPEG quality), Color, Grayscale and Black
   and white (manual threshold). Gamma, brightness and contrast are independent
-  by mode; saturation is color-only. The worker applies a single composed LUT
+  by mode; saturation is color-only. Category and comparison headings are
+  not repeated; the Gamma decimal field shares the integer spin-box style
+  and aligned field widths. The worker applies a single composed LUT
   and optional saturation in place, before progressive display and saving.
   Defaults are neutral; binary and full-platen preview are unchanged. The
   comparison uses a small sample of the last preview and current selection,
@@ -106,6 +108,12 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.33 Settings refinement: Release build and all six CTest suites passed
+  on 1 December 2026 (five standalone suites in 0.11 s; simulation integration
+  in 26.09 s). Tests verify the Settings title, General category, titleless
+  panels, aligned numeric fields and decimal spin-box arrow geometry and
+  stepping. No physical scanner or Cinnamon visual validation was performed.
 
 - 0.1.33 Release build and all six CTest suites passed on 1 December 2026
   (25.91 s, Debian 13 / Qt 6.8.2, isolated simulation integration). Tonal

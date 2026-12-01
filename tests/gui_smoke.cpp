@@ -518,12 +518,14 @@ int main(int argc,char** argv) try {
                     dialog->reject();
                     return;
                 }
-                bool ok=categories->currentRow()==0 && pages->currentIndex()==0 &&
-                    categories->item(0)->text()=="File settings" && categories->item(1)->text()=="Color" &&
+                bool ok=dialog->windowTitle()=="Settings" && categories->currentRow()==0 && pages->currentIndex()==0 &&
+                    categories->item(0)->text()=="General" && categories->item(1)->text()=="Color" &&
                     categories->item(2)->text()=="Grayscale" && categories->item(3)->text()=="Black and white" &&
                     !categories->item(0)->icon().pixmap(20,20).isNull() &&
                     !categories->item(1)->icon().pixmap(20,20).isNull() &&
                     digitsBox->isVisible() && qualityBox->isVisible() && !thresholdBox->isVisible();
+                for(auto* panel:pages->findChildren<QGroupBox*>())
+                    ok=ok && panel->title().isEmpty();
                 digitsBox->setValue(digits);
                 qualityBox->setValue(quality);
                 QTest::mouseClick(categories->viewport(),Qt::LeftButton,Qt::NoModifier,
@@ -540,6 +542,11 @@ int main(int argc,char** argv) try {
                 if(!colorGamma || !grayGamma || !saturation) { dialog->reject(); return; }
                 categories->setCurrentRow(1);
                 ok=ok && colorGamma->isVisible() && !grayGamma->isVisible();
+                auto* colorBrightness=dialog->findChild<QSpinBox*>("colorBrightness");
+                auto* colorContrast=dialog->findChild<QSpinBox*>("colorContrast");
+                ok=ok && colorBrightness && colorContrast &&
+                    colorGamma->size()==colorBrightness->size() &&
+                    colorGamma->size()==colorContrast->size() && colorGamma->size()==saturation->size();
                 colorGamma->setValue(1.75);
                 saturation->setValue(-25);
                 categories->setCurrentRow(2);

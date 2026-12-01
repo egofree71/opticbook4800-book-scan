@@ -22,7 +22,9 @@ icon is set before windows are created. The desktop launcher ID is
 CMake installs the launcher and both icon formats into the standard share
 subdirectories. Use `:/styles/` resource URLs rather than working-directory
 paths. Changes to the embedded theme require a rebuild. No external
-style library is used.
+style library is used. Integer and decimal spin boxes share the
+QAbstractSpinBox stylesheet rules. Settings pages use titleless panels, with
+the category list serving as the page heading.
 
 ## Offline tests
 
@@ -52,6 +54,13 @@ and the offscreen Qt platform. The simulation backend cannot operate USB
 hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
+
+The 0.1.33 Settings refinement passed the Release build and all six CTest
+suites on 1 December 2026 (standalone tests 0.11 s, simulation 26.09 s).
+Appearance tests exercise decimal spin-box arrows, stepping and bounds;
+GUI integration checks the Settings title, category names, absence of
+repeated group titles and matching numeric field dimensions. No physical
+scanner was used.
 
 The 0.1.33 Release build and all six CTest suites passed on 1 December
 2026 (25.91 s, same environment and isolated simulation scenarios).

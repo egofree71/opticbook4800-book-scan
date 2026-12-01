@@ -17,6 +17,7 @@ QGroupBox {
     margin-top: 23px;
     padding: 8px 2px 4px 2px;
 }
+QGroupBox#settingsPanel { margin-top: 0px; }
 QGroupBox::title {
     subcontrol-origin: margin;
     subcontrol-position: top left;
@@ -26,8 +27,8 @@ QGroupBox::title {
     color: #243343;
 }
 QGroupBox QLabel, QGroupBox QLineEdit, QGroupBox QComboBox,
-QGroupBox QSpinBox, QGroupBox QPushButton { font-weight: normal; }
-QLineEdit, QComboBox, QSpinBox {
+QGroupBox QAbstractSpinBox, QGroupBox QPushButton { font-weight: normal; }
+QLineEdit, QComboBox, QAbstractSpinBox {
     background-color: #ffffff;
     color: #243343;
     border: 1px solid #b8c6d4;
@@ -37,49 +38,49 @@ QLineEdit, QComboBox, QSpinBox {
     selection-background-color: #d6e9fa;
     selection-color: #173b59;
 }
-QLineEdit:hover, QComboBox:hover, QSpinBox:hover { border-color: #506275; }
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: #2478b9; }
-QComboBox QLineEdit, QSpinBox QLineEdit {
+QLineEdit:hover, QComboBox:hover, QAbstractSpinBox:hover { border-color: #506275; }
+QLineEdit:focus, QComboBox:focus, QAbstractSpinBox:focus { border-color: #2478b9; }
+QComboBox QLineEdit, QAbstractSpinBox QLineEdit {
     background: transparent;
     border: none;
     padding: 0;
     min-height: 0px;
 }
 /* Spin-box controls need explicit arrows when the frame is styled. */
-QSpinBox { padding-right: 25px; }
-QSpinBox::up-button, QSpinBox::down-button {
+QAbstractSpinBox { padding-right: 25px; }
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
     subcontrol-origin: border;
     width: 21px;
     background-color: #f3f6f9;
     border-left: 1px solid #b8c6d4;
 }
-QSpinBox::up-button {
+QAbstractSpinBox::up-button {
     subcontrol-position: top right;
     border-top: 1px solid #b8c6d4;
     border-right: 1px solid #b8c6d4;
     border-top-right-radius: 5px;
 }
-QSpinBox::down-button {
+QAbstractSpinBox::down-button {
     subcontrol-position: bottom right;
     border-bottom: 1px solid #b8c6d4;
     border-right: 1px solid #b8c6d4;
     border-bottom-right-radius: 5px;
     border-top: 1px solid #d7dfe7;
 }
-QSpinBox::up-button:hover:enabled, QSpinBox::down-button:hover:enabled {
+QAbstractSpinBox::up-button:hover:enabled, QAbstractSpinBox::down-button:hover:enabled {
     background-color: #e0ebf5;
 }
-QSpinBox::up-button:pressed, QSpinBox::down-button:pressed {
+QAbstractSpinBox::up-button:pressed, QAbstractSpinBox::down-button:pressed {
     background-color: #d6e9fa;
 }
-QSpinBox::up-button:disabled, QSpinBox::down-button:disabled,
-QSpinBox::up-button:off, QSpinBox::down-button:off {
+QAbstractSpinBox::up-button:disabled, QAbstractSpinBox::down-button:disabled,
+QAbstractSpinBox::up-button:off, QAbstractSpinBox::down-button:off {
     background-color: #e9edf1;
 }
-QSpinBox::up-arrow { image: url(:/styles/arrow-up-light.png); width: 12px; height: 10px; }
-QSpinBox::down-arrow { image: url(:/styles/arrow-down-light.png); width: 12px; height: 10px; }
-QSpinBox::up-arrow:disabled, QSpinBox::up-arrow:off { image: url(:/styles/arrow-up-disabled.png); }
-QSpinBox::down-arrow:disabled, QSpinBox::down-arrow:off { image: url(:/styles/arrow-down-disabled.png); }
+QAbstractSpinBox::up-arrow { image: url(:/styles/arrow-up-light.png); width: 12px; height: 10px; }
+QAbstractSpinBox::down-arrow { image: url(:/styles/arrow-down-light.png); width: 12px; height: 10px; }
+QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::up-arrow:off { image: url(:/styles/arrow-up-disabled.png); }
+QAbstractSpinBox::down-arrow:disabled, QAbstractSpinBox::down-arrow:off { image: url(:/styles/arrow-down-disabled.png); }
 
 QComboBox { padding-right: 24px; }
 QComboBox::drop-down {
@@ -102,7 +103,7 @@ QComboBox QAbstractItemView {
     selection-color: #173b59;
     outline: 0;
 }
-QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {
+QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled {
     background-color: #e9edf1;
     color: #758393;
     border-color: #d7dfe7;
@@ -156,7 +157,7 @@ QWidget#imageView { background-color: #e2e7ec; color: #435364; }
 QLabel#imageInfo { color: #506275; }
 QToolTip { background-color: #ffffff; color: #243343; border: 1px solid #d7dfe7; padding: 4px; }
 
-/* Preferences navigation follows the same light palette as the other inputs. */
+/* Settings navigation follows the same light palette as the other inputs. */
 QListWidget#preferenceCategories {
     background-color: #ffffff;
     color: #243343;

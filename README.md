@@ -114,7 +114,8 @@ preserves existing Unix permission bits. At 1200 dpi, color can require over
 
 The current version is **0.1.33**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
-Preferences use File settings, Color, Grayscale and Black and white pages.
+The Settings dialog uses General, Color, Grayscale and Black and white pages.
+The selected category identifies the page without repeated headings.
 Color and Grayscale offer independent gamma, brightness and contrast; Color
 also offers saturation. Defaults are neutral. A comparison uses the last
 platen preview and selected area (green-channel approximation for grayscale).

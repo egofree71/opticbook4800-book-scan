@@ -62,7 +62,12 @@ QSpinBox* spin(int min,int max,int value,QWidget* parent) {
     box->setValue(value);
     return box;
 }
-// Preferences operate on a small immutable source; the same curve is used
+QGroupBox* settingsPanel(QWidget* parent) {
+    auto* panel=new QGroupBox(parent);
+    panel->setObjectName("settingsPanel");
+    return panel;
+}
+// Settings operate on a small immutable source; the same curve is used
 // by the acquisition worker on full-resolution rows.
 class TonePage final : public QWidget {
 public:
@@ -70,7 +75,7 @@ public:
         : QWidget(parent), color_(color) {
         auto* layout=new QVBoxLayout(this);
         layout->setContentsMargins(0,0,0,0);
-        auto* group=new QGroupBox(color?tr("Color"):tr("Grayscale"),this);
+        auto* group=settingsPanel(this);
         auto* form=new QFormLayout(group);
         const auto prefix=color?QStringLiteral("color"):QStringLiteral("gray");
         gamma_=new QDoubleSpinBox(group);
@@ -105,6 +110,15 @@ public:
         brightness_=addAdjustment(tr("Brightness"),"Brightness",settings.brightness,tr("Lighten or darken the image."));
         contrast_=addAdjustment(tr("Contrast"),"Contrast",settings.contrast,tr("Adjust the difference between light and dark tones."));
         if(color) saturation_=addAdjustment(tr("Saturation"),"Saturation",settings.saturation,tr("Adjust color intensity; -100 removes all color."));
+        // Keep the slider endpoints aligned even when decimal and integer
+        // spin boxes have different natural widths.
+        const std::array<QAbstractSpinBox*,4> fields{gamma_,brightness_,contrast_,saturation_};
+        int fieldWidth=0;
+        for(auto* field:fields) if(field) {
+            field->ensurePolished();
+            fieldWidth=std::max(fieldWidth,field->sizeHint().width());
+        }
+        for(auto* field:fields) if(field) field->setFixedWidth(fieldWidth);
         layout->addWidget(group);
         if(!sample.isNull()) {
             source_=sample.convertToFormat(QImage::Format_RGB888);
@@ -121,7 +135,7 @@ public:
                 source_=std::move(gray);
             }
         }
-        auto* comparison=new QGroupBox(tr("Adjustment preview"),this);
+        auto* comparison=settingsPanel(this);
         auto* compareLayout=new QVBoxLayout(comparison);
         if(source_.isNull()) {
             auto* hint=new QLabel(tr("Acquire a platen preview to see the effect of these adjustments."),comparison);
@@ -537,13 +551,13 @@ void MainWindow::showPreferences() {
     // Stage edits locally so Cancel and Restore Defaults do not immediately
     // mutate the session settings or trigger a scan.
     QDialog dialog(this);
-    dialog.setWindowTitle(tr("Preferences"));
+    dialog.setWindowTitle(tr("Settings"));
     auto* layout=new QVBoxLayout(&dialog);
     auto* content=new QHBoxLayout;
     auto* categories=new QListWidget(&dialog);
     categories->setObjectName("preferenceCategories");
     categories->setIconSize(QSize(20,20));
-    categories->setAccessibleName(tr("Preference categories"));
+    categories->setAccessibleName(tr("Settings categories"));
     categories->setSelectionMode(QAbstractItemView::SingleSelection);
     categories->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     categories->setUniformItemSizes(true);
@@ -556,7 +570,7 @@ void MainWindow::showPreferences() {
     auto* filePage=new QWidget(pages);
     auto* fileLayout=new QVBoxLayout(filePage);
     fileLayout->setContentsMargins(0,0,0,0);
-    auto* files=new QGroupBox(tr("File settings"),filePage);
+    auto* files=settingsPanel(filePage);
     auto* fileForm=new QFormLayout(files);
     auto* digits=spin(1,9,digits_,files);
     digits->setObjectName("preferenceDigits");
@@ -568,7 +582,7 @@ void MainWindow::showPreferences() {
     fileLayout->addWidget(files);
     fileLayout->addStretch();
     pages->addWidget(filePage);
-    categories->addItem(new QListWidgetItem(embeddedIcon("folder-open"),tr("File settings")));
+    categories->addItem(new QListWidgetItem(embeddedIcon("settings"),tr("General")));
 
     QImage sample;
     if(!tonePreview_.isNull() && !bounds_.isEmpty()) {
@@ -588,7 +602,7 @@ void MainWindow::showPreferences() {
     auto* binaryPage=new QWidget(pages);
     auto* binaryLayout=new QVBoxLayout(binaryPage);
     binaryLayout->setContentsMargins(0,0,0,0);
-    auto* scan=new QGroupBox(tr("Black and white"),binaryPage);
+    auto* scan=settingsPanel(binaryPage);
     auto* scanForm=new QFormLayout(scan);
     auto* threshold=spin(0,255,threshold_,scan);
     threshold->setObjectName("preferenceThreshold");

@@ -10,6 +10,8 @@
 #include <QWidget>
 #include <QRegularExpression>
 #include <QSpinBox>
+#include <QDoubleSpinBox>
+#include <cmath>
 #include <QPushButton>
 #include <QStyleOptionSpinBox>
 #include <QTemporaryDir>
@@ -23,12 +25,13 @@ void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
-class TestSpinBox : public QSpinBox {
+template<class SpinBox>
+class TestSpinBox : public SpinBox {
 public:
     QRect button(QStyle::SubControl control) const {
         QStyleOptionSpinBox option;
-        initStyleOption(&option);
-        return style()->subControlRect(QStyle::CC_SpinBox, &option, control, this);
+        this->initStyleOption(&option);
+        return this->style()->subControlRect(QStyle::CC_SpinBox, &option, control, this);
     }
 };
 }
@@ -65,7 +68,7 @@ int main(int argc, char** argv) try {
         require(discard.palette().color(role) != normal.palette().color(role),
                 "Discard lost its destructive palette");
     }
-    TestSpinBox spin;
+    TestSpinBox<QSpinBox> spin;
     spin.setRange(0, 10);
     spin.setValue(5);
     spin.resize(160, spin.sizeHint().height());
@@ -84,6 +87,28 @@ int main(int argc, char** argv) try {
     spin.setValue(0);
     QTest::mouseClick(&spin, Qt::LeftButton, Qt::NoModifier, down.center());
     require(spin.value() == 0, "Minimum exceeded");
+    TestSpinBox<QDoubleSpinBox> gamma;
+    gamma.setRange(0.5, 2.5);
+    gamma.setDecimals(2);
+    gamma.setSingleStep(0.05);
+    gamma.setValue(1.0);
+    gamma.resize(160, gamma.sizeHint().height());
+    gamma.show();
+    app.processEvents();
+    require(gamma.size()==spin.size() &&
+            gamma.button(QStyle::SC_SpinBoxUp)==up &&
+            gamma.button(QStyle::SC_SpinBoxDown)==down,
+            "Decimal spin-box styling differs from integer spin-box styling");
+    QTest::mouseClick(&gamma, Qt::LeftButton, Qt::NoModifier, up.center());
+    require(std::abs(gamma.value()-1.05)<1e-9, "Decimal increment failed");
+    QTest::mouseClick(&gamma, Qt::LeftButton, Qt::NoModifier, down.center());
+    require(std::abs(gamma.value()-1.0)<1e-9, "Decimal decrement failed");
+    gamma.setValue(2.5);
+    QTest::mouseClick(&gamma, Qt::LeftButton, Qt::NoModifier, up.center());
+    require(gamma.value()==2.5, "Decimal maximum exceeded");
+    gamma.setValue(0.5);
+    QTest::mouseClick(&gamma, Qt::LeftButton, Qt::NoModifier, down.center());
+    require(gamma.value()==0.5, "Decimal minimum exceeded");
     std::cout << "Embedded appearance and spin-box controls passed\n";
     return 0;
 } catch (const std::exception& error) {

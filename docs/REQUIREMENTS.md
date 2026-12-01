@@ -61,7 +61,7 @@ such as ScanTailor.
 - Output settings: existing destination directory, prefix, minimum number
   width, PNG/JPEG/optional TIFF, JPEG quality, rotation. The destination
   chooser uses a compact, accessible folder icon beside the editable path.
-  Keep number width and JPEG quality in the File settings category and the
+  Keep number width and JPEG quality in the General category and the
   binary threshold in Black and white. Color and Grayscale have independent
   gamma (0.50–2.50), brightness and contrast (-100–100); Color also has
   saturation (-100–100). Neutral defaults preserve the current scan output.
@@ -69,8 +69,9 @@ such as ScanTailor.
   never to the platen preview or binary output. The comparison uses a small
   sample of the last successful uncorrected preview and the current crop;
   grayscale uses an approximate green-channel sample. No preview sample
-  is persisted. Preferences show a category list on
-  the left and the selected page on the right. Apply changes only on
+  is persisted. The Settings dialog shows a category list on
+  the left and the selected page on the right, without repeated headings.
+  The tonal comparison retains the Original and Adjusted labels. Apply changes only on
   acceptance, and provide a global restore-defaults action.
   No acquisition or button-triggered action while the dialog is open.
 - Before each final acquisition, discover
