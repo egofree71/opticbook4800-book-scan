@@ -41,7 +41,11 @@ Post-processing is left to external applications such as ScanTailor.
   actual size, two manual quarter-turns, preview, three scan modes, deletion
   and Settings.
   Use tooltips and preserve the existing command interlocks. Keep scan/output
-  settings, cancellation and save recovery in the right panel. Label the
+  settings, cancellation and save recovery in the right panel. Show Cancel scan
+  only during acquisition, including preview and preparation. Esc invokes the
+  same cancellation when enabled; show disabled Cancelling… until the
+  acquisition result arrives. Hide the button during saving and backend
+  release. Label the
   three resolution controls Color, Grayscale and Black and white under a
   shared Scan resolution (dpi) heading. Use a recognizable scanner icon for
   the application window and desktop launcher.

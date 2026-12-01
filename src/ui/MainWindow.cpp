@@ -24,7 +24,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QShortcut>
 #include <QSpinBox>
+#include <QStyle>
 #include <QSplitter>
 #include <QMessageBox>
 #include <QGridLayout>
@@ -293,13 +295,18 @@ void MainWindow::buildUi() {
     right->addWidget(output);
     cancel_=new QPushButton(tr("Cancel scan"),panel);
     cancel_->setObjectName("cancelScan");
+    cancel_->setIcon(cancel_->style()->standardIcon(QStyle::SP_DialogCancelButton, nullptr, cancel_));
+    cancel_->setToolTip(tr("Cancel acquisition (Esc)"));
+    cancelShortcut_=new QShortcut(QKeySequence(Qt::Key_Escape),this);
+    cancelShortcut_->setAutoRepeat(false);
+    connect(cancelShortcut_,&QShortcut::activated,cancel_,&QPushButton::click);
     retry_=new QPushButton(tr("Retry saving"),panel);
     retry_->setObjectName("retrySave");
     discard_=new QPushButton(tr("Discard unsaved page"),panel);
     discard_->setObjectName("discardPage");
     for(auto* b:{cancel_,retry_,discard_}) right->addWidget(b);
     connect(cancel_,&QPushButton::clicked,this,[this]{
-        if(state_==State::Scanning){
+        if(state_==State::Scanning && !cancelRequested_ && !closing_ && !modalOpen_){
             cancelRequested_=true;
             worker_->cancel();
             activity(tr("Cancelling…"));
@@ -419,6 +426,8 @@ void MainWindow::showPreferences() {
     scanForm->addRow(tr("Black and white threshold"),threshold);
     layout->addWidget(scan);
     auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel|QDialogButtonBox::RestoreDefaults,&dialog);
+    // Keep cancellation artwork consistent even if the platform hides dialog button icons.
+    buttons->button(QDialogButtonBox::Cancel)->setIcon(cancel_->icon());
     layout->addWidget(buttons);
     connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
     connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
@@ -532,7 +541,12 @@ void MainWindow::updateControls() {
     view_->setCropEditable(ready);
     for(auto* action:scanActions_) action->setEnabled(ready);
     deleteAction_->setEnabled(ready && lastPageEligible_);
-    cancel_->setEnabled(state_==State::Scanning && !cancelRequested_ && !closing_);
+    const bool acquiring = state_==State::Scanning;
+    const bool canCancel = acquiring && !cancelRequested_ && !closing_ && !modalOpen_;
+    cancel_->setText(cancelRequested_ && acquiring ? tr("Cancelling…") : tr("Cancel scan"));
+    cancel_->setVisible(acquiring);
+    cancel_->setEnabled(canCancel);
+    cancelShortcut_->setEnabled(canCancel);
     retry_->setVisible(state_==State::SaveFailed);
     discard_->setVisible(state_==State::SaveFailed);
     settingsAction_->setEnabled(ready);

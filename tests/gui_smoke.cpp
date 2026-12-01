@@ -166,6 +166,10 @@ int main(int argc,char** argv) try {
     require(window.isVisible() && exit.isEmpty(), "Main window did not open after connection");
     require(!imageView->hasCachedImage(), "Startup acquired an image");
     require(spinnerIdle(),"Incorrect idle progress");
+    require(!cancel->isVisible() && !cancel->isEnabled() && cancel->text()=="Cancel scan" &&
+            !cancel->icon().pixmap(cancel->iconSize()).isNull(), "Idle cancellation button or missing artwork");
+    QTest::keyClick(&window,Qt::Key_Escape);
+    require(color->isEnabled() && !cancel->isVisible(), "Escape affected idle state");
     auto* browse=widget<QPushButton>(window,"chooseOutputFolder");
     require(browse->text().isEmpty() && !browse->toolTip().isEmpty() &&
             !browse->accessibleName().isEmpty() && !browse->icon().pixmap(20,20).isNull() &&
@@ -236,7 +240,7 @@ int main(int argc,char** argv) try {
         require(!color->isEnabled() && !gray->isEnabled() && !bw->isEnabled() &&
                 !preview->isEnabled() && !remove->isEnabled() && !preferences->isEnabled() &&
                 !rotateLeft->isEnabled() && toolbarButton(window,"zoomIn")->isEnabled(), "Incorrect commands during successful return");
-        require(spinnerActive() && imageView->hasCachedImage() && info->text().contains("scan_0001.png"),
+        require(!cancel->isVisible() && !cancel->isEnabled() && spinnerActive() && imageView->hasCachedImage() && info->text().contains("scan_0001.png"),
                 "Successful return lost spinner or committed page");
         const auto returnFrame=activity->grab().toImage();
         until([&]{return activity->grab().toImage()!=returnFrame;}, "Spinner did not animate during return", 2000);
@@ -249,7 +253,7 @@ int main(int argc,char** argv) try {
         const int beforePreview = busyReads.load();
         preview->click();
         until([&]{return isPreview() && busyReads.load() > beforePreview;}, "Preview did not enter busy interlock");
-        require(!color->isEnabled() && !preview->isEnabled() && spinnerActive() && next()==2, "Preview return interlock or numbering");
+        require(!cancel->isVisible() && !cancel->isEnabled() && !color->isEnabled() && !preview->isEnabled() && spinnerActive() && next()==2, "Preview return interlock or numbering");
         requireZoomEnabled(false);
         holdBusy.store(false);
         until([&]{return color->isEnabled();}, "Preview interlock did not clear");
@@ -289,7 +293,7 @@ int main(int argc,char** argv) try {
         color->click();
         require(spinnerActive() && info->text().startsWith("Scanning"), "No preparation activity");
         until([&]{return info->text().endsWith('%');},"No display before EOF");
-        require(cancel->isEnabled() && spinnerActive() && next()==1,"Progress committed a page or hid cancellation");
+        require(cancel->isVisible() && cancel->isEnabled() && cancel->text()=="Cancel scan" && spinnerActive() && next()==1,"Progress committed a page or hid cancellation");
         if (quarter) require(info->text().contains("p%1_%3_0001.png") &&
                              info->text().endsWith('%') && !info->text().endsWith("%2%"),
                              "Progress replaced a literal filename placeholder");
@@ -337,14 +341,14 @@ int main(int argc,char** argv) try {
         holdBusy.store(true);
         const int beforeCancel = busyReads.load();
         cancel->click();
-        require(spinnerActive(), "Spinner stopped at cancellation request");
+        require(cancel->isVisible() && !cancel->isEnabled() && cancel->text()=="Cancelling…" && spinnerActive(), "Incorrect cancellation request UI");
         release();
         until([&]{return busyReads.load()>beforeCancel;}, "Cancelled scan did not enter return interlock");
-        require(spinnerActive() && !color->isEnabled() && info->text()==metadata,
+        require(!cancel->isVisible() && !cancel->isEnabled() && spinnerActive() && !color->isEnabled() && info->text()==metadata,
                 "Cancellation return lost spinner, interlock or restored metadata");
         holdBusy.store(false);
         until([&]{return color->isEnabled();},"Progressive cancellation did not finish");
-        require(spinnerIdle(), "Spinner continued after cancellation release");
+        require(!cancel->isVisible() && !cancel->isEnabled() && cancel->text()=="Cancel scan" && spinnerIdle(), "Cancellation UI not reset after release");
         require(next()==2 && info->text()==metadata && !isPreview() &&
                 view->grab().toImage()==previous,"Cancellation did not restore cached view");
         require(!window.findChild<QMessageBox*>("operationError"),"Unexpected cancellation error");
@@ -361,8 +365,13 @@ int main(int argc,char** argv) try {
         require(QFile::remove(gate),"Reset cancelled preview gate");
         preview->click();
         until([&]{return info->text().endsWith('%');},"No partial preview before cancel");
-        cancel->click(); release();
+        require(cancel->isVisible() && cancel->isEnabled(),"Preview cancellation not visible");
+        QTest::keyClick(&window,Qt::Key_Escape);
+        until([&]{return !cancel->isEnabled();},"Escape did not request cancellation");
+        require(cancel->isVisible() && cancel->text()=="Cancelling…", "Preview cancellation state");
+        release();
         until([&]{return color->isEnabled();},"Partial preview cancellation failed");
+        require(!cancel->isVisible() && !cancel->isEnabled(), "Cancel remained after preview cancellation");
         require(selectedCrop()==cropBefore && info->text()==previewInfo && view->grab().toImage()==previewImage && next()==2,
                 "Partial preview cancellation lost previous selection or view");
         std::cout<<"Progressive page and preview before EOF, cancellation and cache restoration passed\n";
@@ -381,7 +390,9 @@ int main(int argc,char** argv) try {
         widget<QComboBox>(window,"dpi1")->setEditText("600");
         gray->click();
         until([&]{return info->text().startsWith("Saving");}, "Did not observe save in progress");
-        require(spinnerActive(), "Spinner stopped during saving");
+        require(!cancel->isVisible() && !cancel->isEnabled() && spinnerActive(), "Incorrect saving controls");
+        QTest::keyClick(&window,Qt::Key_Escape);
+        require(!cancel->isVisible(), "Escape exposed cancellation during saving");
         window.close();
         until([&]{return !window.isVisible() && !exit.isEmpty();}, "Close during save failed");
         require(exit.size()==1 && exit.at(0).at(0).toInt()==0, "Normal shutdown exit code");
@@ -479,16 +490,27 @@ int main(int argc,char** argv) try {
             }
         }
         // Preferences are transactional and never start an acquisition.
+        bool matchingCancelIcon=false;
         auto editPreferences=[&](bool accept,int digits,int quality,int threshold){
-            QTimer::singleShot(0,&window,[&window,accept,digits,quality,threshold]{
+            matchingCancelIcon=false;
+            QTimer::singleShot(0,&window,[&window,cancel,&matchingCancelIcon,accept,digits,quality,threshold]{
                 auto* dialog=window.findChild<QDialog*>();
                 if(!dialog) return;
+                auto* buttons=dialog->findChild<QDialogButtonBox*>();
+                auto* preferenceCancel=buttons ? buttons->button(QDialogButtonBox::Cancel) : nullptr;
+                if(preferenceCancel) {
+                    const auto size=preferenceCancel->iconSize();
+                    const auto expected=preferenceCancel->icon().pixmap(size);
+                    matchingCancelIcon=!expected.isNull() && cancel->iconSize()==size &&
+                        cancel->icon().pixmap(size).toImage()==expected.toImage();
+                }
                 dialog->findChild<QSpinBox*>("preferenceDigits")->setValue(digits);
                 dialog->findChild<QSpinBox*>("preferenceQuality")->setValue(quality);
                 dialog->findChild<QSpinBox*>("preferenceThreshold")->setValue(threshold);
                 if(accept) dialog->accept(); else dialog->reject();
             });
             preferences->click();
+            require(matchingCancelIcon,"Scan and Preferences cancel icons differ");
         };
         editPreferences(false,5,70,100);
         require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95,"Cancelled preferences changed settings");
@@ -658,7 +680,7 @@ int main(int argc,char** argv) try {
         until([&]{return info->text().contains("scan_0001.png");}, "Output path not prepared");
         require(QDir().rmdir(failure),"Cannot remove fixture directory");
         until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Save failure did not show error dialog");
-        require(spinnerIdle() && retry->isVisible(),"Save error did not retain page or hide progress");
+        require(!cancel->isVisible() && !cancel->isEnabled() && spinnerIdle() && retry->isVisible(),"Save error did not retain page or hide progress/cancel");
         window.findChild<QMessageBox*>("operationError")->accept();
         require(next()==1 && !color->isEnabled(),"Save error advanced number or enabled scan");
         require(QDir().mkpath(failure),"Cannot repair failure fixture"); retry->click();

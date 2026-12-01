@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 1 December 2026 — version 0.1.29.** Read this first;
+**Current as of 1 December 2026 — version 0.1.30.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -42,8 +42,12 @@ until backend release. See the architecture document for thread contracts.
   is set before creating windows; optional
   CMake installation also installs its desktop launcher and SVG/PNG artwork.
   The right panel groups the three mode resolutions under Scan resolution (dpi),
-  without repeating units in each label. It also holds output settings, Cancel and
-  conditional save retry/discard. A square folder icon opens the destination
+  without repeating units in each label. It also holds output settings, conditional
+  Cancel and save retry/discard. Cancel scan appears only during acquisition
+  (preview or final scan, including preparation), with normal button styling,
+  the standard Qt Cancel icon shared with Preferences and an Esc shortcut.
+  After a cancellation request, it is disabled and reads Cancelling… until
+  the acquisition result arrives. It is hidden during saving and return. A square folder icon opens the destination
   chooser and leaves more width for the editable path. Preview acquires the whole platen in color
   at 100 dpi without consuming a number. Successful preview resets and
   persists a full-area rectangle; edit it in millimeters via the image.
@@ -91,6 +95,16 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.30 Release build and all five CTest suites passed on 1 December 2026
+  (25.00 s, Debian 13 / Qt 6.8.2, 17 isolated driver simulation scenarios).
+  Appearance regression checks the normal Cancel palette, distinct destructive
+  Discard palette. GUI regression also compares the scan and Preferences Cancel icons.
+  GUI regression checks cancellation visibility at idle, during progressive
+  page/preview acquisition, after cancellation request, during saving and
+  backend return, and after save failure. Esc cancels a blocked preview and
+  does not cancel during saving or idle. No physical or Cinnamon visual
+  validation was performed.
 
 - 0.1.29 icon refinement: the SVG and 96 px PNG use a flat side profile
   with a thin white document outlined in muted gray, clear of the lid.

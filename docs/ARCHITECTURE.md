@@ -29,7 +29,10 @@ all hardware operations and scanner recovery.
   quarter-turns, preview acquisition, scan modes, deletion and preferences. `updateControls()` remains the single
   source of their eligibility. The supplied SVG artwork and raster fallbacks
   are embedded through Qt resources. The right panel contains scan/output
-  settings, Cancel and save recovery; the compact directory chooser uses the
+  settings, conditional Cancel and save recovery. `updateControls()` shows
+  Cancel only in Scanning, updates its label while cancellation is pending,
+  and enables a window-local Esc shortcut only when the button is enabled.
+  The compact directory chooser uses the
   same embedded SVG/PNG icon loader as the toolbar. The three mode labels share
   the Scan resolution (dpi) group title. The application icon is embedded and
   applied at startup by `Appearance`. No cached-view switches or full-area reset. `ActivitySpinner` is a 64-logical-pixel

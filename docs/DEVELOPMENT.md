@@ -53,6 +53,15 @@ hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
 
+The 0.1.30 Release build and all five CTest suites passed on 1 December
+2026 (25.00 s; same environment and 17 simulation scenarios). Appearance
+tests verify the standard Cancel button palette and distinct Discard styling.
+GUI tests verify the same standard Qt Cancel icon and size as Preferences, and
+check the contextual cancellation button, its pending label and disabled
+state, Escape cancellation of a progressive preview, and absence of the
+button at idle, during saving and backend return, and on save failure.
+No physical scanner or Cinnamon visual validation was performed.
+
 The 0.1.29 Release build and all five CTest suites passed on 1 December
 2026 (25.08 s; same environment and 17 simulation scenarios). The appearance
 suite checks the embedded application icon at 16, 24, 32, 48 and 96 px,

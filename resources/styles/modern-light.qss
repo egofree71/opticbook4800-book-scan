@@ -119,12 +119,12 @@ QPushButton#chooseOutputFolder { padding: 2px; }
 QPushButton:hover { background-color: #e7eff7; }
 QPushButton:pressed { background-color: #d6e9fa; color: #173b59; }
 QPushButton:focus { border-color: #2478b9; }
-QPushButton#cancelScan:enabled, QPushButton#discardPage:enabled {
+QPushButton#discardPage:enabled {
     color: #a33b3b;
     background-color: #fcebec;
     border-color: #a33b3b;
 }
-QPushButton#cancelScan:enabled:hover, QPushButton#discardPage:enabled:hover {
+QPushButton#discardPage:enabled:hover {
     background-color: #e7eff7;
 }
 QPushButton:disabled {

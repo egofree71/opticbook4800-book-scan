@@ -10,6 +10,7 @@
 #include <QWidget>
 #include <QRegularExpression>
 #include <QSpinBox>
+#include <QPushButton>
 #include <QStyleOptionSpinBox>
 #include <QTemporaryDir>
 #include <QDir>
@@ -53,6 +54,17 @@ int main(int argc, char** argv) try {
         ++count;
     }
     require(count == 5, "Unexpected number of arrow resources");
+    // Cancel uses the ordinary button palette; discarding a page remains destructive.
+    QPushButton normal("Normal"), cancel("Cancel scan"), discard("Discard unsaved page");
+    cancel.setObjectName("cancelScan");
+    discard.setObjectName("discardPage");
+    for (auto* button : {&normal, &cancel, &discard}) button->ensurePolished();
+    for (auto role : {QPalette::Button, QPalette::ButtonText}) {
+        require(cancel.palette().color(role) == normal.palette().color(role),
+                "Cancel does not use the ordinary button palette");
+        require(discard.palette().color(role) != normal.palette().color(role),
+                "Discard lost its destructive palette");
+    }
     TestSpinBox spin;
     spin.setRange(0, 10);
     spin.setValue(5);

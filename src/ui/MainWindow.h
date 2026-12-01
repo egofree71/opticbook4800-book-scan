@@ -6,7 +6,7 @@
 #include <QTimer>
 #include <QSettings>
 #include <array>
-class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
+class QShortcut; class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
 namespace book {
 class ActivitySpinner;
 /**
@@ -161,6 +161,7 @@ private:
     QLineEdit *folder_, *prefix_;
     QComboBox *format_, *rotation_;
     QPushButton *cancel_, *retry_, *discard_;
+    QShortcut* cancelShortcut_; ///< Enabled only while an acquisition can be cancelled.
     std::array<QAction*,3> scanActions_{};
     QLabel *info_;
 };
