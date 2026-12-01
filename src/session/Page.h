@@ -41,13 +41,15 @@ void rotateImage(QImage& image, int degrees);
  * @throws std::invalid_argument On invalid output settings.
  */
 QString pagePath(const QString& folder, const QString& prefix, int digits, int number, const QString& format);
-/** Return one past the highest numbered image for an exact prefix in the folder.
- * Recognizes PNG, JPEG and TIFF regardless of extension case or number width.
+/** Return one past the highest numbered image for an exact prefix and format in the folder.
+ * @param format Lowercase png, jpg or tif; jpg/jpeg and tif/tiff are equivalent.
+ * Matches extensions regardless of case or number width.
+ * @throws std::invalid_argument For an unsupported format.
  * Matches only decimal suffixes after the exact prefix; ignores temporary files.
  * Returns 1 if no match exists (also for a missing folder), or 999999998
  * as the reserved exhaustion sentinel. This does not reserve a filename.
  */
-int discoverNextNumber(const QString& folder, const QString& prefix);
+int discoverNextNumber(const QString& folder, const QString& prefix, const QString& format);
 /// Output settings captured by value for one acquisition.
 struct OutputSettings {
     QString folder, prefix, format; ///< Destination, filename prefix and lowercase encoder name.

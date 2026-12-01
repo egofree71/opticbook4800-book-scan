@@ -32,7 +32,10 @@ startup fails, acknowledge the error, resolve the cause and restart the applicat
 
 1. Choose a destination folder, prefix, format,
    rotation and the resolution for each acquisition mode. The next number
-   is discovered automatically before each scan from existing files with that prefix.
+   is discovered automatically before each scan from existing files with that
+   prefix and format. PNG, JPEG and TIFF have independent sequences; switching
+   back to a format resumes its sequence. JPEG and TIFF extension aliases
+   are recognized, regardless of case.
 2. Select **Acquire preview** (the eye icon in the toolbar) to acquire the entire platen in color at 100 dpi.
    Each successful preview resets the selection to the entire platen. Move or resize the single rectangle as needed.
    Its dimensions in millimeters appear in the footer. The selection is reused across subsequent scans and restarts until a new preview succeeds.
@@ -91,7 +94,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.24**. All three editable resolution lists offer
+The current version is **0.1.25**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 See [project state](docs/PROJECT_STATE.md), [requirements](docs/REQUIREMENTS.md),
 [architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md)

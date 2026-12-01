@@ -90,12 +90,14 @@ QString pagePath(const QString& folder, const QString& prefix, int digits, int n
         (format!="png" && format!="jpg" && format!="tif")) throw std::invalid_argument("Invalid output settings");
     return QDir(folder).absoluteFilePath(prefix+QString::number(number).rightJustified(digits,'0')+'.'+format);
 }
-int discoverNextNumber(const QString& folder, const QString& prefix) {
+int discoverNextNumber(const QString& folder, const QString& prefix, const QString& format) {
+    if (format != "png" && format != "jpg" && format != "tif")
+        throw std::invalid_argument("Invalid output format");
     if (folder.isEmpty() || !QDir(folder).exists()) return 1;
     constexpr int limit = 999999998;
     int highest = 0;
-    // Include hidden/system entries and recognize all output extensions so
-    // changing format or number width cannot silently restart a sequence.
+    // Include hidden/system entries and equivalent extensions so changing
+    // number width or extension spelling cannot restart a format sequence.
     QDirIterator files(folder, QDir::Files | QDir::Hidden | QDir::System);
     while (files.hasNext()) {
         files.next();
@@ -104,8 +106,8 @@ int discoverNextNumber(const QString& folder, const QString& prefix) {
         const auto dot = name.lastIndexOf('.');
         if (dot <= prefix.size()) continue;
         const QString extension = name.mid(dot + 1).toLower();
-        if (extension != "png" && extension != "jpg" && extension != "jpeg" &&
-            extension != "tif" && extension != "tiff") continue;
+        if (extension != format && !(format == "jpg" && extension == "jpeg") &&
+            !(format == "tif" && extension == "tiff")) continue;
         const QString number = name.mid(prefix.size(), dot - prefix.size());
         if (!std::all_of(number.cbegin(), number.cend(), [](QChar c) {
             return c >= QChar('0') && c <= QChar('9');
@@ -123,7 +125,7 @@ int discoverNextNumber(const QString& folder, const QString& prefix) {
 }
 PageDestination preparePage(const OutputSettings& output) {
     if (!QFileInfo(output.folder).isDir()) throw std::runtime_error("Destination folder does not exist");
-    const int next = discoverNextNumber(output.folder, output.prefix);
+    const int next = discoverNextNumber(output.folder, output.prefix, output.format);
     if (next >= 999999998) throw std::runtime_error("Page number limit reached");
     const auto path = pagePath(output.folder, output.prefix, output.digits, next, output.format);
     if (QFileInfo::exists(path)) throw std::runtime_error("Destination file already exists; retry the scan");

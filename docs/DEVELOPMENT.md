@@ -30,7 +30,7 @@ ctest --test-dir build --output-on-failure
 The default CTest suite is independent of scanner hardware. Display sampling
 tests exercise RGB, Gray and packed mono, bounded dimensions, immutable
 snapshots and all rotation policies against full-resolution output. It also covers
-frame conversion, rotation and metadata, last-page deletion, Unix permissions and next-number discovery across prefixes, formats and widths, path validation, file encoding and no-replace publication,
+frame conversion, rotation and metadata, last-page deletion, Unix permissions and format-specific next-number discovery across prefixes, extension aliases, case and widths, path validation, file encoding and no-replace publication,
 including simultaneous attempts to publish the same path. Manual replacement
 tests cover repeated rotations, replacement of externally changed pages, missing/non-regular targets and preserving the original
 file if encoding fails.
@@ -47,6 +47,16 @@ and the offscreen Qt platform. The simulation backend cannot operate USB
 hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
+
+The 0.1.25 Release build and all four CTest suites passed on 1 December
+2026 (25.15 s; GCC 14.2, Qt 6.8.2, Debian 13, libsane 1.2.1), including
+all 17 integration scenarios against the `interruptible-restart` simulation.
+The new numbering tests cover independent PNG/JPEG/TIFF sequences, mixed
+widths and case-insensitive extension aliases, format-specific exhaustion,
+prepared destinations, rotation parity and deletion. The GUI workflow
+switches from PNG to JPEG and back, checks actual saved JPEG files, resumes
+numbering and verifies deletion and same-number rescan in the JPEG sequence.
+JPEG and TIFF encoding round trips passed. No hardware was used.
 
 The 0.1.24 Release build and all three standalone CTest suites passed
 on 1 December 2026 (GCC 14.2, Qt 6.8.2, Debian 13). `appearance_tests`

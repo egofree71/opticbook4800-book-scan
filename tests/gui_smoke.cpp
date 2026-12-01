@@ -131,7 +131,8 @@ int main(int argc,char** argv) try {
     auto* cancel=widget<QPushButton>(window,"cancelScan"); auto* retry=widget<QPushButton>(window,"retrySave");
     require(!window.findChild<QSpinBox*>("nextNumber"),"Manual number field still present"); auto* folder=widget<QLineEdit>(window,"outputFolder");
     auto* prefix=widget<QLineEdit>(window,"outputPrefix");
-    auto next=[&]{return book::discoverNextNumber(folder->text(),prefix->text());};
+    auto* format=widget<QComboBox>(window,"outputFormat");
+    auto next=[&]{return book::discoverNextNumber(folder->text(),prefix->text(),format->currentData().toString());};
     auto* activity=widget<QWidget>(window,"activitySpinner");
     auto* animation=activity->findChild<QTimer*>();
     require(animation && activity->size()==QSize(64,64) &&
@@ -540,6 +541,27 @@ int main(int argc,char** argv) try {
         color->click(); until([&]{return QFile::exists(file(9)) && color->isEnabled();},"External file not discovered");
         require(QImage(file(1))==first && QImage(file(8))==first && !QFile::exists(file(4)),"Existing file overwritten or stale counter used");
         remove->click(); until([&]{return !QFile::exists(file(9)) && color->isEnabled();},"Delete after external file failed");
+        // Switching encoders starts or resumes only that encoder's sequence.
+        const auto jpeg1=QDir(output).filePath("scan_0001.jpg");
+        const auto jpeg2=QDir(output).filePath("scan_0002.jpg");
+        format->setCurrentIndex(format->findData("jpg"));
+        require(next()==1 && !remove->isEnabled(),"New format did not reset numbering or eligibility");
+        color->click();
+        until([&]{return QFile::exists(jpeg1) && color->isEnabled();},"First JPEG not saved");
+        require(!QImage(jpeg1).isNull() && next()==2,"Invalid first JPEG or next number");
+        format->setCurrentIndex(format->findData("png"));
+        require(next()==9 && !remove->isEnabled(),"PNG sequence or deletion eligibility not restored");
+        format->setCurrentIndex(format->findData("jpg"));
+        require(next()==2 && !remove->isEnabled(),"JPEG sequence not resumed");
+        color->click();
+        until([&]{return QFile::exists(jpeg2) && color->isEnabled();},"Second JPEG not saved");
+        remove->click();
+        until([&]{return !QFile::exists(jpeg2) && color->isEnabled();},"JPEG deletion failed");
+        require(next()==2 && QFile::exists(jpeg1) && QImage(file(8))==first,"JPEG deletion affected other pages");
+        color->click();
+        until([&]{return QFile::exists(jpeg2) && color->isEnabled();},"JPEG rescan did not reuse number");
+        format->setCurrentIndex(format->findData("png"));
+        require(next()==9 && !remove->isEnabled(),"JPEG rescan affected PNG sequence");
         prefix->setText("book_"); require(next()==1 && !remove->isEnabled(),"New prefix did not reset numbering");
         require(colorDpi->isEditable() && colorDpi->findText("600")>=0,"Resolution presets missing");
         colorDpi->setEditText("325"); color->click();

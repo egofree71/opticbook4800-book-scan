@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 1 December 2026 — version 0.1.24.** Read this first;
+**Current as of 1 December 2026 — version 0.1.25.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -51,7 +51,9 @@ until backend release. See the architecture document for thread contracts.
   QSettings. No acquisition while changing settings.
 - Scan via toolbar or physical buttons. Before each final acquisition,
   discover the next number from the highest suffix matching the exact
-  prefix across PNG/JPEG/TIFF and number widths. No manual number field;
+  prefix and selected format across number widths and extension case. PNG, JPEG
+  and TIFF have independent sequences (jpg/jpeg and tif/tiff are equivalent).
+  Switching back resumes the corresponding sequence. No manual number field;
   do not fill gaps or overwrite a file. Retry keeps the prepared path.
   Rotation parity follows that number; modes are none, ±90°, 180° odd/even.
 - Each successful page is displayed and saved automatically. Manual 90°
@@ -80,6 +82,14 @@ until backend release. See the architecture document for thread contracts.
 
 ## Validation and evidence
 
+- 0.1.25 Release build and all four CTest suites passed on 1 December 2026
+  (25.15 s; GCC 14.2, Qt 6.8.2, Debian 13, libsane 1.2.1). The full
+  integration suite ran with the `interruptible-restart` simulation backend.
+  Numbering tests cover format isolation, case-insensitive extension aliases,
+  mixed number widths, exhaustion, rotation parity and deletion. GUI tests
+  cover switching between PNG and JPEG, actual JPEG saves, resuming sequences
+  and deleting/rescanning a JPEG without affecting PNG files. JPEG and TIFF
+  encoding round trips passed. No new physical test was performed.
 - 0.1.24 Release build passed on Debian 13 with Qt 6.8.2. All three
   standalone CTest suites passed, including the new embedded appearance test
   (resource decoding from an empty working directory, spin-box clicks and

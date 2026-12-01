@@ -114,6 +114,13 @@ save-discard fallback. The previous view remains available during acquisition
 for cancellation and error recovery. High-resolution memory and redraw performance
 must be checked on the target hardware.
 
+Before each final acquisition, the worker resolves the next number from the
+highest numeric suffix for the exact destination folder, prefix and selected
+format, independent of number width and extension case. JPEG and TIFF aliases
+are grouped within their respective formats. No counter is persisted; switching
+formats or deleting a page needs no separate counter update. Save retries retain
+the prepared path and orientation.
+
 The writer encodes into a temporary file in the destination directory,
 flushes it, and publishes with Linux `renameat2(RENAME_NOREPLACE)` or a
 hard-link fallback. Either primitive rejects a concurrently created target.

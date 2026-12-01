@@ -46,19 +46,43 @@ int main(int argc,char** argv) try {
         require(image.size()==QSize(5,3) && image.pixel(0,0)==first,"90 degree inverse");
     }
     QTemporaryDir dir; require(dir.isValid(),"Temporary directory");
-    require(discoverNextNumber(dir.path(),"book_")==1,"Empty folder number discovery");
-    // Names alone determine the sequence: mixed widths/formats, other
-    // prefixes and non-image/partial names test inclusion and rejection.
-    for(const auto* name:{"scan_0001.png","book_0002.png","book_0005.JPG","book_12.tiff",
-                          "book_999.pdf","book_999.png.partial","book_99x.png","book_other_99.png"}) {
+    require(discoverNextNumber(dir.path(),"book_","png")==1,"Empty folder number discovery");
+    // Synthetic names exercise format isolation, equivalent extensions, mixed
+    // widths, exact prefixes and rejection of non-image/partial names.
+    for(const auto* name:{"scan_0001.png","book_0002.png","book_3.PNG","book_0005.JPG","book_7.JpEg",
+                          "book_12.tiff","book_0009.TIF","book_999.pdf","book_999.png.partial",
+                          "book_99x.png","book_other_99.png","only_3.jpg"}) {
         QFile fixture(dir.filePath(name)); require(fixture.open(QIODevice::WriteOnly),"Number discovery fixture");
     }
-    require(discoverNextNumber(dir.path(),"book_")==13,"Highest matching image number across formats and widths");
-    require(discoverNextNumber(dir.path(),"scan_")==2,"Independent prefix numbering");
-    require(discoverNextNumber(dir.path(),"new_")==1,"New prefix must start at one");
-    require(discoverNextNumber(dir.filePath("missing"),"book_")==1,"Missing folder must start at one");
+    require(discoverNextNumber(dir.path(),"book_","png")==4,"PNG sequence across widths and case");
+    require(discoverNextNumber(dir.path(),"book_","jpg")==8,"JPEG aliases and case");
+    require(discoverNextNumber(dir.path(),"book_","tif")==13,"TIFF aliases and case");
+    require(discoverNextNumber(dir.path(),"scan_","png")==2,"Independent prefix numbering");
+    require(discoverNextNumber(dir.path(),"new_","png")==1,"New prefix must start at one");
+    require(discoverNextNumber(dir.path(),"only_","png")==1,"New format must start at one");
+    require(discoverNextNumber(dir.filePath("missing"),"book_","png")==1,"Missing folder must start at one");
     { QFile oversized(dir.filePath("limit_999999999999999999999.png")); require(oversized.open(QIODevice::WriteOnly),"Oversized fixture"); }
-    require(discoverNextNumber(dir.path(),"limit_")==999999998,"Number exhaustion must not overflow");
+    require(discoverNextNumber(dir.path(),"limit_","png")==999999998,"Number exhaustion must not overflow");
+    require(discoverNextNumber(dir.path(),"limit_","jpg")==1,"Exhaustion must not affect other formats");
+    bool invalidFormat=false;
+    try { discoverNextNumber(dir.path(),"book_","bmp"); } catch(const std::invalid_argument&) { invalidFormat=true; }
+    require(invalidFormat,"Unsupported format accepted");
+    // The prepared destination also determines alternating rotation.
+    OutputSettings output{dir.path(),"book_","png",4};
+    const auto png=preparePage(output);
+    output.format="jpg";
+    const auto jpeg=preparePage(output);
+    output.format="tif";
+    const auto tiff=preparePage(output);
+    require(png.number==4 && png.path.endsWith("book_0004.png") &&
+            jpeg.number==8 && jpeg.path.endsWith("book_0008.jpg") &&
+            tiff.number==13 && tiff.path.endsWith("book_0013.tif"),"Prepared format-specific destination");
+    require(rotationDegrees(Rotation::Odd,png.number)==0 && rotationDegrees(Rotation::Odd,tiff.number)==180,
+            "Rotation must follow format-specific number");
+    removePage(dir.filePath("book_7.JpEg"));
+    output.format="jpg";
+    require(preparePage(output).number==6 && discoverNextNumber(dir.path(),"book_","png")==4,
+            "Deletion must affect only the corresponding format");
     const auto path=pagePath(dir.path(),"scan_",4,43,"png"); require(path.endsWith("scan_0043.png"),"Filename");
     QImage image(12,9,QImage::Format_RGB888); image.fill(Qt::red); image.setDotsPerMeterX(11811); image.setDotsPerMeterY(11811);
     savePage(image,path,"png",95); QImage loaded(path); require(!loaded.isNull() && loaded.pixelColor(0,0)==Qt::red,"Saved image incorrect");
@@ -112,7 +136,6 @@ int main(int argc,char** argv) try {
         require(QImage(target).size()==image.size(),"Optional image format round trip");
         std::cout<<"Format "<<format.toStdString()<<" passed\n";
     }
-    require(preparePage({dir.path(), "book_", "png", 4}).number == 13, "Prepared output number");
     if (formats.contains("tif") || formats.contains("tiff")) {
         // Synthetic uniform pixels make lossless compression observable;
         // this size ratio is not a benchmark for real book images.
