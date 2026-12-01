@@ -1,0 +1,156 @@
+/* OpticBook 4800 Scanner — modern-light
+ * Default application appearance. Arrow images are embedded Qt resources.
+ * Intended to be used with the Fusion base style.
+ */
+QMainWindow, QDialog {
+    background-color: #f2f5f8;
+    color: #243343;
+}
+QLabel, QCheckBox, QRadioButton { color: #243343; }
+QLabel:disabled, QCheckBox:disabled, QRadioButton:disabled { color: #758393; }
+QGroupBox {
+    color: #243343;
+    font-weight: 600;
+    background-color: #ffffff;
+    border: 1px solid #d7dfe7;
+    border-radius: 8px;
+    margin-top: 23px;
+    padding: 8px 2px 4px 2px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 0px;
+    top: 2px;
+    padding: 0 2px;
+    color: #243343;
+}
+QGroupBox QLabel, QGroupBox QLineEdit, QGroupBox QComboBox,
+QGroupBox QSpinBox, QGroupBox QPushButton { font-weight: normal; }
+QLineEdit, QComboBox, QSpinBox {
+    background-color: #ffffff;
+    color: #243343;
+    border: 1px solid #b8c6d4;
+    border-radius: 5px;
+    padding: 3px 6px;
+    min-height: 19px;
+    selection-background-color: #d6e9fa;
+    selection-color: #173b59;
+}
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover { border-color: #506275; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: #2478b9; }
+QComboBox QLineEdit, QSpinBox QLineEdit {
+    background: transparent;
+    border: none;
+    padding: 0;
+    min-height: 0px;
+}
+/* Spin-box controls need explicit arrows when the frame is styled. */
+QSpinBox { padding-right: 25px; }
+QSpinBox::up-button, QSpinBox::down-button {
+    subcontrol-origin: border;
+    width: 21px;
+    background-color: #f3f6f9;
+    border-left: 1px solid #b8c6d4;
+}
+QSpinBox::up-button {
+    subcontrol-position: top right;
+    border-top: 1px solid #b8c6d4;
+    border-right: 1px solid #b8c6d4;
+    border-top-right-radius: 5px;
+}
+QSpinBox::down-button {
+    subcontrol-position: bottom right;
+    border-bottom: 1px solid #b8c6d4;
+    border-right: 1px solid #b8c6d4;
+    border-bottom-right-radius: 5px;
+    border-top: 1px solid #d7dfe7;
+}
+QSpinBox::up-button:hover:enabled, QSpinBox::down-button:hover:enabled {
+    background-color: #e0ebf5;
+}
+QSpinBox::up-button:pressed, QSpinBox::down-button:pressed {
+    background-color: #d6e9fa;
+}
+QSpinBox::up-button:disabled, QSpinBox::down-button:disabled,
+QSpinBox::up-button:off, QSpinBox::down-button:off {
+    background-color: #e9edf1;
+}
+QSpinBox::up-arrow { image: url(:/styles/arrow-up-light.png); width: 12px; height: 10px; }
+QSpinBox::down-arrow { image: url(:/styles/arrow-down-light.png); width: 12px; height: 10px; }
+QSpinBox::up-arrow:disabled, QSpinBox::up-arrow:off { image: url(:/styles/arrow-up-disabled.png); }
+QSpinBox::down-arrow:disabled, QSpinBox::down-arrow:off { image: url(:/styles/arrow-down-disabled.png); }
+
+QComboBox { padding-right: 24px; }
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 20px;
+    border: none;
+    background: transparent;
+}
+QComboBox::down-arrow {
+    image: url(:/styles/arrow-light.png);
+    width: 12px;
+    height: 12px;
+}
+QComboBox QAbstractItemView {
+    background-color: #ffffff;
+    color: #243343;
+    border: 1px solid #b8c6d4;
+    selection-background-color: #d6e9fa;
+    selection-color: #173b59;
+    outline: 0;
+}
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {
+    background-color: #e9edf1;
+    color: #758393;
+    border-color: #d7dfe7;
+}
+QPushButton {
+    background-color: #f3f6f9;
+    color: #243343;
+    border: 1px solid #b8c6d4;
+    border-radius: 6px;
+    padding: 4px 10px;
+    min-height: 19px;
+}
+QPushButton:hover { background-color: #e7eff7; }
+QPushButton:pressed { background-color: #d6e9fa; color: #173b59; }
+QPushButton:focus { border-color: #2478b9; }
+QPushButton#cancelScan:enabled, QPushButton#discardPage:enabled {
+    color: #a33b3b;
+    background-color: #fcebec;
+    border-color: #a33b3b;
+}
+QPushButton#cancelScan:enabled:hover, QPushButton#discardPage:enabled:hover {
+    background-color: #e7eff7;
+}
+QPushButton:disabled {
+    background-color: #e9edf1;
+    color: #758393;
+    border-color: #d7dfe7;
+}
+/* Existing icons were drawn for a light toolbar. Preserve their contrast. */
+QToolBar#mainToolbar {
+    background-color: #f8fafc;
+    border: none;
+    border-bottom: 1px solid #cbd5df;
+    spacing: 3px;
+    padding: 3px 5px;
+}
+QToolBar#mainToolbar QToolButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 2px;
+}
+QToolBar#mainToolbar QToolButton:hover:enabled { background: #e2edf7; border-color: #c7dbea; }
+QToolBar#mainToolbar QToolButton:pressed:enabled { background: #cde2f4; }
+QToolBar#mainToolbar QToolButton:focus { border-color: #2478b9; }
+QToolBar#mainToolbar::separator { background-color: #d6dfe7; width: 1px; margin: 6px 4px; }
+QSplitter::handle { background: #d7dfe7; }
+QSplitter::handle:hover { background: #2478b9; }
+QWidget#imageView { background-color: #e2e7ec; color: #435364; }
+QLabel#imageInfo { color: #506275; }
+QToolTip { background-color: #ffffff; color: #243343; border: 1px solid #d7dfe7; padding: 4px; }

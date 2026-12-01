@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 30 November 2026 — version 0.1.23.** Read this first;
+**Current as of 1 December 2026 — version 0.1.24.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -34,6 +34,10 @@ until backend release. See the architecture document for thread contracts.
   zoom in/out, Fit, actual size; two quarter-turns; Preview and three scan
   modes; Delete; Settings. Empty views disable zoom. No manual half-turn
   button (two quarter-turns remain available); automatic half-turn unchanged.
+- Default light appearance: Qt Fusion and the owner-approved modern-light
+  stylesheet, with five embedded PNG arrow resources. The theme is applied
+  before any windows or startup error dialogs; no external files or
+  additional dependencies. The scan workflow and settings are unchanged.
 - The right panel holds per-mode DPI and output settings, Cancel and
   conditional save retry/discard. Preview acquires the whole platen in color
   at 100 dpi without consuming a number. Successful preview resets and
@@ -76,7 +80,15 @@ until backend release. See the architecture document for thread contracts.
 
 ## Validation and evidence
 
-- Latest 0.1.23 Release build and all three CTest suites passed (23.74 s)
+- 0.1.24 Release build passed on Debian 13 with Qt 6.8.2. All three
+  standalone CTest suites passed, including the new embedded appearance test
+  (resource decoding from an empty working directory, spin-box clicks and
+  bounds). The themed GUI startup-failure scenario passed with an empty
+  isolated SANE configuration. The full integration suite was skipped: the
+  supplied driver archive predates `interruptible-restart`. No new physical
+  scan was performed. Final embedded-theme rendering on Mint, Qt 6.4 and
+  dark desktop palettes remains to be checked.
+- The 0.1.23 Release build and all three CTest suites passed (23.74 s)
   with the `interruptible-restart` simulation backend. Environment of this
   development series: GCC 14.2, Qt 6.8.2, Debian 13 x86-64, isolated libsane
   and offscreen Qt. The integration suite includes 17 executable scenarios.

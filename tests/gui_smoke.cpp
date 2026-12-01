@@ -2,6 +2,7 @@
  * @brief Exercises the real GUI workflow against the isolated simulation backend.
  */
 #include "MainWindow.h"
+#include "Appearance.h"
 #include "UnixSignals.h"
 #include <csignal>
 #include <cstring>
@@ -78,6 +79,7 @@ int main(int argc,char** argv) try {
     book::initializePagePermissions();
     book::UnixSignals termination;
     QApplication app(argc,argv);
+    book::applyDefaultAppearance(app);
     QCoreApplication::setOrganizationName("OpticBook4800Test"); QCoreApplication::setApplicationName("GuiSmoke");
     QTemporaryDir dir; require(dir.isValid(),"Temporary directory");
     QSettings::setDefaultFormat(QSettings::IniFormat);

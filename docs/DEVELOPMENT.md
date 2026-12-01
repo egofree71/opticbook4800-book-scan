@@ -12,6 +12,13 @@ SVG changes, regenerate its matching PNG (for example with the optional
 CairoSVG command `cairosvg icon.svg -o icon.png -W 96 -H 96`). CairoSVG is
 not a build or runtime dependency.
 
+The default appearance is applied by `src/ui/Appearance.cpp` before any
+window is created. Qt Fusion and `resources/styles/modern-light.qss` define
+the light theme; `resources/styles.qrc` embeds the stylesheet and its five
+PNG arrows. Use `:/styles/` resource URLs rather than working-directory
+paths. Changes to the embedded theme require a rebuild. No external
+style library is used.
+
 ## Offline tests
 
 ```sh
@@ -41,7 +48,16 @@ hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
 
-The latest 0.1.23 Release build and three CTest suites passed (23.74 s) on
+The 0.1.24 Release build and all three standalone CTest suites passed
+on 1 December 2026 (GCC 14.2, Qt 6.8.2, Debian 13). `appearance_tests`
+checks that the default stylesheet and five arrow images load from
+resources when the working directory is empty, and exercises spin-box
+button clicks at ordinary values and both limits. `gui_smoke` now uses
+the same startup appearance. Its isolated no-backend startup-failure
+scenario passed; full simulation integration was not run because the
+available driver archive predates the required revision.
+
+The 0.1.23 Release build and three CTest suites passed (23.74 s) on
 30 November 2026 with the `interruptible-restart` simulation backend
 (GCC 14.2, Qt 6.8.2, Debian 13 x86-64; 17 isolated integration executable runs).
 The integration checks cover automatic opening before showing the main window,

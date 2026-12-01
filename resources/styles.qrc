@@ -1,0 +1,10 @@
+<RCC>
+    <qresource prefix="/styles">
+        <file alias="modern-light.qss">styles/modern-light.qss</file>
+        <file alias="arrow-light.png">styles/arrow-light.png</file>
+        <file alias="arrow-up-light.png">styles/arrow-up-light.png</file>
+        <file alias="arrow-down-light.png">styles/arrow-down-light.png</file>
+        <file alias="arrow-up-disabled.png">styles/arrow-up-disabled.png</file>
+        <file alias="arrow-down-disabled.png">styles/arrow-down-disabled.png</file>
+    </qresource>
+</RCC>

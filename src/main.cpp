@@ -3,6 +3,7 @@
  * @brief Application startup, permission policy and per-user instance lock.
  */
 #include "ui/MainWindow.h"
+#include "ui/Appearance.h"
 #include "ui/UnixSignals.h"
 #include <iostream>
 #include <QApplication>
@@ -15,6 +16,7 @@ int main(int argc,char** argv) try {
     // umask is process-wide; capture it before Qt can start any threads.
     book::initializePagePermissions();
     QApplication app(argc,argv);
+    book::applyDefaultAppearance(app);
     QCoreApplication::setOrganizationName("OpticBook4800");
     QCoreApplication::setApplicationName("OpticBook4800Scanner");
     const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);

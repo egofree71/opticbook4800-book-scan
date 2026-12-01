@@ -48,7 +48,10 @@ and Settings, with 40-logical-pixel icons. Hover over an icon for its action nam
 the scan/output settings, Cancel and
 conditional save recovery commands. The supplied SVG artwork is embedded;
 Qt installations without SVG rendering use embedded 96-pixel PNG versions
-of the same icons (no additional runtime dependency).
+of the same icons (no additional runtime dependency). The default light
+appearance uses Qt Fusion and an embedded stylesheet, including the arrow
+images for drop-down and spin-box controls. No external theme files or
+launch arguments are required.
 
 To change the selection after a final scan, acquire a new preview. Each successful preview or saved page replaces the previous view. Zoom actions are disabled when the displayed view is empty. Use the mouse wheel for zoom, Fit or 100% to change scale, and drag with
 the middle/right mouse button to pan (left drag also pans in page view).
@@ -88,7 +91,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.23**. All three editable resolution lists offer
+The current version is **0.1.24**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 See [project state](docs/PROJECT_STATE.md), [requirements](docs/REQUIREMENTS.md),
 [architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md)
