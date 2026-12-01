@@ -641,11 +641,20 @@ int main(int argc,char** argv) try {
         requireZoomEnabled(true);
         color->click(); cancel->click(); until([&]{return color->isEnabled();},"Cancel did not finish");
         require(next()==4 && !QFile::exists(file(4)),"Cancellation committed a page");
-        // External additions must be discovered at the next scan, not only on settings changes.
-        require(QFile::copy(file(1),file(8)),"External fixture file");
-        color->click(); until([&]{return QFile::exists(file(9)) && color->isEnabled();},"External file not discovered");
-        require(QImage(file(1))==first && QImage(file(8))==first && !QFile::exists(file(4)),"Existing file overwritten or stale counter used");
-        remove->click(); until([&]{return !QFile::exists(file(9)) && color->isEnabled();},"Delete after external file failed");
+        // External additions and deletions while the app stays open must
+        // be discovered before every acquisition, including a lower gap.
+        require(QFile::copy(file(1),file(4)) && QFile::remove(file(3)),"External gap fixture");
+        bw->click(); until([&]{return QFile::exists(file(3)) && color->isEnabled();},"External deletion gap not filled");
+        require(next()==5 && QImage(file(3))==mono && QImage(file(4))==first,
+                "Gap rotation, next number or existing page incorrect");
+        remove->click(); until([&]{return !QFile::exists(file(3)) && color->isEnabled();},"Delete did not target the most recent acquisition");
+        require(QImage(file(4))==first && next()==3,"Delete removed a higher-numbered file");
+        bw->click(); until([&]{return QFile::exists(file(3)) && color->isEnabled();},"Gap rescan failed");
+        require(next()==5 && QImage(file(3))==mono,"Gap rescan changed orientation or numbering");
+        require(QFile::copy(file(1),file(8)),"External higher-number fixture");
+        color->click(); until([&]{return QFile::exists(file(5)) && color->isEnabled();},"Lowest free number not used after gap");
+        require(QImage(file(1))==first && QImage(file(8))==first && next()==6,"Existing file overwritten or stale counter used");
+        remove->click(); until([&]{return !QFile::exists(file(5)) && color->isEnabled();},"Delete after external file failed");
         // Switching encoders starts or resumes only that encoder's sequence.
         const auto jpeg1=QDir(output).filePath("scan_0001.jpg");
         const auto jpeg2=QDir(output).filePath("scan_0002.jpg");
@@ -655,7 +664,7 @@ int main(int argc,char** argv) try {
         until([&]{return QFile::exists(jpeg1) && color->isEnabled();},"First JPEG not saved");
         require(!QImage(jpeg1).isNull() && next()==2,"Invalid first JPEG or next number");
         format->setCurrentIndex(format->findData("png"));
-        require(next()==9 && !remove->isEnabled(),"PNG sequence or deletion eligibility not restored");
+        require(next()==5 && !remove->isEnabled(),"PNG sequence or deletion eligibility not restored");
         format->setCurrentIndex(format->findData("jpg"));
         require(next()==2 && !remove->isEnabled(),"JPEG sequence not resumed");
         color->click();
@@ -666,14 +675,14 @@ int main(int argc,char** argv) try {
         color->click();
         until([&]{return QFile::exists(jpeg2) && color->isEnabled();},"JPEG rescan did not reuse number");
         format->setCurrentIndex(format->findData("png"));
-        require(next()==9 && !remove->isEnabled(),"JPEG rescan affected PNG sequence");
+        require(next()==5 && !remove->isEnabled(),"JPEG rescan affected PNG sequence");
         prefix->setText("book_"); require(next()==1 && !remove->isEnabled(),"New prefix did not reset numbering");
         require(colorDpi->isEditable() && colorDpi->findText("600")>=0,"Resolution presets missing");
         colorDpi->setEditText("325"); color->click();
         until([&]{return next()==2 && color->isEnabled();},"Custom resolution scan failed");
         const QImage custom(QDir(output).filePath("book_0001.png"));
         require(!custom.isNull() && qRound(custom.dotsPerMeterX()*0.0254)==325,"Custom resolution was not used");
-        prefix->setText("scan_"); require(next()==9,"Returning to an existing prefix did not discover next number");
+        prefix->setText("scan_"); require(next()==5,"Returning to an existing prefix did not discover next number");
         colorDpi->setCurrentIndex(colorDpi->findText("300"));
         const auto failure=dir.filePath("failure"); require(QDir().mkpath(failure),"Failure fixture directory");
         folder->setText(failure); require(next()==1,"New folder did not reset numbering"); color->click();

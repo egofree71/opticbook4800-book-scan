@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 1 December 2026 — version 0.1.30.** Read this first;
+**Current as of 1 December 2026 — version 0.1.31.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -64,19 +64,22 @@ until backend release. See the architecture document for thread contracts.
   binary threshold until acceptance. Settings and geometry persist via
   QSettings. No acquisition while changing settings.
 - Scan via toolbar or physical buttons. Before each final acquisition,
-  discover the next number from the highest suffix matching the exact
+  discover the lowest unoccupied positive number matching the exact
   prefix and selected format across number widths and extension case. PNG, JPEG
   and TIFF have independent sequences (jpg/jpeg and tif/tiff are equivalent).
   Switching back resumes the corresponding sequence. No manual number field;
-  do not fill gaps or overwrite a file. Retry keeps the prepared path.
+  fill gaps in ascending order, including external deletions between scans.
+  Never overwrite a file on acquisition. Retry keeps the prepared path.
   Rotation parity follows that number; modes are none, ±90°, 180° odd/even.
 - Each successful page is displayed and saved automatically. Manual 90°
   rotation uses cached pixels and atomically replaces only the eligible
   last saved page when that page is displayed. Delete permanently removes
   the last eligible file from this session (including when a preview is
-  displayed), clears the display, preserves the crop and normally permits
-  number reuse. Output folder/prefix/format/digit changes invalidate the
-  target. External editing in the dedicated output directory is unsupported.
+  displayed), clears the display and preserves the crop. It targets the last
+  acquisition, not the highest number. The next scan reuses the lowest gap.
+  Output folder/prefix/format/digit changes invalidate the target. External
+  deletion between scans is supported; external replacement/editing of the
+  eligible last page is unsupported.
 - PNG default, JPEG and optional TIFF (LZW). Atomic no-replace publication
   via renameat2 or hard link; directory sync failure after commit is a warning.
   Preserve permission policy. Save failure retains pixels for retry or
@@ -95,6 +98,15 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.31 Release build and all five CTest suites passed on 1 December 2026
+  (25.07 s, Debian 13 / Qt 6.8.2, 17 isolated simulation scenarios). Page
+  tests cover multiple gaps, format aliases, mixed widths, oversized suffixes
+  and occupied non-file names. GUI integration deletes a page externally while
+  the application remains open, fills its gap with the original orientation,
+  verifies that Delete targets the latest acquisition rather than a higher
+  number, and resumes numbering without replacing existing pages. No physical
+  scanner validation was performed.
 
 - 0.1.30 Release build and all five CTest suites passed on 1 December 2026
   (25.00 s, Debian 13 / Qt 6.8.2, 17 isolated driver simulation scenarios).

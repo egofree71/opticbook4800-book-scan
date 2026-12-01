@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QImageWriter>
 #include <QTemporaryFile>
+#include <QSet>
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
@@ -95,10 +96,10 @@ int discoverNextNumber(const QString& folder, const QString& prefix, const QStri
         throw std::invalid_argument("Invalid output format");
     if (folder.isEmpty() || !QDir(folder).exists()) return 1;
     constexpr int limit = 999999998;
-    int highest = 0;
-    // Include hidden/system entries and equivalent extensions so changing
-    // number width or extension spelling cannot restart a format sequence.
-    QDirIterator files(folder, QDir::Files | QDir::Hidden | QDir::System);
+    QSet<int> occupied;
+    // Count matching directory entries, including hidden files and dangling
+    // symlinks, so an occupied name cannot block repeated scan attempts.
+    QDirIterator files(folder, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
     while (files.hasNext()) {
         files.next();
         const QString name = files.fileName();
@@ -112,16 +113,19 @@ int discoverNextNumber(const QString& folder, const QString& prefix, const QStri
         if (!std::all_of(number.cbegin(), number.cend(), [](QChar c) {
             return c >= QChar('0') && c <= QChar('9');
         })) continue;
-        // Saturate rather than wrapping if a directory contains an oversized number.
+        // Saturate rather than wrapping. Out-of-range suffixes cannot occupy
+        // an allocatable number and must not hide lower gaps.
         int value = 0;
         for (QChar c : number) {
             const int digit = c.unicode() - '0';
             if (value > (limit - digit) / 10) { value = limit; break; }
             value = value * 10 + digit;
         }
-        highest = std::max(highest, value);
+        if (value > 0 && value < limit) occupied.insert(value);
     }
-    return highest >= limit - 1 ? limit : highest + 1;
+    int next = 1;
+    while (next < limit && occupied.contains(next)) ++next;
+    return next;
 }
 PageDestination preparePage(const OutputSettings& output) {
     if (!QFileInfo(output.folder).isDir()) throw std::runtime_error("Destination folder does not exist");
@@ -174,7 +178,7 @@ void initializePagePermissions() {
 void removePage(const QString& path) {
     const auto target = QFile::encodeName(path);
     // Dedicated-folder policy: validate the file type, not its identity.
-    // The session owns the path; external edits are unsupported.
+    // The session owns the path; replacing its contents externally is unsupported.
     regularFileMode(target);
     if (::unlink(target.constData()) != 0)
         throw std::runtime_error(std::string("Cannot delete page: ") + std::strerror(errno));

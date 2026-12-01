@@ -131,12 +131,13 @@ save-discard fallback. The previous view remains available during acquisition
 for cancellation and error recovery. High-resolution memory and redraw performance
 must be checked on the target hardware.
 
-Before each final acquisition, the worker resolves the next number from the
-highest numeric suffix for the exact destination folder, prefix and selected
-format, independent of number width and extension case. JPEG and TIFF aliases
-are grouped within their respective formats. No counter is persisted; switching
-formats or deleting a page needs no separate counter update. Save retries retain
-the prepared path and orientation.
+Before each final acquisition, the worker collects occupied positive numbers
+for the exact destination folder, prefix and selected format into a set, then
+selects the smallest missing number starting at one. Matching directory entries
+are counted regardless of number width or extension case, including JPEG and
+TIFF aliases. Sparse or oversized numbers do not hide lower gaps. No counter
+is persisted; external deletions between acquisitions are discovered automatically.
+Save retries retain the prepared path and orientation.
 
 The writer encodes into a temporary file in the destination directory,
 flushes it, and publishes with Linux `renameat2(RENAME_NOREPLACE)` or a
@@ -156,6 +157,7 @@ session; deletion and rotation operate on this recorded path without comparing
 inode, timestamp or contents. Missing or non-regular targets are refused.
 Replacement is atomic and encoded from the cached acquisition, including for
 JPEG, so repeated rotations do not accumulate JPEG recompression losses. The
-number and automatic rotation settings do not change. External editing during
-a session is unsupported; a modified or replaced regular file at the eligible
-path can be deleted or overwritten by these explicit commands.
+number and automatic rotation settings do not change. External deletion between
+scans is supported; replacing or editing the eligible file during a session is
+not supported. A modified or replaced regular file at the eligible path can
+be deleted or overwritten by these explicit commands.

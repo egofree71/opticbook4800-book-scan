@@ -15,6 +15,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <sys/stat.h>
+#include <unistd.h>
 using namespace book;
 void require(bool ok,const char* message) { if(!ok) throw std::runtime_error(message); }
 int main(int argc,char** argv) try {
@@ -47,23 +48,29 @@ int main(int argc,char** argv) try {
     }
     QTemporaryDir dir; require(dir.isValid(),"Temporary directory");
     require(discoverNextNumber(dir.path(),"book_","png")==1,"Empty folder number discovery");
-    // Synthetic names exercise format isolation, equivalent extensions, mixed
-    // widths, exact prefixes and rejection of non-image/partial names.
-    for(const auto* name:{"scan_0001.png","book_0002.png","book_3.PNG","book_0005.JPG","book_7.JpEg",
-                          "book_12.tiff","book_0009.TIF","book_999.pdf","book_999.png.partial",
-                          "book_99x.png","book_other_99.png","only_3.jpg"}) {
+    // Synthetic names exercise holes, format isolation, equivalent extensions,
+    // mixed widths, exact prefixes and rejection of non-image/partial names.
+    for(const auto* name:{"scan_0001.png","book_1.png","book_0002.png","book_4.PNG",
+                          "book_0001.JPG","book_2.JpEg","book_0004.jpg",
+                          "book_1.tiff","book_0003.TIF","book_3.pdf","book_3.png.partial",
+                          "book_3x.png","book_other_3.png","only_3.jpg","book_0.png",
+                          "book_00000000000000000002.PNG"}) {
         QFile fixture(dir.filePath(name)); require(fixture.open(QIODevice::WriteOnly),"Number discovery fixture");
     }
-    require(discoverNextNumber(dir.path(),"book_","png")==4,"PNG sequence across widths and case");
-    require(discoverNextNumber(dir.path(),"book_","jpg")==8,"JPEG aliases and case");
-    require(discoverNextNumber(dir.path(),"book_","tif")==13,"TIFF aliases and case");
+    require(discoverNextNumber(dir.path(),"book_","png")==3,"PNG gap across widths and case");
+    require(discoverNextNumber(dir.path(),"book_","jpg")==3,"JPEG aliases and case");
+    require(discoverNextNumber(dir.path(),"book_","tif")==2,"TIFF aliases and case");
     require(discoverNextNumber(dir.path(),"scan_","png")==2,"Independent prefix numbering");
     require(discoverNextNumber(dir.path(),"new_","png")==1,"New prefix must start at one");
     require(discoverNextNumber(dir.path(),"only_","png")==1,"New format must start at one");
     require(discoverNextNumber(dir.filePath("missing"),"book_","png")==1,"Missing folder must start at one");
     { QFile oversized(dir.filePath("limit_999999999999999999999.png")); require(oversized.open(QIODevice::WriteOnly),"Oversized fixture"); }
-    require(discoverNextNumber(dir.path(),"limit_","png")==999999998,"Number exhaustion must not overflow");
-    require(discoverNextNumber(dir.path(),"limit_","jpg")==1,"Exhaustion must not affect other formats");
+    { QFile nearLimit(dir.filePath("limit_999999997.png")); require(nearLimit.open(QIODevice::WriteOnly),"Near-limit fixture"); }
+    require(discoverNextNumber(dir.path(),"limit_","png")==1,"Large suffixes must not hide lower gaps");
+    require(discoverNextNumber(dir.path(),"limit_","jpg")==1,"Large suffixes must not affect other formats");
+    require(QDir().mkdir(dir.filePath("blocked_0001.png")),"Directory fixture");
+    require(::symlink("missing-target",QFile::encodeName(dir.filePath("blocked_0002.png")).constData())==0,"Dangling symlink fixture");
+    require(discoverNextNumber(dir.path(),"blocked_","png")==3,"Occupied non-file names must be skipped");
     bool invalidFormat=false;
     try { discoverNextNumber(dir.path(),"book_","bmp"); } catch(const std::invalid_argument&) { invalidFormat=true; }
     require(invalidFormat,"Unsupported format accepted");
@@ -74,14 +81,22 @@ int main(int argc,char** argv) try {
     const auto jpeg=preparePage(output);
     output.format="tif";
     const auto tiff=preparePage(output);
-    require(png.number==4 && png.path.endsWith("book_0004.png") &&
-            jpeg.number==8 && jpeg.path.endsWith("book_0008.jpg") &&
-            tiff.number==13 && tiff.path.endsWith("book_0013.tif"),"Prepared format-specific destination");
-    require(rotationDegrees(Rotation::Odd,png.number)==0 && rotationDegrees(Rotation::Odd,tiff.number)==180,
-            "Rotation must follow format-specific number");
-    removePage(dir.filePath("book_7.JpEg"));
+    require(png.number==3 && png.path.endsWith("book_0003.png") &&
+            jpeg.number==3 && jpeg.path.endsWith("book_0003.jpg") &&
+            tiff.number==2 && tiff.path.endsWith("book_0002.tif"),"Prepared format-specific destination");
+    require(rotationDegrees(Rotation::Odd,png.number)==180 && rotationDegrees(Rotation::Odd,tiff.number)==0,
+            "Rotation must follow allocated gap number");
+    QImage gapImage(12,9,QImage::Format_RGB888); gapImage.fill(Qt::red);
+    savePage(gapImage,png.path,"png",95);
+    output.format="png";
+    require(preparePage(output).number==5,"Filled gap must advance past existing pages");
+    require(QFile::remove(dir.filePath("book_1.png")) && QFile::remove(dir.filePath("book_4.PNG")),"External deletion fixtures");
+    require(preparePage(output).number==1,"Lowest of multiple gaps must be reused first");
+    savePage(gapImage,preparePage(output).path,"png",95);
+    require(preparePage(output).number==4,"Second gap must be reused next");
+    removePage(dir.filePath("book_2.JpEg"));
     output.format="jpg";
-    require(preparePage(output).number==6 && discoverNextNumber(dir.path(),"book_","png")==4,
+    require(preparePage(output).number==2 && discoverNextNumber(dir.path(),"book_","png")==4,
             "Deletion must affect only the corresponding format");
     const auto path=pagePath(dir.path(),"scan_",4,43,"png"); require(path.endsWith("scan_0043.png"),"Filename");
     QImage image(12,9,QImage::Format_RGB888); image.fill(Qt::red); image.setDotsPerMeterX(11811); image.setDotsPerMeterY(11811);

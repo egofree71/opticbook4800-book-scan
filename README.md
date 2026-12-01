@@ -37,8 +37,9 @@ startup fails, acknowledge the error, resolve the cause and restart the applicat
 
 1. Choose a destination folder, prefix, format,
    rotation and the resolution for each acquisition mode. The next number
-   is discovered automatically before each scan from existing files with that
-   prefix and format. PNG, JPEG and TIFF have independent sequences; switching
+   is the smallest available positive number, discovered before each scan from
+   existing names with that prefix and format. Deleting an image in the file
+   manager between scans makes its number available again. PNG, JPEG and TIFF have independent sequences; switching
    back to a format resumes its sequence. JPEG and TIFF extension aliases
    are recognized, regardless of case.
 2. Select **Acquire preview** (the eye icon in the toolbar) to acquire the entire platen in color at 100 dpi.
@@ -48,7 +49,7 @@ startup fails, acknowledge the error, resolve the cause and restart the applicat
    is acquired, oriented, saved automatically and displayed. The file number
    is based on the files actually saved, not a manually editable counter.
 4. Press Delete to permanently remove the most recent eligible file from this
-   session and normally reuse its number (unless the directory has changed externally). The image display becomes empty; the crop
+   session. The next scan fills the lowest available number, which may be an earlier gap. The image display becomes empty; the crop
    remains available for the next scan.
 
 The top icon toolbar groups zoom, two manual quarter-turns, preview and three scan modes, Delete
@@ -77,11 +78,11 @@ empty and transient acquisition views have no scroll bars. Zoom actions are
 also disabled when the view is empty.
 Use the two toolbar rotation actions (two quarter-turns for 180°) to rotate the last saved page and update its
 file without changing its number or the automatic rotation setting. The preview
-remains in physical platen orientation. During a scanning session, the output
-directory is reserved for this application: Delete removes the eligible last
-page by its recorded path and manual rotation replaces it from the cached
-image, even if its file was changed externally. Perform post-processing after
-the session. Open **Settings** in the toolbar for the number
+remains in physical platen orientation. You can delete unwanted images in the
+file manager between scans. Delete removes the eligible last page by its
+recorded path, not the highest number, and manual rotation replaces it from
+the cached image, even if its file was changed externally. Do not replace or
+edit the eligible file externally; perform post-processing after the session. Open **Settings** in the toolbar for the number
 width, JPEG quality and binary threshold.
 Settings are retained across launches. No acquisition occurs on launch or
 while editing settings. PNG is the default; JPEG and optional TIFF are
@@ -111,7 +112,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.30**. All three editable resolution lists offer
+The current version is **0.1.31**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 See [project state](docs/PROJECT_STATE.md), [requirements](docs/REQUIREMENTS.md),
 [architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md)

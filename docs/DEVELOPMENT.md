@@ -35,7 +35,7 @@ ctest --test-dir build --output-on-failure
 The default CTest suite is independent of scanner hardware. Display sampling
 tests exercise RGB, Gray and packed mono, bounded dimensions, immutable
 snapshots and all rotation policies against full-resolution output. It also covers
-frame conversion, rotation and metadata, last-page deletion, Unix permissions and format-specific next-number discovery across prefixes, extension aliases, case and widths, path validation, file encoding and no-replace publication,
+frame conversion, rotation and metadata, last-page deletion, Unix permissions and format-specific lowest-free-number discovery across prefixes, extension aliases, case and widths, including multiple gaps, oversized suffixes and occupied non-file names, path validation, file encoding and no-replace publication,
 including simultaneous attempts to publish the same path. Manual replacement
 tests cover repeated rotations, replacement of externally changed pages, missing/non-regular targets and preserving the original
 file if encoding fails.
@@ -52,6 +52,15 @@ and the offscreen Qt platform. The simulation backend cannot operate USB
 hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
+
+The 0.1.31 Release build and all five CTest suites passed on 1 December
+2026 (25.07 s; same environment and 17 simulation scenarios). Unit tests
+check filling gaps in ascending order, format independence, equivalent
+extensions, oversized suffixes, duplicate numbers and occupied non-file
+names. GUI integration verifies external deletion between acquisitions,
+rotation parity on rescan, deletion of the most recently saved lower-numbered
+page, and resumption without replacing higher-numbered pages. No physical
+scanner was used.
 
 The 0.1.30 Release build and all five CTest suites passed on 1 December
 2026 (25.00 s; same environment and 17 simulation scenarios). Appearance

@@ -64,11 +64,12 @@ Post-processing is left to external applications such as ScanTailor.
   apply changes only on acceptance, and provide a restore-defaults action.
   No acquisition or button-triggered action while the dialog is open.
 - Before each final acquisition, discover
-  the highest existing numeric suffix for the exact prefix and selected format
+  the lowest unoccupied positive number for the exact prefix and selected format
   across number widths and extension case. PNG, JPEG and TIFF have independent
   sequences; jpg/jpeg and tif/tiff are equivalent. Start at one if there are
   no matches for that format. Switching back resumes its sequence. No manual
-  override, next-number field or next-file label. Do not fill gaps automatically. The selected number is fixed for
+  override, next-number field or next-file label. Fill gaps in ascending order,
+  including gaps created by external deletion between scans. The selected number is fixed for
   the acquisition and any save retry.
 - Rotation options: none, clockwise 90°, counterclockwise 90°, 180° for even
   or odd output numbers. Alternating rotation follows the actual file number,
@@ -79,17 +80,17 @@ Post-processing is left to external applications such as ScanTailor.
   next number, original encoding settings and automatic rotation policy.
   Leave the scanner crop unchanged. Retain the previous image and
   file on ordinary errors. Treat the output directory as dedicated to the
-  scanning session; external edits are unsupported and do not prevent explicit
-  deletion or rotation of the eligible last page. Refuse missing or non-regular targets.
+  scanning session; external deletion between scans is supported, but replacing
+  or editing the eligible last page externally is not supported and does not
+  prevent explicit deletion or rotation. Refuse missing or non-regular targets.
 - Never overwrite an existing file when publishing a new acquisition. Manual
   rotation is an explicit replacement of the eligible page only. Advance the number only after successful
   file publication. An acquisition cancellation or failure consumes no number.
 - Delete (physical or GUI) permanently removes the last successfully saved
   eligible page by its recorded path (even while a preview is displayed) and clears
   the display only on successful removal. The next
-  scan rediscovers the highest remaining number in the selected format, normally
-  reusing the deleted number and orientation when output and rotation settings
-  are unchanged. Preserve the crop and scan settings.
+  scan rediscovers the lowest free number in the selected format, reusing the
+  deleted number unless a lower gap exists. Rotation follows the actual number. Preserve the crop and scan settings.
 - Initial implementation: only the most recent file from the current output
   sequence and running session is eligible for deletion. Changing the folder,
   prefix, digit count or format clears that target. Do not infer
