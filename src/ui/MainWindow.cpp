@@ -28,6 +28,9 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QSpinBox>
+#include <QDoubleSpinBox>
+#include <QSlider>
+#include <QPixmap>
 #include <QStyle>
 #include <QSplitter>
 #include <QMessageBox>
@@ -59,6 +62,131 @@ QSpinBox* spin(int min,int max,int value,QWidget* parent) {
     box->setValue(value);
     return box;
 }
+// Preferences operate on a small immutable source; the same curve is used
+// by the acquisition worker on full-resolution rows.
+class TonePage final : public QWidget {
+public:
+    TonePage(bool color, ToneSettings settings, const QImage& sample, QWidget* parent)
+        : QWidget(parent), color_(color) {
+        auto* layout=new QVBoxLayout(this);
+        layout->setContentsMargins(0,0,0,0);
+        auto* group=new QGroupBox(color?tr("Color"):tr("Grayscale"),this);
+        auto* form=new QFormLayout(group);
+        const auto prefix=color?QStringLiteral("color"):QStringLiteral("gray");
+        gamma_=new QDoubleSpinBox(group);
+        gamma_->setRange(0.50,2.50);
+        gamma_->setDecimals(2);
+        gamma_->setSingleStep(0.05);
+        gamma_->setValue(settings.gamma/100.0);
+        gamma_->setObjectName(prefix+"Gamma");
+        gamma_->setToolTip(tr("Adjust midtones; 1.00 leaves them unchanged."));
+        auto* gammaSlider=new QSlider(Qt::Horizontal,group);
+        gammaSlider->setRange(50,250);
+        gammaSlider->setSingleStep(5);
+        gammaSlider->setValue(settings.gamma);
+        gammaSlider->setAccessibleName(tr("Gamma"));
+        connect(gammaSlider,&QSlider::valueChanged,gamma_,[this](int v){gamma_->setValue(v/100.0);});
+        connect(gamma_,qOverload<double>(&QDoubleSpinBox::valueChanged),gammaSlider,[gammaSlider](double v){gammaSlider->setValue(qRound(v*100));});
+        form->addRow(tr("Gamma"),controlRow(gammaSlider,gamma_,group));
+        auto addAdjustment=[&](const QString& label,const QString& name,int value,const QString& help){
+            auto* field=spin(-100,100,value,group);
+            field->setObjectName(prefix+name);
+            field->setToolTip(help);
+            auto* slider=new QSlider(Qt::Horizontal,group);
+            slider->setRange(-100,100);
+            slider->setValue(value);
+            slider->setAccessibleName(label);
+            connect(slider,&QSlider::valueChanged,field,&QSpinBox::setValue);
+            connect(field,qOverload<int>(&QSpinBox::valueChanged),slider,&QSlider::setValue);
+            connect(field,qOverload<int>(&QSpinBox::valueChanged),this,[this]{refresh();});
+            form->addRow(label,controlRow(slider,field,group));
+            return field;
+        };
+        brightness_=addAdjustment(tr("Brightness"),"Brightness",settings.brightness,tr("Lighten or darken the image."));
+        contrast_=addAdjustment(tr("Contrast"),"Contrast",settings.contrast,tr("Adjust the difference between light and dark tones."));
+        if(color) saturation_=addAdjustment(tr("Saturation"),"Saturation",settings.saturation,tr("Adjust color intensity; -100 removes all color."));
+        layout->addWidget(group);
+        if(!sample.isNull()) {
+            source_=sample.convertToFormat(QImage::Format_RGB888);
+            if(!color) {
+                QImage gray(source_.size(),QImage::Format_Grayscale8);
+                if(!gray.isNull()) {
+                    // The scanner's grayscale acquisition uses its green channel.
+                    for(int y=0;y<gray.height();++y) {
+                        const auto* src=source_.constScanLine(y);
+                        auto* dst=gray.scanLine(y);
+                        for(int x=0;x<gray.width();++x) dst[x]=src[3*x+1];
+                    }
+                }
+                source_=std::move(gray);
+            }
+        }
+        auto* comparison=new QGroupBox(tr("Adjustment preview"),this);
+        auto* compareLayout=new QVBoxLayout(comparison);
+        if(source_.isNull()) {
+            auto* hint=new QLabel(tr("Acquire a platen preview to see the effect of these adjustments."),comparison);
+            hint->setWordWrap(true);
+            compareLayout->addWidget(hint);
+        } else {
+            auto* views=new QHBoxLayout;
+            auto addView=[&](const QString& title,const QString& name){
+                auto* column=new QVBoxLayout;
+                auto* heading=new QLabel(title,comparison);
+                heading->setAlignment(Qt::AlignCenter);
+                column->addWidget(heading);
+                auto* image=new QLabel(comparison);
+                image->setObjectName(prefix+name);
+                image->setAlignment(Qt::AlignCenter);
+                column->addWidget(image,1);
+                views->addLayout(column,1);
+                return image;
+            };
+            auto* original=addView(tr("Original"),"ToneOriginal");
+            corrected_=addView(tr("Adjusted"),"ToneAdjusted");
+            original->setPixmap(QPixmap::fromImage(source_));
+            compareLayout->addLayout(views);
+            auto* hint=new QLabel(color?tr("Based on the last platen preview (100 dpi)."):
+                tr("Approximation from the green channel of the last platen preview."),comparison);
+            hint->setWordWrap(true);
+            compareLayout->addWidget(hint);
+        }
+        layout->addWidget(comparison);
+        layout->addStretch();
+        connect(gamma_,qOverload<double>(&QDoubleSpinBox::valueChanged),this,[this]{refresh();});
+        refresh();
+    }
+    ToneSettings values() const {
+        return {qRound(gamma_->value()*100),brightness_->value(),contrast_->value(),saturation_?saturation_->value():0};
+    }
+    void reset() {
+        gamma_->setValue(1.0);
+        brightness_->setValue(0);
+        contrast_->setValue(0);
+        if(saturation_) saturation_->setValue(0);
+    }
+private:
+    static QWidget* controlRow(QSlider* slider,QWidget* value,QWidget* parent) {
+        auto* row=new QWidget(parent);
+        auto* layout=new QHBoxLayout(row);
+        layout->setContentsMargins(0,0,0,0);
+        layout->addWidget(slider,1);
+        layout->addWidget(value);
+        return row;
+    }
+    void refresh() {
+        if(!corrected_) return;
+        QImage adjusted=source_.copy();
+        const ToneCurve curve(values(),color_);
+        for(int y=0;y<adjusted.height();++y) curve.applyRow(adjusted.scanLine(y),adjusted.width());
+        corrected_->setPixmap(QPixmap::fromImage(adjusted));
+    }
+    bool color_;
+    QDoubleSpinBox* gamma_;
+    QSpinBox *brightness_, *contrast_, *saturation_=nullptr;
+    QImage source_;
+    QLabel* corrected_=nullptr;
+};
+
 QString modeText(Mode mode) {
     switch(mode) {
         case Mode::Color: return QObject::tr("Color");
@@ -442,6 +570,21 @@ void MainWindow::showPreferences() {
     pages->addWidget(filePage);
     categories->addItem(new QListWidgetItem(embeddedIcon("folder-open"),tr("File settings")));
 
+    QImage sample;
+    if(!tonePreview_.isNull() && !bounds_.isEmpty()) {
+        const double sx=tonePreview_.width()/bounds_.width(), sy=tonePreview_.height()/bounds_.height();
+        const QRectF rect((crop_.left()-bounds_.left())*sx,(crop_.top()-bounds_.top())*sy,
+                          crop_.width()*sx,crop_.height()*sy);
+        sample=tonePreview_.copy(rect.toAlignedRect().intersected(tonePreview_.rect()))
+            .scaled(200,220,Qt::KeepAspectRatio,Qt::SmoothTransformation);
+    }
+    auto* colorPage=new TonePage(true,tones_[0],sample,pages);
+    auto* grayPage=new TonePage(false,tones_[1],sample,pages);
+    pages->addWidget(colorPage);
+    categories->addItem(new QListWidgetItem(embeddedIcon("scan-color"),tr("Color")));
+    pages->addWidget(grayPage);
+    categories->addItem(new QListWidgetItem(embeddedIcon("scan-grayscale"),tr("Grayscale")));
+
     auto* binaryPage=new QWidget(pages);
     auto* binaryLayout=new QVBoxLayout(binaryPage);
     binaryLayout->setContentsMargins(0,0,0,0);
@@ -458,7 +601,7 @@ void MainWindow::showPreferences() {
     categories->setFixedWidth(std::max(160,categories->sizeHintForColumn(0)+24));
     connect(categories,&QListWidget::currentRowChanged,pages,&QStackedWidget::setCurrentIndex);
     categories->setCurrentRow(0);
-    dialog.resize(540,300);
+    dialog.resize(710,510);
     auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel|QDialogButtonBox::RestoreDefaults,&dialog);
     // Keep cancellation artwork consistent even if the platform hides dialog button icons.
     buttons->button(QDialogButtonBox::Cancel)->setIcon(cancel_->icon());
@@ -469,6 +612,8 @@ void MainWindow::showPreferences() {
         digits->setValue(4);
         quality->setValue(95);
         threshold->setValue(128);
+        colorPage->reset();
+        grayPage->reset();
     });
     const bool accepted=dialog.exec()==QDialog::Accepted;
     modalOpen_=false;
@@ -477,6 +622,7 @@ void MainWindow::showPreferences() {
         digits_=digits->value();
         quality_=quality->value();
         threshold_=threshold->value();
+        tones_={colorPage->values(),grayPage->values()};
         if(widthChanged) outputChanged();
         else remember();
     }
@@ -526,6 +672,14 @@ void MainWindow::restoreSettings() {
         dpi_[i]->setEditText(text);
     }
     threshold_=std::clamp(settings_.value("threshold",128).toInt(),0,255);
+    for(int i=0;i<2;++i) {
+        const QString key=i==0?"color/":"gray/";
+        auto& tone=tones_[i];
+        tone.gamma=std::clamp(settings_.value(key+"gamma",100).toInt(),50,250);
+        tone.brightness=std::clamp(settings_.value(key+"brightness",0).toInt(),-100,100);
+        tone.contrast=std::clamp(settings_.value(key+"contrast",0).toInt(),-100,100);
+        if(i==0) tone.saturation=std::clamp(settings_.value(key+"saturation",0).toInt(),-100,100);
+    }
     folder_->setText(settings_.value("folder",QDir::homePath()).toString());
     prefix_->setText(settings_.value("prefix","scan_").toString());
     digits_=std::clamp(settings_.value("digits",4).toInt(),1,9);
@@ -543,6 +697,14 @@ void MainWindow::remember() {
     settingsTimer_.stop();
     for(int i=0;i<3;++i) settings_.setValue(QString("dpi/%1").arg(i),dpiValues_[i]);
     settings_.setValue("threshold",threshold_);
+    for(int i=0;i<2;++i) {
+        const QString key=i==0?"color/":"gray/";
+        const auto& tone=tones_[i];
+        settings_.setValue(key+"gamma",tone.gamma);
+        settings_.setValue(key+"brightness",tone.brightness);
+        settings_.setValue(key+"contrast",tone.contrast);
+        if(i==0) settings_.setValue(key+"saturation",tone.saturation);
+    }
     settings_.setValue("folder",folder_->text());
     settings_.setValue("prefix",prefix_->text());
     settings_.setValue("digits",digits_);
@@ -668,8 +830,9 @@ void MainWindow::startScan(Mode mode,bool preview) {
     updateControls();
     const auto rotation = Rotation(rotation_->currentIndex());
     const OutputSettings output{folder_->text(), prefix_->text(), pendingFormat_, digits_};
-    QMetaObject::invokeMethod(worker_, [worker=worker_, request, rotation, output] {
-        worker->scan(request, rotation, output);
+    const ToneSettings tone=mode==Mode::Binary?ToneSettings{}:tones_[int(mode)];
+    QMetaObject::invokeMethod(worker_, [worker=worker_, request, rotation, output, tone] {
+        worker->scan(request, rotation, output, tone);
     }, Qt::QueuedConnection);
 }
 void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
@@ -690,6 +853,7 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
         crop_=bounds_;
         rememberCrop();
         previewDisplayed_=true;
+        tonePreview_=image.scaled(1200,1200,Qt::KeepAspectRatio,Qt::SmoothTransformation);
         view_->showImage(std::move(image),true,bounds_,crop_);
         updateCropInfo();
         waitForRelease(false);

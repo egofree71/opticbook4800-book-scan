@@ -49,7 +49,7 @@ void Worker::pollButtons() {
     catch (const ScanError& e) { emit polled(0, scanError(e)); }
     catch (const std::exception& e) { emit polled(0,QString::fromUtf8(e.what())); }
 }
-void Worker::scan(Request request, Rotation rotation, OutputSettings output) {
+void Worker::scan(Request request, Rotation rotation, OutputSettings output, ToneSettings tone) {
     try {
         PageDestination destination{};
         // Resolve the number once before acquisition. Orientation parity and
@@ -61,7 +61,10 @@ void Worker::scan(Request request, Rotation rotation, OutputSettings output) {
         LiveImage live;
         QElapsedTimer refresh;
         const int degrees = request.preview ? 0 : rotationDegrees(rotation, destination.number);
-        auto image = toImage(scanner_.acquire(request, [&](const Frame& frame, int rows) {
+        const ToneCurve curve(tone, request.mode==Mode::Color);
+        auto image = toImage(scanner_.acquire(request, [&](Frame& frame, int rows) {
+            if (!request.preview && request.mode!=Mode::Binary)
+                curve.applyRow(frame.pixels.data()+size_t(rows-1)*frame.stride, frame.width);
             publishProgress(live, refresh, frame, rows, degrees);
         }));
         rotateImage(image, degrees);

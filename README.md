@@ -83,7 +83,7 @@ file manager between scans. Delete removes the eligible last page by its
 recorded path, not the highest number, and manual rotation replaces it from
 the cached image, even if its file was changed externally. Do not replace or
 edit the eligible file externally; perform post-processing after the session. Open **Settings** in the toolbar for the number
-width, JPEG quality and binary threshold.
+width, JPEG quality, tonal adjustments and binary threshold.
 Settings are retained across launches. No acquisition occurs on launch or
 while editing settings. PNG is the default; JPEG and optional TIFF are
 available. New acquisitions never overwrite existing files. Retry a scan after
@@ -112,10 +112,14 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.32**. All three editable resolution lists offer
+The current version is **0.1.33**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
-Preferences use a category list with File settings and Black and white pages;
-changes are applied only on OK.
+Preferences use File settings, Color, Grayscale and Black and white pages.
+Color and Grayscale offer independent gamma, brightness and contrast; Color
+also offers saturation. Defaults are neutral. A comparison uses the last
+platen preview and selected area (green-channel approximation for grayscale).
+No new acquisition is triggered by editing settings. Changes are applied only
+on OK, and only affect subsequent final scans.
 See [project state](docs/PROJECT_STATE.md), [requirements](docs/REQUIREMENTS.md),
 [architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md)
 for current behavior, validation and known limits. Git records the release history.

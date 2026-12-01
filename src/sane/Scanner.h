@@ -80,12 +80,14 @@ public:
      * @throws std::exception If the required option cannot be read or validated.
      */
     bool busy() const;
-    using RowsReceived = std::function<void(const Frame&, int)>;
+    using RowsReceived = std::function<void(Frame&, int)>;
     /**
      * @brief Acquire one complete frame, without returning partial image data.
      * @param request Physical geometry and acquisition settings.
      * @param rows Optional synchronous observer of completed rows (exclusive end).
-     * Only rows below the supplied count are valid; do not retain frame references.
+     * Only rows below the supplied count are valid. The observer may modify the
+     * newly completed row in place, but must not modify the frame layout or
+     * retain frame references.
      * Called on the acquisition thread, never on the GUI thread.
      * @pre Open session; arm() called before submitting the request.
      * @return A top-down, four-byte-aligned frame in the requested mode

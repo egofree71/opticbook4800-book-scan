@@ -53,6 +53,14 @@ hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
 
+The 0.1.33 Release build and all six CTest suites passed on 1 December
+2026 (25.91 s, same environment and isolated simulation scenarios).
+The new tone_tests suite covers byte-exact neutral RGB and gray, gamma,
+brightness, contrast, desaturation and untouched row padding. GUI integration
+checks independent persisted tonal settings, staged restoration and cancellation,
+the original/adjusted comparison and corrected final color/gray files.
+No physical scanner was used.
+
 The 0.1.32 Release build and all five CTest suites passed on 1 December
 2026 (25.05 s; same environment and 17 simulation scenarios). GUI tests
 exercise mouse and keyboard category navigation, visible page switching,

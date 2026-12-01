@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 1 December 2026 — version 0.1.32.** Read this first;
+**Current as of 1 December 2026 — version 0.1.33.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -19,7 +19,8 @@ live delivery. There is no requirement for a frontend-specific USB protocol.
 on a QThread, `Page` handles naming, rotation and publication, and
 `MainWindow` owns the GUI operation state and settings. `ImageView` holds the
 current committed view and transient acquisition display; `LiveImage` builds
-bounded snapshots. There is no separate retained preview cache. The worker
+bounded snapshots. MainWindow retains a bounded uncorrected preview sample
+for tonal preferences only. The worker
 keeps one eligible file record. All scanner calls except asynchronous
 cancellation are serialized; GUI controls and panel polling are interlocked
 until backend release. See the architecture document for thread contracts.
@@ -61,10 +62,15 @@ until backend release. See the architecture document for thread contracts.
   or separate Full area button. Crop survives scans and restarts.
 - Default 300 dpi per mode; editable integer 100–1200 dpi. Presets: 100,
   200, 300, 400, 600. Preferences use an icon category list and stacked pages:
-  File settings (number width and JPEG quality), Black and white (manual
-  threshold). Edits and global Restore Defaults remain staged until OK.
-  No new image processing or settings migration in this release. Settings and geometry persist via
-  QSettings. No acquisition while changing settings.
+  File settings (number width and JPEG quality), Color, Grayscale and Black
+  and white (manual threshold). Gamma, brightness and contrast are independent
+  by mode; saturation is color-only. The worker applies a single composed LUT
+  and optional saturation in place, before progressive display and saving.
+  Defaults are neutral; binary and full-platen preview are unchanged. The
+  comparison uses a small sample of the last preview and current selection,
+  with grayscale approximated by the green channel. Edits and global Restore
+  Defaults remain staged until OK. Settings and geometry persist via QSettings.
+  No acquisition while changing settings.
 - Scan via toolbar or physical buttons. Before each final acquisition,
   discover the lowest unoccupied positive number matching the exact
   prefix and selected format across number widths and extension case. PNG, JPEG
@@ -100,6 +106,14 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.33 Release build and all six CTest suites passed on 1 December 2026
+  (25.91 s, Debian 13 / Qt 6.8.2, isolated simulation integration). Tonal
+  tests cover neutral RGB/gray identity, gamma, contrast, brightness,
+  desaturation and unchanged padding. GUI regression verifies independent
+  settings, staged defaults and cancellation, bounded comparison preview,
+  and corrected color/gray output saved through the acquisition path.
+  No physical scanner or Cinnamon visual validation was performed.
 
 - 0.1.32 Release build and all five CTest suites passed on 1 December 2026
   (25.05 s, Debian 13 / Qt 6.8.2, 17 isolated simulation scenarios). GUI
@@ -208,9 +222,8 @@ until backend release. See the architecture document for thread contracts.
 
 ## Next priorities and limits
 
-Next, add independent color and grayscale tonal adjustments (gamma,
-brightness, contrast and color-only saturation), with neutral defaults and
-a simple preview. Compare adaptive threshold algorithms on real book pages
+Next, validate tonal adjustments on the physical scanner and compare
+adaptive threshold algorithms on real book pages
 before modifying the backend. Keep the existing fixed threshold path intact.
 Automatic levels and bleed-through reduction remain optional later work. Do not add generic scanner or document-management
 features. No backend change is required for the preferences layout or manual tonal

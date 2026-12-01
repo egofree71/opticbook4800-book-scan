@@ -5,8 +5,9 @@
 Scan books efficiently on the OpticBook 4800. Book Pavilion is an ergonomic
 reference, not a clone target. Only individual image files are produced.
 No gallery, multipage documents, PDF, OCR, email, automatic cropping,
-deskew, multiselection or image enhancement in the first version.
-Post-processing is left to external applications such as ScanTailor.
+deskew or multiselection. Only manual tonal adjustments are included for
+color and grayscale; broader post-processing is left to external applications
+such as ScanTailor.
 
 ## Workflow
 
@@ -55,13 +56,20 @@ Post-processing is left to external applications such as ScanTailor.
   unrotated, independent of output rotation. In page view, provide scroll bars
   only on overflowing axes, synchronized with zoom and mouse panning. Clamp
   panning to the image bounds and center any axis that fits. Hide scroll bars
-  for Fit, preview, empty and transient acquisition views. No scan or
-  processing is triggered by adjusting settings.
+  for Fit, preview, empty and transient acquisition views. Adjusting preferences
+  never triggers a scan or changes an already acquired page.
 - Output settings: existing destination directory, prefix, minimum number
   width, PNG/JPEG/optional TIFF, JPEG quality, rotation. The destination
   chooser uses a compact, accessible folder icon beside the editable path.
   Keep number width and JPEG quality in the File settings category and the
-  binary threshold in Black and white. Preferences show a category list on
+  binary threshold in Black and white. Color and Grayscale have independent
+  gamma (0.50–2.50), brightness and contrast (-100–100); Color also has
+  saturation (-100–100). Neutral defaults preserve the current scan output.
+  Apply adjustments to final acquisitions before progressive display and saving,
+  never to the platen preview or binary output. The comparison uses a small
+  sample of the last successful uncorrected preview and the current crop;
+  grayscale uses an approximate green-channel sample. No preview sample
+  is persisted. Preferences show a category list on
   the left and the selected page on the right. Apply changes only on
   acceptance, and provide a global restore-defaults action.
   No acquisition or button-triggered action while the dialog is open.
@@ -119,6 +127,6 @@ Post-processing is left to external applications such as ScanTailor.
   using QSettings. Start with PNG and 300 dpi per mode; derive the next number
   from the files rather than persisting a stale global counter.
 
-The interface is initially in English. Localization, additional image
+The interface is initially in English. Localization, automatic image
 adjustments and multi-level undo are not
 part of this version. These can be revisited after physical usage feedback.

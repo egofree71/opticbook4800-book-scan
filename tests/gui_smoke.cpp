@@ -32,6 +32,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QDoubleSpinBox>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QWheelEvent>
@@ -513,27 +514,42 @@ int main(int argc,char** argv) try {
                 auto* qualityBox=dialog->findChild<QSpinBox*>("preferenceQuality");
                 auto* thresholdBox=dialog->findChild<QSpinBox*>("preferenceThreshold");
                 if(!categories || !pages || !digitsBox || !qualityBox || !thresholdBox || !buttons ||
-                   categories->count()!=2 || pages->count()!=2) {
+                   categories->count()!=4 || pages->count()!=4) {
                     dialog->reject();
                     return;
                 }
                 bool ok=categories->currentRow()==0 && pages->currentIndex()==0 &&
-                    categories->item(0)->text()=="File settings" && categories->item(1)->text()=="Black and white" &&
+                    categories->item(0)->text()=="File settings" && categories->item(1)->text()=="Color" &&
+                    categories->item(2)->text()=="Grayscale" && categories->item(3)->text()=="Black and white" &&
                     !categories->item(0)->icon().pixmap(20,20).isNull() &&
                     !categories->item(1)->icon().pixmap(20,20).isNull() &&
                     digitsBox->isVisible() && qualityBox->isVisible() && !thresholdBox->isVisible();
                 digitsBox->setValue(digits);
                 qualityBox->setValue(quality);
                 QTest::mouseClick(categories->viewport(),Qt::LeftButton,Qt::NoModifier,
-                                  categories->visualItemRect(categories->item(1)).center());
-                ok=ok && pages->currentIndex()==1 && !digitsBox->isVisible() && thresholdBox->isVisible();
+                                  categories->visualItemRect(categories->item(3)).center());
+                ok=ok && pages->currentIndex()==3 && !digitsBox->isVisible() && thresholdBox->isVisible();
                 thresholdBox->setValue(threshold);
-                QTest::keyClick(categories,Qt::Key_Up);
+                QTest::keyClick(categories,Qt::Key_Home);
                 ok=ok && pages->currentIndex()==0 && digitsBox->value()==digits && qualityBox->value()==quality;
-                QTest::keyClick(categories,Qt::Key_Down);
-                ok=ok && pages->currentIndex()==1 && thresholdBox->value()==threshold;
+                QTest::keyClick(categories,Qt::Key_End);
+                ok=ok && pages->currentIndex()==3 && thresholdBox->value()==threshold;
+                auto* colorGamma=dialog->findChild<QDoubleSpinBox*>("colorGamma");
+                auto* grayGamma=dialog->findChild<QDoubleSpinBox*>("grayGamma");
+                auto* saturation=dialog->findChild<QSpinBox*>("colorSaturation");
+                if(!colorGamma || !grayGamma || !saturation) { dialog->reject(); return; }
+                categories->setCurrentRow(1);
+                ok=ok && colorGamma->isVisible() && !grayGamma->isVisible();
+                colorGamma->setValue(1.75);
+                saturation->setValue(-25);
+                categories->setCurrentRow(2);
+                ok=ok && grayGamma->isVisible() && !saturation->isVisible();
+                grayGamma->setValue(2.0);
+                categories->setCurrentRow(1);
+                ok=ok && colorGamma->value()==1.75 && grayGamma->value()==2.0 && saturation->value()==-25;
                 if(restore) {
                     buttons->button(QDialogButtonBox::RestoreDefaults)->click();
+                    ok=ok && colorGamma->value()==1.0 && grayGamma->value()==1.0 && saturation->value()==0;
                     ok=ok && digitsBox->value()==4 && qualityBox->value()==95 && thresholdBox->value()==128;
                 }
                 navigationOk=ok;
@@ -545,12 +561,16 @@ int main(int argc,char** argv) try {
         };
         editPreferences(false,5,70,100);
         require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95,"Cancelled preferences changed settings");
+        require(QSettings().value("color/gamma").toInt()==100 && QSettings().value("gray/gamma").toInt()==100,"Cancelled tone settings changed");
         editPreferences(true,5,80,110);
         require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Preferences not committed");
+        require(QSettings().value("color/gamma").toInt()==175 && QSettings().value("gray/gamma").toInt()==200 && QSettings().value("color/saturation").toInt()==-25,"Tone settings not committed");
         editPreferences(false,6,60,90,true);
         require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Cancelled restore changed settings");
+        require(QSettings().value("color/gamma").toInt()==175 && QSettings().value("gray/gamma").toInt()==200,"Cancelled restore changed tones");
         editPreferences(true,6,60,90,true);
         require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95 && QSettings().value("threshold").toInt()==128,"Restore defaults not committed");
+        require(QSettings().value("color/gamma").toInt()==100 && QSettings().value("gray/gamma").toInt()==100 && QSettings().value("color/saturation").toInt()==0,"Tone defaults not committed");
         require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1,"Preferences triggered acquisition");
         color->click(); until([&]{return next()==2 && color->isEnabled();},"Color scan not saved");
         require(spinnerIdle() && info->text().contains("scan_0001.png") && info->text().contains("300 dpi"),"Missing saved image metadata or stale progress");
@@ -753,6 +773,42 @@ int main(int argc,char** argv) try {
         color->click(); until([&]{return color->isEnabled() && next()==3;},"Full-area scan after preview failed");
         require(QImageReader(QDir(failure).filePath("scan_0002.png")).size()==QSize(2550,3510) && !isPreview(),
                 "New preview did not restore full-area acquisition");
+        const QImage rawColor(QDir(failure).filePath("scan_0002.png"));
+        widget<QComboBox>(window,"rotation")->setCurrentIndex(0);
+        bool comparisonOk=false;
+        QTimer::singleShot(0,&window,[&]{
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if(!dialog) return;
+            auto* categories=dialog->findChild<QListWidget*>("preferenceCategories");
+            auto* brightness=dialog->findChild<QSpinBox*>("colorBrightness");
+            auto* grayBrightness=dialog->findChild<QSpinBox*>("grayBrightness");
+            auto* original=dialog->findChild<QLabel*>("colorToneOriginal");
+            auto* adjusted=dialog->findChild<QLabel*>("colorToneAdjusted");
+            if(!categories || !brightness || !grayBrightness || !original || !adjusted) { dialog->reject(); return; }
+            categories->setCurrentRow(1);
+            const auto source=original->pixmap().toImage();
+            comparisonOk=!source.isNull() && source==adjusted->pixmap().toImage();
+            brightness->setValue(100);
+            comparisonOk=comparisonOk && source==original->pixmap().toImage() && source!=adjusted->pixmap().toImage();
+            grayBrightness->setValue(-100);
+            dialog->accept();
+        });
+        preferences->click();
+        require(comparisonOk && next()==3 && color->isEnabled(),"Adjustment preview changed source or acquisition state");
+        color->click(); until([&]{return color->isEnabled() && next()==4;},"Adjusted color scan failed");
+        const auto correctedColor=QImage(QDir(failure).filePath("scan_0003.png")).convertToFormat(QImage::Format_RGB888);
+        auto expectedColor=rawColor.convertToFormat(QImage::Format_RGB888);
+        const book::ToneCurve colorCurve({100,100,0,0},true);
+        for(int y=0;y<expectedColor.height();++y) colorCurve.applyRow(expectedColor.scanLine(y),expectedColor.width());
+        require(correctedColor.size()==expectedColor.size(),"Adjusted color geometry");
+        for(int y=0;y<expectedColor.height();++y)
+            require(std::memcmp(expectedColor.constScanLine(y),correctedColor.constScanLine(y),size_t(expectedColor.width())*3)==0,"Color adjustment missing or applied twice");
+        gray->click(); until([&]{return color->isEnabled() && next()==5;},"Adjusted gray scan failed");
+        const QImage adjustedGray(QDir(failure).filePath("scan_0004.png"));
+        require(!adjustedGray.isNull() && adjustedGray.format()==QImage::Format_Grayscale8,"Adjusted grayscale format");
+        for(int y=0;y<adjustedGray.height();++y)
+            for(int x=0;x<adjustedGray.width();++x)
+                require(adjustedGray.constScanLine(y)[x]<=128,"Gray settings not applied independently");
         std::cout<<"GUI preview, scans, crop, deletion, retry, cancel and collision checks passed\n";
     }
     window.close(); until([&]{return !window.isVisible() && !exit.isEmpty();},"Scanner window did not close");

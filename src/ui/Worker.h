@@ -1,5 +1,6 @@
 #pragma once
 #include "Page.h"
+#include "Tone.h"
 #include <QObject>
 #include <QRectF>
 #include <optional>
@@ -32,9 +33,10 @@ public:
      * @param request Acquisition settings; preview skips naming and rotation.
      * @param rotation Automatic orientation policy, using the prepared number.
      * @param output Snapshot of output settings for the request.
+     * @param tone Snapshot of tonal settings, ignored for preview and binary.
      * @pre arm() has been called before queuing this operation.
      */
-    void scan(Request request, Rotation rotation, OutputSettings output);
+    void scan(Request request, Rotation rotation, OutputSettings output, ToneSettings tone);
     /**
      * @brief Publish a complete image without overwriting, then make it eligible.
      * @param image Acquired and oriented pixels.

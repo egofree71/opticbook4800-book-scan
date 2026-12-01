@@ -12,6 +12,11 @@ all hardware operations and scanner recovery.
   the option descriptors. Preview is a full-platen Color 100 dpi request;
   each scan reapplies its explicit mode, geometry and resolution. Unexpected
   option adjustments or frame layouts fail explicitly.
+- `src/session/Tone`: pure C++17 tonal curve (gamma, contrast, brightness
+  composed into a single 256-entry LUT, then RGB saturation). A neutral
+  curve is a no-op. The worker snapshots settings at request submission and
+  applies the curve once to each completed final RGB8/Gray8 row, before
+  progressive sampling. No hardware options or binary processing change.
 - `src/session/Page`: ownership transfer to QImage, rotation, file naming,
   destination resolution and atomic no-replace publication. The worker
   resolves the output path before acquisition and fixes it until save or
@@ -110,7 +115,9 @@ and validates stride, total byte count and EOF.
 It reads into one aligned, owned buffer and transfers that buffer to QImage.
 RGB888 and Gray8 avoid four-byte RGB expansion; mono1 remains packed.
 An optional synchronous row observer runs on the acquisition thread, only
-with completed rows and no reference escaping that call. `LiveImage`
+with completed rows and no reference escaping that call. The worker may
+modify only the newly completed row before publication; row padding and
+layout are unchanged. `LiveImage`
 creates a display-only RGB32 sample, at most 1200 pixels on either axis;
 unreceived rows are neutral gray. It samples each destination row once.
 The worker publishes immutable oriented snapshots no more often than every 100 ms
@@ -127,8 +134,13 @@ is cleared, restoring the cached view; on success the complete oriented image
 is displayed, then committed as last page only after successful saving.
 Progress is based on delivered rows (0–99% before EOF), not carriage position.
 Alternating 180° rotation swaps pixels in place; 90° rotation can allocate
-another image. ImageView holds the displayed image; there is no separate
-preview cache. The last saved page is retained for rotation and the existing
+another image. ImageView holds the displayed image. MainWindow also retains a bounded
+uncorrected sample (at most 1200 pixels per axis) of the last successful
+platen preview for tonal preferences, not for switching the main view.
+The current crop is sampled at at most 200 × 220 pixels for each comparison;
+for grayscale the green channel approximates the hardware grayscale.
+Only these small samples are processed on the GUI thread. The same ToneCurve
+handles both comparisons and final acquisitions. The last saved page is retained for rotation and the existing
 save-discard fallback. The previous view remains available during acquisition
 for cancellation and error recovery. High-resolution memory and redraw performance
 must be checked on the target hardware.

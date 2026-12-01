@@ -151,6 +151,8 @@ private:
     std::array<QComboBox*,3> dpi_{};
     std::array<int,3> dpiValues_{300,300,300};
     int threshold_=128, digits_=4, quality_=95;
+    std::array<ToneSettings,2> tones_{}; ///< Independent Color and Gray adjustments.
+    QImage tonePreview_; ///< Bounded, uncorrected sample from the last successful platen preview.
     ActivitySpinner* spinner_;
     QString activityText_; ///< Current operation name, used for row-progress text.
     QSplitter* splitter_;
