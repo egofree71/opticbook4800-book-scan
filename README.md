@@ -83,7 +83,17 @@ file manager between scans. Delete removes the eligible last page by its
 recorded path, not the highest number, and manual rotation replaces it from
 the cached image, even if its file was changed externally. Do not replace or
 edit the eligible file externally; perform post-processing after the session. Open **Settings** in the toolbar for the number
-width, JPEG quality, tonal adjustments and binary threshold.
+width, JPEG quality, tonal adjustments and binary threshold method.
+In Black and white, select **Automatic (adaptive)** (default with a supporting
+backend) or **Manual**. The manual slider and numeric field share the 0–255
+range; they are disabled in automatic mode but retain their last value.
+The default manual threshold is 129. Automatic mode requires the backend's
+`adaptive-threshold` option (use `adaptive-threshold-exact` or newer).
+With an older compatible driver, Manual remains usable and the saved automatic
+preference is retained. Existing saved threshold values are preserved; legacy
+values other than 128 also retain manual mode. Legacy 128 was saved even
+without an explicit choice, so it is retained as the manual value but the
+method defaults to automatic when available.
 Settings are retained across launches. No acquisition occurs on launch or
 while editing settings. PNG is the default; JPEG and optional TIFF are
 available. New acquisitions never overwrite existing files. Retry a scan after
@@ -112,7 +122,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.34**. All three editable resolution lists offer
+The current version is **0.1.35**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses General, Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.

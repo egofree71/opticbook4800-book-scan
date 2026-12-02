@@ -67,6 +67,14 @@ QGroupBox* settingsPanel(QWidget* parent) {
     panel->setObjectName("settingsPanel");
     return panel;
 }
+QWidget* controlRow(QSlider* slider,QWidget* value,QWidget* parent) {
+    auto* row=new QWidget(parent);
+    auto* layout=new QHBoxLayout(row);
+    layout->setContentsMargins(0,0,0,0);
+    layout->addWidget(slider,1);
+    layout->addWidget(value);
+    return row;
+}
 // Settings operate on a small immutable source; the same curve is used
 // by the acquisition worker on full-resolution rows.
 class TonePage final : public QWidget {
@@ -175,14 +183,6 @@ public:
         if(saturation_) saturation_->setValue(0);
     }
 private:
-    static QWidget* controlRow(QSlider* slider,QWidget* value,QWidget* parent) {
-        auto* row=new QWidget(parent);
-        auto* layout=new QHBoxLayout(row);
-        layout->setContentsMargins(0,0,0,0);
-        layout->addWidget(slider,1);
-        layout->addWidget(value);
-        return row;
-    }
     void refresh() {
         if(!corrected_) return;
         QImage adjusted=source_.copy();
@@ -216,9 +216,10 @@ MainWindow::MainWindow(): worker_(new Worker) {
     // operations serialize scanner and file work outside the GUI thread.
     worker_->moveToThread(&thread_);
     connect(&thread_,&QThread::finished,worker_,&QObject::deleteLater);
-    connect(worker_,&Worker::opened,this,[this](QRectF bounds,QString error){
+    connect(worker_,&Worker::opened,this,[this](QRectF bounds,bool adaptiveSupported,QString error){
         if(error.isEmpty()) {
             bounds_=bounds;
+            adaptiveSupported_=adaptiveSupported;
             crop_=crop_.intersected(bounds_);
             if (crop_.width() < 1 - 1e-9 || crop_.height() < 1 - 1e-9) crop_ = bounds_;
             view_->setCrop(crop_);
@@ -600,9 +601,36 @@ void MainWindow::showPreferences() {
     binaryLayout->setContentsMargins(0,0,0,0);
     auto* scan=settingsPanel(binaryPage);
     auto* scanForm=new QFormLayout(scan);
+    auto* method=new QComboBox(scan);
+    method->setObjectName("preferenceThresholdMethod");
+    method->addItem(tr("Automatic (adaptive)"),true);
+    method->addItem(tr("Manual"),false);
+    method->setCurrentIndex(adaptiveSupported_ && adaptiveThreshold_ ? 0 : 1);
+    method->setEnabled(adaptiveSupported_);
+    scanForm->addRow(tr("Threshold method"),method);
     auto* threshold=spin(0,255,threshold_,scan);
     threshold->setObjectName("preferenceThreshold");
-    scanForm->addRow(tr("Threshold"),threshold);
+    auto* slider=new QSlider(Qt::Horizontal,scan);
+    slider->setObjectName("preferenceThresholdSlider");
+    slider->setAccessibleName(tr("Threshold"));
+    slider->setRange(0,255);
+    slider->setValue(threshold_);
+    connect(slider,&QSlider::valueChanged,threshold,&QSpinBox::setValue);
+    connect(threshold,qOverload<int>(&QSpinBox::valueChanged),slider,&QSlider::setValue);
+    auto* thresholdRow=controlRow(slider,threshold,scan);
+    scanForm->addRow(tr("Threshold"),thresholdRow);
+    auto updateThreshold=[=]{
+        const bool manual=!method->currentData().toBool();
+        thresholdRow->setEnabled(manual);
+        scanForm->labelForField(thresholdRow)->setEnabled(manual);
+    };
+    connect(method,qOverload<int>(&QComboBox::currentIndexChanged),&dialog,updateThreshold);
+    updateThreshold();
+    if(!adaptiveSupported_) {
+        auto* hint=new QLabel(tr("Automatic threshold requires a newer scanner driver."),scan);
+        hint->setWordWrap(true);
+        scanForm->addRow(hint);
+    }
     binaryLayout->addWidget(scan);
     binaryLayout->addStretch();
     pages->addWidget(binaryPage);
@@ -621,7 +649,8 @@ void MainWindow::showPreferences() {
     connect(buttons->button(QDialogButtonBox::RestoreDefaults),&QPushButton::clicked,&dialog,[=]{
         digits->setValue(4);
         quality->setValue(95);
-        threshold->setValue(128);
+        threshold->setValue(129);
+        if(adaptiveSupported_) method->setCurrentIndex(0);
         colorPage->reset();
         grayPage->reset();
     });
@@ -632,6 +661,7 @@ void MainWindow::showPreferences() {
         digits_=digits->value();
         quality_=quality->value();
         threshold_=threshold->value();
+        if(adaptiveSupported_) adaptiveThreshold_=method->currentData().toBool();
         tones_={colorPage->values(),grayPage->values()};
         if(widthChanged) outputChanged();
         else remember();
@@ -681,7 +711,11 @@ void MainWindow::restoreSettings() {
         dpi_[i]->setCurrentIndex(dpi_[i]->findText(text));
         dpi_[i]->setEditText(text);
     }
-    threshold_=std::clamp(settings_.value("threshold",128).toInt(),0,255);
+    threshold_=std::clamp(settings_.value("threshold",129).toInt(),0,255);
+    // Legacy settings saved 128 even without an explicit choice. Preserve
+    // stored values; a non-default legacy threshold also preserves manual mode.
+    const bool legacyManual=settings_.contains("threshold") && threshold_!=128;
+    adaptiveThreshold_=settings_.value("adaptiveThreshold",!legacyManual).toBool();
     for(int i=0;i<2;++i) {
         const QString key=i==0?"color/":"gray/";
         auto& tone=tones_[i];
@@ -707,6 +741,7 @@ void MainWindow::remember() {
     settingsTimer_.stop();
     for(int i=0;i<3;++i) settings_.setValue(QString("dpi/%1").arg(i),dpiValues_[i]);
     settings_.setValue("threshold",threshold_);
+    settings_.setValue("adaptiveThreshold",adaptiveThreshold_);
     for(int i=0;i<2;++i) {
         const QString key=i==0?"color/":"gray/";
         const auto& tone=tones_[i];
@@ -828,7 +863,7 @@ void MainWindow::startScan(Mode mode,bool preview) {
         pendingPath_.clear();
     }
     Request request{mode, dpiValues_[int(mode)], threshold_,
-                    {crop_.left(), crop_.top(), crop_.right(), crop_.bottom()}, preview};
+                    {crop_.left(), crop_.top(), crop_.right(), crop_.bottom()}, preview, adaptiveThreshold_};
     previousInfo_=info_->text();
     previewRequest_=preview;
     cancelRequested_=false;

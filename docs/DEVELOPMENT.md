@@ -55,6 +55,23 @@ hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
 
+The 0.1.35 Release build and all six CTest suites passed on 2 December
+2026 (26.84 s, Debian 13, GCC 14.2, Qt 6.8.2, libsane 1.2.1, offscreen).
+All 21 integration scenarios passed against both the current and previous
+backend simulations. No physical scanner was used.
+
+For 0.1.35, run the same integration script against both
+`adaptive-threshold-exact` and `interruptible-restart` simulation sources.
+Set `OPTICBOOK_TEST_ADAPTIVE=1` or `0` respectively to assert the expected
+capability. Tests cover actual binary output at manual threshold zero,
+manual → adaptive → gray/preview → manual transitions, legacy fallback,
+GUI staging and reset, slider synchronization, preservation of manual values,
+legacy 128/non-default and explicitly persisted automatic/manual settings,
+and the actual SANE writes for toolbar and physical-button binary scans. Neither preview nor RGB/gray processing
+applies a binary threshold. On Mint, check both methods, persistence and a
+physical B&W button acquisition with the new backend; there is no new
+hardware sequence or requirement to repeat the backend's physical validation.
+
 The 0.1.34 Release build and all six CTest suites passed on 1 December
 2026 (26.36 s, including isolated simulation). GUI tests verify only the
 Original and Adjusted captions are shown for available samples in both

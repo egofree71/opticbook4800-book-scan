@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 2 December 2026 — version 0.1.34 (documentation only).** Read this first;
+**Current as of 2 December 2026 — version 0.1.35.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -11,7 +11,8 @@ Dedicated Linux book-scanning frontend, C++17, Qt 6 Widgets (minimum 6.4),
 CMake and direct libsane. No KDE, direct USB access, gallery, document manager
 or OCR. Book Pavilion is the ergonomic reference, not a clone target.
 The separately installed backend owns all physical operations. Use
-`opticbook4800-scan 2026-11-30 interruptible-restart`; `frontend-busy-status`
+`opticbook4800-scan 2026-12-02 adaptive-threshold-exact` for automatic B&W;
+`frontend-busy-status`
 is the minimum compatible backend, `progressive-sane-read` the minimum for
 live delivery. There is no requirement for a frontend-specific USB protocol.
 
@@ -63,7 +64,11 @@ until backend release. See the architecture document for thread contracts.
 - Default 300 dpi per mode; editable integer 100–1200 dpi. Presets: 100,
   200, 300, 400, 600. The Settings dialog uses an icon category list and stacked pages:
   General (number width and JPEG quality), Color, Grayscale and Black
-  and white (manual threshold). Gamma, brightness and contrast are independent
+  and white (Automatic (adaptive) or Manual, with a linked slider and numeric
+  field). Automatic is preferred on supported drivers; older compatible
+  drivers use manual fallback without losing the saved method. Manual default
+  is 129; stored legacy thresholds are preserved, with manual mode retained
+  for non-default legacy values. Gamma, brightness and contrast are independent
   by mode; saturation is color-only. Category and comparison headings are
   not repeated; the Gamma decimal field shares the integer spin-box style
   and aligned field widths. The worker applies a single composed LUT
@@ -110,6 +115,13 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.35 Release build and all six CTest suites passed on 2 December 2026
+  (26.84 s, isolated simulation). All 21 integration scenarios passed against
+  both `adaptive-threshold-exact` and `interruptible-restart`. Tests cover
+  method selection, manual threshold preservation, migration, reset, legacy
+  fallback, SANE option writes, actual binary output and simulated panel buttons.
+  Physical frontend validation on Linux Mint remains pending.
 
 - 0.1.34 Release build and all six CTest suites passed on 1 December 2026
   (26.36 s, isolated simulation). GUI checks cover caption-only Color and
@@ -245,24 +257,18 @@ can now be predicted offline; no further Windows captures are prerequisites
 for the current decisions. No changes to the frontend's independent tonal
 formulas, neutral defaults or simplified comparison are required.
 
-1. **Real-page evaluation (next):** six Linux gray8 PNGs at 300 dpi, gamma 1,
-   brightness and contrast zero, including shadows, thin paper, faint/small
-   text and illustrations. Compare fixed and adaptive algorithms offline;
-   extend selected pages to 600/1200 dpi. Preserve characters before optimizing
-   background noise. No repository code changes during this study.
-2. **Backend adaptive threshold (conditional):** if real-page results warrant
-   it, integrate one independently implemented method with a Boolean SANE
-   option, initially disabled in the backend. Keep fixed output bit-identical
-   and retain progressive delivery and cancellation. Targeted simulation and
-   physical validation precede frontend integration.
-3. **Frontend B&W settings (planned, not implemented):** expose automatic or
-   manual threshold only when supported; retain a usable manual fallback for
-   older backends. Disable the manual control when automatic is selected but
-   retain its saved value. Align the default manual value (currently 128)
-   with the backend's 129, preserving explicitly saved values. Automatic may
-   become the frontend default after validation; do not duplicate the
-   binarization kernel merely to preview it. Use a later version than 0.1.34.
-4. **Release preparation:** review code and documentation, licenses, private
+Real-page B1 evaluation (six pages at 300 dpi, two at 600 dpi), backend
+integration, independent audit and targeted physical validation are complete.
+The backend implements Sauvola with a roughly 3 mm window; the frontend
+0.1.35 now selects the backend method. The backend retains manual as its own
+default; the application prefers automatic. No 1200 dpi physical adaptive test
+was required, and no B&W preview is implemented.
+
+1. **Frontend physical check (next):** verify the Settings layout and
+   automatic/manual switching on Linux Mint, persistence, a cropped B&W scan
+   in both methods and a physical B&W button scan. No broad hardware
+   requalification is needed.
+2. **Release preparation:** review code and documentation, licenses, private
    research exclusion, installation, representative distributions, memory
    and workflow regressions. Release need not wait for upstream acceptance.
 

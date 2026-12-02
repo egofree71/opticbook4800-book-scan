@@ -14,6 +14,9 @@ int main() try {
     require(std::getenv("OPTICBOOK4800_SIM_STATE_DIR") != nullptr,"Simulation state directory required");
     Scanner scanner;
     scanner.open();
+    const bool supported=scanner.supportsAdaptiveThreshold();
+    if (const auto* expected=std::getenv("OPTICBOOK_TEST_ADAPTIVE"))
+        require(supported == (std::string(expected)=="1"), "Unexpected adaptive capability");
     auto bounds=scanner.platen();
     std::cout << "Platen: " << bounds.right << 'x' << bounds.bottom << " mm\n";
     Request request;
@@ -28,6 +31,28 @@ int main() try {
         require(frame.mode==mode,"Unexpected frame mode");
         std::cout << "Scan: " << static_cast<int>(mode) << ' ' << frame.width << 'x' << frame.height << '\n';
     }
+    // A zero manual threshold produces only white; requesting adaptive mode
+    // must change that on a supporting backend, but not on an older one.
+    request.threshold=0;
+    scanner.arm();
+    const auto manual=scanner.acquire(request);
+    auto white=[](const Frame& f){
+        for(int y=0;y<f.height;++y)
+            for(int x=0;x<(f.width+7)/8;++x)
+                if(f.pixels[size_t(y)*f.stride+x]) return false;
+        return true;
+    };
+    require(white(manual), "Zero manual threshold must be white");
+    request.adaptiveThreshold=true;
+    scanner.arm();
+    const auto automatic=scanner.acquire(request);
+    require(white(automatic)!=supported, "Adaptive output or legacy fallback incorrect");
+    // Preview and gray must not write either B&W-only option. The next
+    // manual scan must explicitly turn adaptive mode off before setting threshold.
+    request.mode=Mode::Gray;
+    scanner.arm();
+    require(scanner.acquire(request).mode==Mode::Gray, "Gray after adaptive failed");
+    request.mode=Mode::Binary;
     // Preview overrides the preceding final-page mode and rectangle.
     request.preview=true;
     scanner.arm();
@@ -35,6 +60,10 @@ int main() try {
     require(preview.dpi==100 && preview.width>800 && preview.height>1100,"Invalid preview");
     std::cout << "Preview: " << preview.width << 'x' << preview.height << '\n';
     request.preview=false;
+    request.adaptiveThreshold=false;
+    scanner.arm();
+    require(white(scanner.acquire(request)), "Manual threshold not restored after adaptive and preview");
+    request.threshold=129;
     scanner.arm();
     // Cancellation before start must survive until acquire checks the flag.
     scanner.requestCancel();

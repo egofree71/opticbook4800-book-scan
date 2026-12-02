@@ -32,6 +32,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QSlider>
 #include <QDoubleSpinBox>
 #include <QTemporaryDir>
 #include <QTest>
@@ -45,11 +46,22 @@ namespace {
 // but hold the GUI interlock past simulated HOME (which takes no wall time).
 std::atomic<bool> holdBusy{false};
 std::atomic<int> busyReads{0}, buttonReads{0};
+std::atomic<int> adaptiveSets{0}, thresholdSets{0}, lastAdaptive{-1}, lastThreshold{-1};
 }
 extern "C" SANE_Status __real_sane_control_option(SANE_Handle, SANE_Int, SANE_Action, void*, SANE_Int*);
 extern "C" SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int index,
                                                 SANE_Action action, void* value, SANE_Int* info) {
     const auto status = __real_sane_control_option(handle, index, action, value, info);
+    if (status == SANE_STATUS_GOOD && action == SANE_ACTION_SET_VALUE && value && index > 0) {
+        const auto* descriptor=sane_get_option_descriptor(handle,index);
+        if(descriptor && descriptor->name) {
+            if(std::strcmp(descriptor->name,"adaptive-threshold")==0) {
+                lastAdaptive=*static_cast<SANE_Word*>(value); ++adaptiveSets;
+            } else if(std::strcmp(descriptor->name,"threshold")==0) {
+                lastThreshold=*static_cast<SANE_Word*>(value); ++thresholdSets;
+            }
+        }
+    }
     if (status == SANE_STATUS_GOOD && action == SANE_ACTION_GET_VALUE && value && index > 0) {
         const auto* descriptor = sane_get_option_descriptor(handle, index);
         if (descriptor && descriptor->name) {
@@ -106,6 +118,16 @@ int main(int argc,char** argv) try {
             settings.setValue("crop",QRectF(1,2,30,40));
         settings.setValue("rotation",4);
         settings.setValue("next",99);
+        if(args.contains("--legacy-threshold")) settings.setValue("threshold",110);
+        if(args.contains("--legacy-default-threshold")) settings.setValue("threshold",128);
+        if(args.contains("--persisted-automatic")) {
+            settings.setValue("adaptiveThreshold",true);
+            settings.setValue("threshold",110);
+        }
+        if(args.contains("--persisted-manual")) {
+            settings.setValue("adaptiveThreshold",false);
+            settings.setValue("threshold",128);
+        }
         settings.sync();
     }
     app.setQuitOnLastWindowClosed(false);
@@ -140,6 +162,8 @@ int main(int argc,char** argv) try {
     auto* prefix=widget<QLineEdit>(window,"outputPrefix");
     auto* format=widget<QComboBox>(window,"outputFormat");
     auto next=[&]{return book::discoverNextNumber(folder->text(),prefix->text(),format->currentData().toString());};
+    const auto expectedAdaptive=qgetenv("OPTICBOOK_TEST_ADAPTIVE");
+    bool adaptiveSupported=false;
     auto* activity=widget<QWidget>(window,"activitySpinner");
     auto* animation=activity->findChild<QTimer*>();
     require(animation && activity->size()==QSize(64,64) &&
@@ -473,7 +497,47 @@ int main(int argc,char** argv) try {
         until([&]{return next()==3 && !QFile::exists(file(3)) && color->isEnabled();},
               "Scripted Delete did not complete or restore scan controls");
         require(!remove->isEnabled(),"Unexpected controls after deletion");
+        if(!expectedAdaptive.isEmpty()) {
+            const bool supported=expectedAdaptive=="1";
+            require(adaptiveSets==(supported?1:0) && (!supported || lastAdaptive==1),"Physical B&W button did not apply adaptive preference");
+            require(thresholdSets==(supported?0:1) && (supported || lastThreshold==129),"Physical B&W button did not apply manual fallback");
+        }
         std::cout<<"GUI physical-button workflow passed\n";
+    } else if(app.arguments().contains("--legacy-threshold") ||
+              app.arguments().contains("--legacy-default-threshold") ||
+              app.arguments().contains("--persisted-manual") ||
+              app.arguments().contains("--persisted-automatic")) {
+        const bool automaticPreference=app.arguments().contains("--legacy-default-threshold") ||
+                                       app.arguments().contains("--persisted-automatic");
+        const int expected=(app.arguments().contains("--legacy-threshold") ||
+                            app.arguments().contains("--persisted-automatic"))?110:128;
+        require(QSettings().value("threshold").toInt()==expected &&
+                QSettings().value("adaptiveThreshold").toBool()==automaticPreference,
+                "Legacy threshold or persisted method migration failed");
+        bool ok=false;
+        QTimer::singleShot(0,&window,[&]{
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if(!dialog) return;
+            auto* categories=dialog->findChild<QListWidget*>("preferenceCategories");
+            auto* method=dialog->findChild<QComboBox*>("preferenceThresholdMethod");
+            auto* field=dialog->findChild<QSpinBox*>("preferenceThreshold");
+            if(categories && method && field) {
+                categories->setCurrentRow(3);
+                adaptiveSupported=method->isEnabled();
+                const bool automatic=adaptiveSupported && automaticPreference;
+                ok=field->value()==expected && field->isEnabled()!=automatic &&
+                    method->currentData().toBool()==automatic;
+            }
+            dialog->reject();
+        });
+        preferences->click();
+        require(ok,"Migrated preferences not displayed correctly");
+        require(expectedAdaptive.isEmpty() || adaptiveSupported==(expectedAdaptive=="1"),"Unexpected GUI capability");
+        bw->click(); until([&]{return next()==2 && color->isEnabled();},"Migrated binary scan failed");
+        const bool automatic=adaptiveSupported && automaticPreference;
+        require(adaptiveSets==(adaptiveSupported?1:0) && (!adaptiveSupported || lastAdaptive==int(automatic)),"Migrated method not applied");
+        require(thresholdSets==(automatic?0:1) && (automatic || lastThreshold==expected),"Migrated manual threshold not applied");
+        std::cout<<"Legacy or persisted B&W settings passed\n";
     } else {
         require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Unexpected automatic scan");
         require(info->contentsMargins() == QMargins(8, 0, 0, 0), "Incorrect footer padding");
@@ -513,7 +577,9 @@ int main(int argc,char** argv) try {
                 auto* digitsBox=dialog->findChild<QSpinBox*>("preferenceDigits");
                 auto* qualityBox=dialog->findChild<QSpinBox*>("preferenceQuality");
                 auto* thresholdBox=dialog->findChild<QSpinBox*>("preferenceThreshold");
-                if(!categories || !pages || !digitsBox || !qualityBox || !thresholdBox || !buttons ||
+                auto* method=dialog->findChild<QComboBox*>("preferenceThresholdMethod");
+                auto* slider=dialog->findChild<QSlider*>("preferenceThresholdSlider");
+                if(!categories || !pages || !digitsBox || !qualityBox || !thresholdBox || !method || !slider || !buttons ||
                    categories->count()!=4 || pages->count()!=4) {
                     dialog->reject();
                     return;
@@ -531,7 +597,20 @@ int main(int argc,char** argv) try {
                 QTest::mouseClick(categories->viewport(),Qt::LeftButton,Qt::NoModifier,
                                   categories->visualItemRect(categories->item(3)).center());
                 ok=ok && pages->currentIndex()==3 && !digitsBox->isVisible() && thresholdBox->isVisible();
-                thresholdBox->setValue(threshold);
+                adaptiveSupported=method->isEnabled();
+                const bool automatic=adaptiveSupported && QSettings().value("adaptiveThreshold").toBool();
+                ok=ok && (expectedAdaptive.isEmpty() || adaptiveSupported==(expectedAdaptive=="1")) &&
+                    method->currentData().toBool()==automatic && thresholdBox->isEnabled()!=automatic &&
+                    slider->isEnabled()!=automatic && thresholdBox->value()==QSettings().value("threshold").toInt();
+                method->setCurrentIndex(1);
+                ok=ok && thresholdBox->isEnabled() && slider->isEnabled();
+                slider->setValue(threshold);
+                ok=ok && thresholdBox->value()==threshold;
+                if(adaptiveSupported) {
+                    method->setCurrentIndex(0);
+                    ok=ok && !thresholdBox->isEnabled() && !slider->isEnabled() && thresholdBox->value()==threshold;
+                    method->setCurrentIndex(1);
+                }
                 QTest::keyClick(categories,Qt::Key_Home);
                 ok=ok && pages->currentIndex()==0 && digitsBox->value()==digits && qualityBox->value()==quality;
                 QTest::keyClick(categories,Qt::Key_End);
@@ -565,7 +644,8 @@ int main(int argc,char** argv) try {
                 if(restore) {
                     buttons->button(QDialogButtonBox::RestoreDefaults)->click();
                     ok=ok && colorGamma->value()==1.0 && grayGamma->value()==1.0 && saturation->value()==0;
-                    ok=ok && digitsBox->value()==4 && qualityBox->value()==95 && thresholdBox->value()==128;
+                    ok=ok && digitsBox->value()==4 && qualityBox->value()==95 && thresholdBox->value()==129 && method->currentData().toBool()==adaptiveSupported &&
+                        thresholdBox->isEnabled()!=adaptiveSupported;
                 }
                 navigationOk=ok;
                 buttons->button(accept?QDialogButtonBox::Ok:QDialogButtonBox::Cancel)->click();
@@ -574,17 +654,21 @@ int main(int argc,char** argv) try {
             require(matchingCancelIcon,"Scan and Preferences cancel icons differ");
             require(navigationOk,"Preference category navigation, staging or reset failed");
         };
+        require(QSettings().value("threshold").toInt()==129 && QSettings().value("adaptiveThreshold").toBool(),"New defaults incorrect");
         editPreferences(false,5,70,100);
+        require(QSettings().value("adaptiveThreshold").toBool(),"Cancel changed method");
         require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95,"Cancelled preferences changed settings");
         require(QSettings().value("color/gamma").toInt()==100 && QSettings().value("gray/gamma").toInt()==100,"Cancelled tone settings changed");
         editPreferences(true,5,80,110);
         require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Preferences not committed");
         require(QSettings().value("color/gamma").toInt()==175 && QSettings().value("gray/gamma").toInt()==200 && QSettings().value("color/saturation").toInt()==-25,"Tone settings not committed");
+        require(QSettings().value("adaptiveThreshold").toBool()!=adaptiveSupported,"Manual choice not staged or fallback lost preference");
         editPreferences(false,6,60,90,true);
+        require(QSettings().value("adaptiveThreshold").toBool()!=adaptiveSupported,"Cancelled reset changed method");
         require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Cancelled restore changed settings");
         require(QSettings().value("color/gamma").toInt()==175 && QSettings().value("gray/gamma").toInt()==200,"Cancelled restore changed tones");
         editPreferences(true,6,60,90,true);
-        require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95 && QSettings().value("threshold").toInt()==128,"Restore defaults not committed");
+        require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95 && QSettings().value("threshold").toInt()==129 && QSettings().value("adaptiveThreshold").toBool(),"Restore defaults not committed");
         require(QSettings().value("color/gamma").toInt()==100 && QSettings().value("gray/gamma").toInt()==100 && QSettings().value("color/saturation").toInt()==0,"Tone defaults not committed");
         require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1,"Preferences triggered acquisition");
         color->click(); until([&]{return next()==2 && color->isEnabled();},"Color scan not saved");
@@ -699,6 +783,8 @@ int main(int argc,char** argv) try {
         require(QImage(file(2)).width()>first.width(),"Edited crop was not used by scan");
         requireZoomEnabled(true);
         bw->click(); until([&]{return next()==4 && color->isEnabled();},"B&W scan not saved");
+        require(adaptiveSets==(adaptiveSupported?1:0) && (!adaptiveSupported || lastAdaptive==1),"Default adaptive request not applied");
+        require(thresholdSets==(adaptiveSupported?0:1) && (adaptiveSupported || lastThreshold==129),"Default threshold or legacy fallback incorrect");
         QImage mono(file(3)); require(!mono.isNull() && mono.depth()==1,"B&W format not packed");
         remove->click(); until([&]{return next()==3 && color->isEnabled();},"Delete did not roll back number");
         require(!QFile::exists(file(3)) && !remove->isEnabled() && !imageView->hasCachedImage(),"Deleted page still present or repeated deletion enabled");

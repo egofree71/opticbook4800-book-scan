@@ -64,8 +64,8 @@ public:
 signals:
     /// SANE handle and session have been released.
     void shutDown();
-    /// Platen bounds in millimeters on success; nonempty error on failure.
-    void opened(QRectF bounds, QString error);
+    /// Platen bounds and adaptive B&W capability on success; nonempty error on failure.
+    void opened(QRectF bounds, bool adaptiveSupported, QString error);
     /// Button encoded as an int (Button enum); no event on error.
     void polled(int button, QString error);
     /// Software activity; ignore the boolean if error is nonempty.

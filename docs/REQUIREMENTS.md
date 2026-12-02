@@ -9,8 +9,8 @@ deskew or multiselection. Only manual tonal adjustments are included for
 color and grayscale; broader post-processing is left to external applications
 such as ScanTailor.
 
-The planned adaptive B&W mode is conditional on real-page evaluation and
-backend support; it is not implemented in 0.1.34. Automatic levels,
+The backend provides adaptive B&W thresholding; the frontend selects the
+method without processing binary pixels. Automatic levels,
 bleed-through reduction and advanced B&W preview are deferred and are not
 first-release requirements. Do not add a separate B&W brightness control.
 
@@ -26,7 +26,7 @@ first-release requirements. Do not add a separate B&W brightness control.
   after any acquisition, show an error and close the application;
   restart only when the scanner is safe to use.
 - Expose independent 100–1200 dpi resolutions for color, grayscale and
-  black-and-white, plus the backend's 0–255 binary threshold. Provide
+  black-and-white, plus the backend's automatic/manual binary threshold. Provide
   presets of 100, 200, 300, 400 and 600 dpi and allow entering any integer
   within the full supported range.
 - Preview explicitly: color, 100 dpi, full platen, no file and no number
@@ -67,7 +67,14 @@ first-release requirements. Do not add a separate B&W brightness control.
   width, PNG/JPEG/optional TIFF, JPEG quality, rotation. The destination
   chooser uses a compact, accessible folder icon beside the editable path.
   Keep number width and JPEG quality in the General category and the
-  binary threshold in Black and white. Color and Grayscale have independent
+  binary threshold method in Black and white. Automatic (adaptive) is the
+  default when supported. Manual has a synchronized slider and numeric field
+  (0–255, default 129); disable both in automatic mode without losing the value.
+  Discover the optional backend capability by name, retain the desired method
+  and provide manual fallback when absent. Preserve legacy stored values,
+  retaining manual mode for legacy non-default thresholds. Restore Defaults
+  resets the threshold and, with a supporting backend, selects automatic.
+  Color and Grayscale have independent
   gamma (0.50–2.50), brightness and contrast (-100–100); Color also has
   saturation (-100–100). Neutral defaults preserve the current scan output.
   Apply adjustments to final acquisitions before progressive display and saving,

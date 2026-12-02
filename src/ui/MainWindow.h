@@ -150,7 +150,9 @@ private:
     std::array<QAction*,4> navigationActions_{};
     std::array<QComboBox*,3> dpi_{};
     std::array<int,3> dpiValues_{300,300,300};
-    int threshold_=128, digits_=4, quality_=95;
+    int threshold_=129, digits_=4, quality_=95;
+    bool adaptiveThreshold_=true; ///< Saved preference, retained with older backends.
+    bool adaptiveSupported_=false; ///< Capability reported by the worker at opening.
     std::array<ToneSettings,2> tones_{}; ///< Independent Color and Gray adjustments.
     QImage tonePreview_; ///< Bounded, uncorrected sample from the last successful platen preview.
     ActivitySpinner* spinner_;

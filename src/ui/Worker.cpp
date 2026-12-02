@@ -40,9 +40,9 @@ void Worker::pollBusy() {
 }
 void Worker::shutdown() { scanner_.close(); emit shutDown(); }
 void Worker::openScanner() {
-    try { scanner_.open(); const auto b=scanner_.platen(); emit opened(QRectF(QPointF(b.left,b.top),QPointF(b.right,b.bottom)), {}); }
-    catch (const ScanError& e) { scanner_.close(); emit opened({}, scanError(e)); }
-    catch (const std::exception& e) { scanner_.close(); emit opened({}, QString::fromUtf8(e.what())); }
+    try { scanner_.open(); const auto b=scanner_.platen(); emit opened(QRectF(QPointF(b.left,b.top),QPointF(b.right,b.bottom)), scanner_.supportsAdaptiveThreshold(), {}); }
+    catch (const ScanError& e) { scanner_.close(); emit opened({}, false, scanError(e)); }
+    catch (const std::exception& e) { scanner_.close(); emit opened({}, false, QString::fromUtf8(e.what())); }
 }
 void Worker::pollButtons() {
     try { emit polled(int(scanner_.poll()), {}); }

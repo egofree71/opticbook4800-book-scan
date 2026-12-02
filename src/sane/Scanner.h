@@ -21,9 +21,10 @@ struct Area {
 struct Request {
     Mode mode = Mode::Color;
     int dpi = 300; ///< Integer dots per inch, 100–1200 inclusive for final scans.
-    int threshold = 128; ///< Backend intensity threshold, 0–255.
+    int threshold = 129; ///< Backend intensity threshold, 0–255.
     Area area{}; ///< Within platen bounds; each dimension at least 1 mm (rounding tolerance).
     bool preview = false; ///< Full platen, color, 100 dpi; never a numbered page.
+    bool adaptiveThreshold = false; ///< Request backend adaptive B&W; fall back to threshold if absent.
 };
 /// Owned image buffer, independent of the SANE handle; complete on successful acquisition.
 struct Frame {
@@ -64,6 +65,9 @@ public:
      * @throws std::exception If required descriptors are missing or incompatible.
      */
     Area platen() const;
+    /// Detect the optional Boolean B&W control even when inactive in color mode.
+    /// An incompatible descriptor is an error; absence allows manual fallback.
+    bool supportsAdaptiveThreshold() const;
     /**
      * @brief Read the four panel options and return at most one event.
      * Priority is Color, Gray, Binary, Delete; other true options read in
@@ -103,6 +107,7 @@ public:
     /// Thread-safe reset, called once before queuing a new acquisition, never during an existing request.
     void arm() noexcept { cancelled_.store(false); }
 private:
+    const SANE_Option_Descriptor* findDescriptor(const char* name, SANE_Int& index) const;
     const SANE_Option_Descriptor& descriptor(const char* name, SANE_Int& index) const;
     void setWord(const char* name, SANE_Word value, SANE_Value_Type type);
     void setMode(Mode mode);

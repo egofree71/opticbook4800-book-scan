@@ -63,16 +63,29 @@ void Scanner::close() noexcept {
     if (handle_) { sane_close(handle_); handle_ = nullptr; }
     if (initialized_) { sane_exit(); initialized_ = false; }
 }
-const SANE_Option_Descriptor& Scanner::descriptor(const char* name, SANE_Int& index) const {
+const SANE_Option_Descriptor* Scanner::findDescriptor(const char* name, SANE_Int& index) const {
     if (!handle_) throw std::runtime_error("Scanner is not open");
     // Option zero is the option count, not an application setting. Resolve by name
     // rather than depending on the backend's descriptor indices.
     for (index = 1;; ++index) {
         const auto* d = sane_get_option_descriptor(handle_, index);
         if (!d) break;
-        if (d->name && std::strcmp(d->name, name) == 0) return *d;
+        if (d->name && std::strcmp(d->name, name) == 0) return d;
     }
+    return nullptr;
+}
+const SANE_Option_Descriptor& Scanner::descriptor(const char* name, SANE_Int& index) const {
+    if (const auto* d = findDescriptor(name, index)) return *d;
     throw std::runtime_error(std::string("Missing SANE option: ") + name + "; update the OpticBook 4800 driver");
+}
+bool Scanner::supportsAdaptiveThreshold() const {
+    SANE_Int index;
+    const auto* d = findDescriptor("adaptive-threshold", index);
+    if (!d) return false;
+    if (d->type != SANE_TYPE_BOOL || d->size != sizeof(SANE_Word) ||
+        !SANE_OPTION_IS_SETTABLE(d->cap) || !(d->cap & SANE_CAP_SOFT_DETECT))
+        throw std::runtime_error("Unexpected adaptive-threshold option");
+    return true;
 }
 Area Scanner::platen() const {
     auto range = [this](const char* name) {
@@ -148,7 +161,14 @@ Frame Scanner::acquire(const Request& request, const RowsReceived& rows) {
         throw std::invalid_argument("Invalid scan settings");
     setMode(mode);
     setWord("resolution", dpi, SANE_TYPE_INT);
-    if (mode == Mode::Binary) setWord("threshold", request.threshold, SANE_TYPE_INT);
+    if (mode == Mode::Binary) {
+        const bool supported = supportsAdaptiveThreshold();
+        const bool adaptive = supported && request.adaptiveThreshold;
+        // Set the mode first, then the adaptive option: it changes whether
+        // the manual threshold descriptor is active. Never write an inactive option.
+        if (supported) setWord("adaptive-threshold", adaptive ? SANE_TRUE : SANE_FALSE, SANE_TYPE_BOOL);
+        if (!adaptive) setWord("threshold", request.threshold, SANE_TYPE_INT);
+    }
     setWord("preview", request.preview ? SANE_TRUE : SANE_FALSE, SANE_TYPE_BOOL);
     // Move the top-left corner out of the way before changing the bottom-right
     // corner, so a new crop cannot transiently invert the previous rectangle.

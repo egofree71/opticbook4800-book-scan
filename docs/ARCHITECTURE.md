@@ -10,8 +10,13 @@ all hardware operations and scanner recovery.
   `opticbook4800`, options resolved by name, typed access, single-frame RGB8,
   Gray8 and packed MSB-first mono1 decoding. The platen bounds come from
   the option descriptors. Preview is a full-platen Color 100 dpi request;
-  each scan reapplies its explicit mode, geometry and resolution. Unexpected
-  option adjustments or frame layouts fail explicitly.
+  each scan reapplies its explicit mode, geometry and resolution. The worker
+  reports adaptive B&W capability at opening, including when its Boolean
+  descriptor is inactive in Color mode. For every binary scan, set mode first,
+  then the optional `adaptive-threshold` Boolean and finally `threshold` only
+  if manual is effective. Option absence permits manual fallback; a malformed
+  descriptor or failed write is an error. Color and preview never set binary
+  options. Unexpected option adjustments or frame layouts fail explicitly.
 - `src/session/Tone`: pure C++17 tonal curve (gamma, contrast, brightness
   composed into a single 256-entry LUT, then RGB saturation). A neutral
   curve is a no-op. The worker snapshots settings at request submission and
@@ -142,11 +147,12 @@ for grayscale the green channel approximates the hardware grayscale.
 Only these small samples are processed on the GUI thread. The same ToneCurve
 handles both comparisons and final acquisitions. The 1–2 December image
 studies support retaining these independent manual corrections in the frontend;
-no proprietary tonal mapping or smoothing is required. Any future adaptive
-B&W threshold belongs to the backend, not to the row observer or a duplicate
-GUI algorithm. Detect its option through SANE and keep fixed-threshold
-compatibility with older backends; this is a planned change, not current
-behavior. The last saved page is retained for rotation and the existing
+no proprietary tonal mapping or smoothing is required. Adaptive B&W
+thresholding belongs exclusively to the backend. The GUI stores its desired
+method independently of the manual threshold and of backend capability;
+older drivers use manual without losing the desired method. Both choices
+are snapshotted with each request, including physical-button scans. There is
+no duplicate GUI kernel or adaptive preview. The last saved page is retained for rotation and the existing
 save-discard fallback. The previous view remains available during acquisition
 for cancellation and error recovery. High-resolution memory and redraw performance
 must be checked on the target hardware.
