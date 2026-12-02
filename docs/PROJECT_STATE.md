@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 2 December 2026 — version 0.1.37.** Read this first;
+**Current as of 3 December 2026 — version 0.1.37.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -120,6 +120,17 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- Independent 0.1.37 tonal audit (3 December 2026): no critical or major
+  issues, favorable to targeted physical validation. The audit checked 4,624,000
+  transfer tables and all RGB colors at ten saturation settings, and passed
+  the six suites under ASan/UBSan (leak detection disabled). Follow-up tests
+  address the two coverage findings (m1/m2); the uncorrected platen preview
+  (m3) remains a separate ergonomics decision. The follow-up Release build
+  passed all six CTest suites (28.98 s) and 23 integration scenarios on
+  each simulation backend; four clamping mutants were rejected. Updated
+  tonal unit tests also passed ASan/UBSan (leak detection disabled).
+  Physical validation is still pending. See DEVELOPMENT.md.
 
 - 0.1.37 Release build and all six CTest suites passed on 2 December 2026
   (29.32 s, Debian 13 / Qt 6.8.2). All 23 integration scenarios passed with
@@ -292,9 +303,17 @@ was required, and no B&W preview is implemented.
 1. **Tonal validation (next):** verify silent tonal preference migration, default
    values, gamma endpoints and adjusted previews/final color and gray scans
    on Linux Mint. No new hardware sequence or binary threshold is involved.
-2. **Release preparation:** review code and documentation, licenses, private
+2. **Preview ergonomics:** refine the Settings comparison and decide whether
+   to show a corrected platen preview while preserving the neutral sample.
+3. **Partial acquisition:** study reducing physical carriage travel for a
+   selected area in the backend; retain conservative HOME/return and
+   cancellation guarantees. No direct hardware control in the frontend.
+4. **Standby and wake-up:** study backend support and frontend coordination;
+   validate recovery and safe motion admission before release.
+5. **Release preparation:** review code and documentation, licenses, private
    research exclusion, installation, representative distributions, memory
-   and workflow regressions. Release need not wait for upstream acceptance.
+   and workflow regressions. Mechanical safety remains a release gate.
+   Release need not wait for upstream acceptance.
 
 Validate tonal adjustments on additional real pages during normal use.
 The default rendering is reference-compatible rather than a calibrated

@@ -83,7 +83,9 @@ The 0.1.37 Release build and all six CTest suites passed on 2 December
 isolated integration scenarios passed with both the current and legacy
 simulation backends. The tonal suite checks nine complete reference tables,
 14,000 monotonicity cases spanning all 400 gamma values, 20,480 sampled
-RGB/saturation combinations, and row padding. The GUI scenarios cover the
+RGB/saturation combinations, row padding, clamping of out-of-range
+settings, the one-level gamma floor between 0.89 and 0.99, and exact
+midrange saturation values. The GUI scenarios cover the
 silent one-time migration, versioned settings, unrelated
 preferences, gamma endpoints, slider synchronization, staged reset, and
 corrected saved pixels. A separate offline comparison with the independent
@@ -92,6 +94,31 @@ mathematical model matched all 17,724,416 entries of 69,236 tables, including
 page, application of the default LUT took about 10–14 ms and LUT plus
 saturation +50 took 0.27–0.35 s (three runs, shared test environment).
 No physical scanner or native Cinnamon visual validation was performed.
+
+The independent 0.1.37 audit (3 December 2026) found no critical or major
+issues. It compared 4,624,000 tonal tables with a high-precision reference
+and exhaustively checked all 16,777,216 RGB colors at ten saturation values;
+remaining discrepancies were rounding ties. All six suites also passed in
+its ASan/UBSan build (leak detection disabled because of Qt offscreen noise).
+The audit is favorable to targeted physical validation.
+
+The audit follow-up strengthens parameter clamping and gamma-floor boundary
+coverage (m1), and compares each pixel of a full-area adjusted grayscale PNG
+at 300 dpi against a neutral simulated acquisition transformed with the
+reference-tested ToneCurve (m2). Color and grayscale use distinct settings;
+format, geometry and non-identity are checked. These checks cover the
+application pipeline, not independent mathematical or physical accuracy.
+The uncorrected platen preview (m3) is intentional for now and remains a
+separate preview ergonomics decision. No production source or driver change.
+
+The follow-up Release build on 3 December 2026 (Debian 13, GCC 14.2,
+Qt 6.8.2, libsane 1.2.1) passed all six CTest suites (28.98 s) and all
+23 scenarios with each of the current and legacy simulation backends.
+The grayscale comparison checks 8,950,500 pixels per backend. Four
+independent mutations (upper gamma, saturation, lower brightness and lower
+contrast clamping) were rejected by the updated tonal tests. The updated
+tonal unit suite also passed ASan/UBSan with leak detection disabled.
+No new full sanitizer campaign or physical validation was performed.
 
 ## Earlier validation
 

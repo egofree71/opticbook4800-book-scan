@@ -957,13 +957,20 @@ int main(int argc,char** argv) try {
         require(selectedCrop()==fullCrop && isPreview() && next()==2 && !rotateRight->isEnabled(),
                 "New preview did not reset the edited crop or changed numbering");
         requireZoomEnabled(false);
-        // Capture a truly neutral source for the independent corrected-file check.
+        // Capture neutral sources in both modes with identical geometry and orientation.
+        widget<QComboBox>(window,"rotation")->setCurrentIndex(0);
+        auto* grayDpi=widget<QComboBox>(window,"dpi1");
+        grayDpi->setCurrentIndex(grayDpi->findText("300"));
         QTimer::singleShot(0,&window,[&]{
             auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
             if(!dialog) return;
             dialog->findChild<QDoubleSpinBox*>("colorGamma")->setValue(1.0);
             dialog->findChild<QSpinBox*>("colorBrightness")->setValue(0);
             dialog->findChild<QSpinBox*>("colorContrast")->setValue(0);
+            dialog->findChild<QSpinBox*>("colorSaturation")->setValue(0);
+            dialog->findChild<QDoubleSpinBox*>("grayGamma")->setValue(1.0);
+            dialog->findChild<QSpinBox*>("grayBrightness")->setValue(0);
+            dialog->findChild<QSpinBox*>("grayContrast")->setValue(0);
             dialog->accept();
         });
         preferences->click();
@@ -971,7 +978,11 @@ int main(int argc,char** argv) try {
         require(QImageReader(QDir(failure).filePath("scan_0002.png")).size()==QSize(2550,3510) && !isPreview(),
                 "New preview did not restore full-area acquisition");
         const QImage rawColor(QDir(failure).filePath("scan_0002.png"));
-        widget<QComboBox>(window,"rotation")->setCurrentIndex(0);
+        require(!rawColor.isNull(),"Neutral color scan missing");
+        gray->click(); until([&]{return color->isEnabled() && next()==4;},"Neutral gray scan failed");
+        const QImage rawGray(QDir(failure).filePath("scan_0003.png"));
+        require(!rawGray.isNull() && rawGray.format()==QImage::Format_Grayscale8 &&
+                rawGray.size()==QSize(2550,3510),"Neutral grayscale format or geometry");
         bool comparisonOk=false;
         QTimer::singleShot(0,&window,[&]{
             auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
@@ -1002,26 +1013,32 @@ int main(int argc,char** argv) try {
             dialog->findChild<QSpinBox*>("colorContrast")->setValue(50);
             dialog->findChild<QSpinBox*>("colorSaturation")->setValue(50);
             comparisonOk=comparisonOk && source==original->pixmap().toImage() && source!=adjusted->pixmap().toImage();
-            dialog->findChild<QDoubleSpinBox*>("grayGamma")->setValue(1.0);
-            grayBrightness->setValue(-100);
+            dialog->findChild<QDoubleSpinBox*>("grayGamma")->setValue(1.8);
+            grayBrightness->setValue(10);
+            dialog->findChild<QSpinBox*>("grayContrast")->setValue(-25);
             dialog->accept();
         });
         preferences->click();
-        require(comparisonOk && next()==3 && color->isEnabled(),"Adjustment preview changed source or acquisition state");
-        color->click(); until([&]{return color->isEnabled() && next()==4;},"Adjusted color scan failed");
-        const auto correctedColor=QImage(QDir(failure).filePath("scan_0003.png")).convertToFormat(QImage::Format_RGB888);
+        require(comparisonOk && next()==4 && color->isEnabled(),"Adjustment preview changed source or acquisition state");
+        color->click(); until([&]{return color->isEnabled() && next()==5;},"Adjusted color scan failed");
+        const auto correctedColor=QImage(QDir(failure).filePath("scan_0004.png")).convertToFormat(QImage::Format_RGB888);
         auto expectedColor=rawColor.convertToFormat(QImage::Format_RGB888);
         const book::ToneCurve colorCurve({160,-20,50,50},true);
         for(int y=0;y<expectedColor.height();++y) colorCurve.applyRow(expectedColor.scanLine(y),expectedColor.width());
         require(correctedColor.size()==expectedColor.size(),"Adjusted color geometry");
         for(int y=0;y<expectedColor.height();++y)
             require(std::memcmp(expectedColor.constScanLine(y),correctedColor.constScanLine(y),size_t(expectedColor.width())*3)==0,"Color adjustment missing or applied twice");
-        gray->click(); until([&]{return color->isEnabled() && next()==5;},"Adjusted gray scan failed");
-        const QImage adjustedGray(QDir(failure).filePath("scan_0004.png"));
-        require(!adjustedGray.isNull() && adjustedGray.format()==QImage::Format_Grayscale8,"Adjusted grayscale format");
-        for(int y=0;y<adjustedGray.height();++y)
-            for(int x=0;x<adjustedGray.width();++x)
-                require(adjustedGray.constScanLine(y)[x]<=1,"Gray settings not applied independently");
+        gray->click(); until([&]{return color->isEnabled() && next()==6;},"Adjusted gray scan failed");
+        const QImage adjustedGray(QDir(failure).filePath("scan_0005.png"));
+        require(!adjustedGray.isNull() && adjustedGray.format()==QImage::Format_Grayscale8 &&
+                adjustedGray.size()==rawGray.size(),"Adjusted grayscale format or geometry");
+        auto expectedGray=rawGray.copy();
+        const book::ToneCurve grayCurve({180,10,-25,0},false);
+        for(int y=0;y<expectedGray.height();++y) grayCurve.applyRow(expectedGray.scanLine(y),expectedGray.width());
+        require(expectedGray!=rawGray,"Gray correction fixture has no effect");
+        for(int y=0;y<expectedGray.height();++y)
+            require(std::memcmp(expectedGray.constScanLine(y),adjustedGray.constScanLine(y),size_t(expectedGray.width()))==0,
+                    "Gray adjustment missing, incorrect or applied twice");
         std::cout<<"GUI preview, scans, crop, deletion, retry, cancel and collision checks passed\n";
     }
     window.close(); until([&]{return !window.isVisible() && !exit.isEmpty();},"Scanner window did not close");

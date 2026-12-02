@@ -145,6 +145,31 @@ int main() try {
     row=original;
     ToneCurve({100,-100,0,0},false).applyRow(row.data(),256);
     require(row[0]==0 && row[254]==0 && row[255]==1,"Negative brightness endpoint");
+    // Out-of-range settings behave exactly like their clamped values.
+    auto table=[&](ToneSettings settings){
+        auto values=original;
+        ToneCurve(settings,false).applyRow(values.data(),256);
+        return values;
+    };
+    require(table({0,0,0,0})==table({1,0,0,0}) && table({-5,0,0,0})==table({1,0,0,0}) &&
+            table({1000,0,0,0})==table({400,0,0,0}) && table({100,150,0,0})==table({100,100,0,0}) &&
+            table({100,-150,0,0})==table({100,-100,0,0}) &&
+            table({100,0,-150,0})==table({100,0,-100,0}) && table({100,0,150,0})==table({100,0,100,0}),
+            "Tone settings not clamped");
+    // The gamma floor rounds to one level from gamma 0.89 up to 0.99 and
+    // vanishes at the identity, as in the reference tables.
+    require(table({88,-100,0,0})[0]==0 && table({89,-100,0,0})[0]==1 &&
+            table({95,-100,0,0})[0]==1 && table({99,-100,0,0})[0]==1 && table({100,-100,0,0})[0]==0,
+            "Gamma floor below identity");
+    // Exact midrange-pivot saturation, including half-level ties and both signs.
+    std::array<unsigned char,7> pair{200,100,50,10,200,90,77};
+    ToneCurve({100,0,0,50},true).applyRow(pair.data(),1);
+    ToneCurve({100,0,0,-50},true).applyRow(pair.data()+3,1);
+    require(pair==std::array<unsigned char,7>{238,88,13,58,153,98,77},"Reference saturation values");
+    std::array<unsigned char,7> clamped{130,128,126,130,128,126,9};
+    ToneCurve({100,0,0,500},true).applyRow(clamped.data(),1);
+    ToneCurve({100,0,0,-500},true).applyRow(clamped.data()+3,1);
+    require(clamped==std::array<unsigned char,7>{132,128,124,128,128,128,9},"Saturation not clamped");
     // Common gain at the gamut boundary keeps channel ordering and hue,
     // rather than clipping just the largest channel.
     std::array<unsigned char,5> saturated{250,150,100,17,99};
