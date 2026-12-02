@@ -4,11 +4,17 @@
 namespace book {
 /// Independent user adjustments; gamma is stored in hundredths, other values in percent.
 struct ToneSettings {
-    int gamma = 100; ///< 50–250 inclusive; 100 is identity.
-    int brightness = 0; ///< -100–100; full range offset is ±0.5.
-    int contrast = 0; ///< -100–100; gain is 2^(contrast/50).
+    static constexpr int minGamma = 1, maxGamma = 400;
+    int gamma = 100; ///< 1–400 inclusive; 100 is identity.
+    int brightness = 0; ///< -100–100; offset in percent of the full 8-bit range.
+    int contrast = 0; ///< -100–100; -100 flattens, +100 thresholds at the midpoint.
     int saturation = 0; ///< -100–100; ignored for grayscale.
 };
+
+/// Application defaults, distinct from the neutral transformation.
+constexpr ToneSettings defaultToneSettings(bool color) noexcept {
+    return color ? ToneSettings{120,15,35,0} : ToneSettings{200,0,0,0};
+}
 
 /** @brief Composes tonal adjustments once, then transforms RGB8 or Gray8 rows in place.
  *  No allocations or image ownership. Neutral settings preserve every byte.

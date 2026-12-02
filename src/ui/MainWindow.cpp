@@ -89,15 +89,15 @@ public:
         auto* form=new QFormLayout(group);
         const auto prefix=color?QStringLiteral("color"):QStringLiteral("gray");
         gamma_=new QDoubleSpinBox(group);
-        gamma_->setRange(0.50,2.50);
+        gamma_->setRange(ToneSettings::minGamma/100.0,ToneSettings::maxGamma/100.0);
         gamma_->setDecimals(2);
-        gamma_->setSingleStep(0.05);
+        gamma_->setSingleStep(0.01);
         gamma_->setValue(settings.gamma/100.0);
         gamma_->setObjectName(prefix+"Gamma");
         gamma_->setToolTip(tr("Adjust midtones; 1.00 leaves them unchanged."));
         auto* gammaSlider=new QSlider(Qt::Horizontal,group);
-        gammaSlider->setRange(50,250);
-        gammaSlider->setSingleStep(5);
+        gammaSlider->setRange(ToneSettings::minGamma,ToneSettings::maxGamma);
+        gammaSlider->setSingleStep(1);
         gammaSlider->setValue(settings.gamma);
         gammaSlider->setAccessibleName(tr("Gamma"));
         connect(gammaSlider,&QSlider::valueChanged,gamma_,[this](int v){gamma_->setValue(v/100.0);});
@@ -117,8 +117,8 @@ public:
             form->addRow(label,controlRow(slider,field,group));
             return field;
         };
-        brightness_=addAdjustment(tr("Brightness"),"Brightness",settings.brightness,tr("Lighten or darken the image."));
-        contrast_=addAdjustment(tr("Contrast"),"Contrast",settings.contrast,tr("Adjust the difference between light and dark tones."));
+        brightness_=addAdjustment(tr("Brightness"),"Brightness",settings.brightness,tr("Lighten or darken the image by a percentage of the full tonal range."));
+        contrast_=addAdjustment(tr("Contrast"),"Contrast",settings.contrast,tr("Adjust contrast; -100 flattens tones, +100 applies a midpoint threshold before gamma."));
         if(color) saturation_=addAdjustment(tr("Saturation"),"Saturation",settings.saturation,tr("Adjust color intensity; -100 removes all color."));
         // Keep the slider endpoints aligned even when decimal and integer
         // spin boxes have different natural widths.
@@ -179,10 +179,11 @@ public:
         return {qRound(gamma_->value()*100),brightness_->value(),contrast_->value(),saturation_?saturation_->value():0};
     }
     void reset() {
-        gamma_->setValue(1.0);
-        brightness_->setValue(0);
-        contrast_->setValue(0);
-        if(saturation_) saturation_->setValue(0);
+        const auto defaults=defaultToneSettings(color_);
+        gamma_->setValue(defaults.gamma/100.0);
+        brightness_->setValue(defaults.brightness);
+        contrast_->setValue(defaults.contrast);
+        if(saturation_) saturation_->setValue(defaults.saturation);
     }
 private:
     void refresh() {
@@ -753,13 +754,19 @@ void MainWindow::restoreSettings() {
     // stored values; a non-default legacy threshold also preserves manual mode.
     const bool legacyManual=settings_.contains("threshold") && threshold_!=128;
     adaptiveThreshold_=settings_.value("adaptiveThreshold",!legacyManual).toBool();
+    const bool legacyTone=settings_.value("tone/version",0).toInt()<2;
+    // Combined old corrections cannot be converted reliably. Reset only
+    // legacy tonal values; retain the other preferences.
+    settings_.remove("tone/noticePending"); // Obsolete development-build flag.
     for(int i=0;i<2;++i) {
         const QString key=i==0?"color/":"gray/";
         auto& tone=tones_[i];
-        tone.gamma=std::clamp(settings_.value(key+"gamma",100).toInt(),50,250);
-        tone.brightness=std::clamp(settings_.value(key+"brightness",0).toInt(),-100,100);
-        tone.contrast=std::clamp(settings_.value(key+"contrast",0).toInt(),-100,100);
-        if(i==0) tone.saturation=std::clamp(settings_.value(key+"saturation",0).toInt(),-100,100);
+        tone=defaultToneSettings(i==0);
+        if(legacyTone) continue;
+        tone.gamma=std::clamp(settings_.value(key+"gamma",tone.gamma).toInt(),ToneSettings::minGamma,ToneSettings::maxGamma);
+        tone.brightness=std::clamp(settings_.value(key+"brightness",tone.brightness).toInt(),-100,100);
+        tone.contrast=std::clamp(settings_.value(key+"contrast",tone.contrast).toInt(),-100,100);
+        if(i==0) tone.saturation=std::clamp(settings_.value(key+"saturation",tone.saturation).toInt(),-100,100);
     }
     folder_->setText(settings_.value("folder",QDir::homePath()).toString());
     prefix_->setText(settings_.value("prefix","scan_").toString());
@@ -787,6 +794,7 @@ void MainWindow::remember() {
         settings_.setValue(key+"contrast",tone.contrast);
         if(i==0) settings_.setValue(key+"saturation",tone.saturation);
     }
+    settings_.setValue("tone/version",2);
     settings_.setValue("folder",folder_->text());
     settings_.setValue("prefix",prefix_->text());
     settings_.setValue("digits",digits_);

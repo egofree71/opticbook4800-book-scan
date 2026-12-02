@@ -129,6 +129,22 @@ int main(int argc,char** argv) try {
             settings.setValue("adaptiveThreshold",false);
             settings.setValue("threshold",128);
         }
+        if(args.contains("--legacy-tone") || args.contains("--persisted-tone")) {
+            settings.setValue("color/gamma",args.contains("--legacy-tone")?175:400);
+            settings.setValue("color/brightness",-20);
+            settings.setValue("color/contrast",50);
+            settings.setValue("color/saturation",25);
+            settings.setValue("gray/gamma",args.contains("--legacy-tone")?150:1);
+            settings.setValue("gray/brightness",-10);
+            settings.setValue("gray/contrast",20);
+            settings.setValue("threshold",111);
+            settings.setValue("adaptiveThreshold",false);
+            settings.setValue("digits",6);
+            if(args.contains("--persisted-tone")) {
+                settings.setValue("tone/version",2);
+                settings.setValue("tone/noticePending",true);
+            }
+        }
         settings.sync();
     }
     app.setQuitOnLastWindowClosed(false);
@@ -190,7 +206,11 @@ int main(int argc,char** argv) try {
     auto* rotateRight=toolbarButton(window,"rotate1");
     auto* preferences=toolbarButton(window,"preferences");
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
-    until([&]{return color->isEnabled();},"Scanner did not open");
+    until([&]{return color->isEnabled();},"Scanner did not open without an informational dialog");
+    require(!QApplication::activeModalWidget() && window.findChildren<QMessageBox*>().isEmpty(),
+            "Unexpected startup dialog");
+    require(!QSettings().contains("tone/noticePending") && QSettings().value("tone/version").toInt()==2,
+            "Tone version or obsolete notice flag");
     require(window.isVisible() && exit.isEmpty(), "Main window did not open after connection");
     require(!imageView->hasCachedImage(), "Startup acquired an image");
     require(spinnerIdle(),"Incorrect idle progress");
@@ -504,6 +524,21 @@ int main(int argc,char** argv) try {
             require(thresholdSets==(supported?0:1) && (supported || lastThreshold==129),"Physical B&W button did not apply manual fallback");
         }
         std::cout<<"GUI physical-button workflow passed\n";
+    } else if(app.arguments().contains("--legacy-tone") || app.arguments().contains("--persisted-tone")) {
+        const bool legacy=app.arguments().contains("--legacy-tone");
+        QSettings settings;
+        require(settings.value("color/gamma").toInt()==(legacy?120:400) &&
+                settings.value("color/brightness").toInt()==(legacy?15:-20) &&
+                settings.value("color/contrast").toInt()==(legacy?35:50) &&
+                settings.value("color/saturation").toInt()==(legacy?0:25) &&
+                settings.value("gray/gamma").toInt()==(legacy?200:1) &&
+                settings.value("gray/brightness").toInt()==(legacy?0:-10) &&
+                settings.value("gray/contrast").toInt()==(legacy?0:20),"Tone migration or persistence");
+        require(settings.value("threshold").toInt()==111 && !settings.value("adaptiveThreshold").toBool() &&
+                settings.value("digits").toInt()==6 && settings.value("rotation").toInt()==4 &&
+                settings.value("folder").toString()==output && selectedCrop()==QRectF(1,2,30,40),"Migration changed unrelated settings");
+        require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Migration triggered a scan");
+        std::cout<<"Tone migration or versioned preferences passed\n";
     } else if(app.arguments().contains("--legacy-threshold") ||
               app.arguments().contains("--legacy-default-threshold") ||
               app.arguments().contains("--persisted-manual") ||
@@ -675,6 +710,15 @@ int main(int argc,char** argv) try {
                 ok=ok && colorBrightness && colorContrast &&
                     colorGamma->size()==colorBrightness->size() &&
                     colorGamma->size()==colorContrast->size() && colorGamma->size()==saturation->size();
+                auto* gammaSlider=colorGamma->parentWidget()->findChild<QSlider*>();
+                ok=ok && gammaSlider && colorGamma->minimum()==0.01 && colorGamma->maximum()==4.0 &&
+                    grayGamma->minimum()==0.01 && grayGamma->maximum()==4.0;
+                if(gammaSlider) {
+                    gammaSlider->setValue(1);
+                    ok=ok && colorGamma->value()==0.01;
+                    colorGamma->setValue(4.0);
+                    ok=ok && gammaSlider->value()==400;
+                }
                 colorGamma->setValue(1.75);
                 saturation->setValue(-25);
                 categories->setCurrentRow(2);
@@ -684,7 +728,8 @@ int main(int argc,char** argv) try {
                 ok=ok && colorGamma->value()==1.75 && grayGamma->value()==2.0 && saturation->value()==-25;
                 if(restore) {
                     buttons->button(QDialogButtonBox::RestoreDefaults)->click();
-                    ok=ok && colorGamma->value()==1.0 && grayGamma->value()==1.0 && saturation->value()==0;
+                    ok=ok && colorGamma->value()==1.2 && grayGamma->value()==2.0 && saturation->value()==0 &&
+                        colorBrightness->value()==15 && colorContrast->value()==35;
                     ok=ok && digitsBox->value()==4 && qualityBox->value()==95 && thresholdBox->value()==129 && autoRadio->isChecked()==adaptiveSupported && manualRadio->isChecked()!=adaptiveSupported &&
                         thresholdBox->isEnabled()!=adaptiveSupported;
                 }
@@ -699,7 +744,7 @@ int main(int argc,char** argv) try {
         editPreferences(false,5,70,100);
         require(QSettings().value("adaptiveThreshold").toBool(),"Cancel changed method");
         require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95,"Cancelled preferences changed settings");
-        require(QSettings().value("color/gamma").toInt()==100 && QSettings().value("gray/gamma").toInt()==100,"Cancelled tone settings changed");
+        require(QSettings().value("color/gamma").toInt()==120 && QSettings().value("gray/gamma").toInt()==200 && QSettings().value("color/brightness").toInt()==15 && QSettings().value("color/contrast").toInt()==35,"Cancelled tone settings changed");
         editPreferences(true,5,80,110);
         require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Preferences not committed");
         require(QSettings().value("color/gamma").toInt()==175 && QSettings().value("gray/gamma").toInt()==200 && QSettings().value("color/saturation").toInt()==-25,"Tone settings not committed");
@@ -710,7 +755,7 @@ int main(int argc,char** argv) try {
         require(QSettings().value("color/gamma").toInt()==175 && QSettings().value("gray/gamma").toInt()==200,"Cancelled restore changed tones");
         editPreferences(true,6,60,90,true);
         require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95 && QSettings().value("threshold").toInt()==129 && QSettings().value("adaptiveThreshold").toBool(),"Restore defaults not committed");
-        require(QSettings().value("color/gamma").toInt()==100 && QSettings().value("gray/gamma").toInt()==100 && QSettings().value("color/saturation").toInt()==0,"Tone defaults not committed");
+        require(QSettings().value("color/gamma").toInt()==120 && QSettings().value("gray/gamma").toInt()==200 && QSettings().value("color/brightness").toInt()==15 && QSettings().value("color/contrast").toInt()==35 && QSettings().value("color/saturation").toInt()==0,"Tone defaults not committed");
         require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1,"Preferences triggered acquisition");
         color->click(); until([&]{return next()==2 && color->isEnabled();},"Color scan not saved");
         require(spinnerIdle() && info->text().contains("scan_0001.png") && info->text().contains("300 dpi"),"Missing saved image metadata or stale progress");
@@ -912,6 +957,16 @@ int main(int argc,char** argv) try {
         require(selectedCrop()==fullCrop && isPreview() && next()==2 && !rotateRight->isEnabled(),
                 "New preview did not reset the edited crop or changed numbering");
         requireZoomEnabled(false);
+        // Capture a truly neutral source for the independent corrected-file check.
+        QTimer::singleShot(0,&window,[&]{
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if(!dialog) return;
+            dialog->findChild<QDoubleSpinBox*>("colorGamma")->setValue(1.0);
+            dialog->findChild<QSpinBox*>("colorBrightness")->setValue(0);
+            dialog->findChild<QSpinBox*>("colorContrast")->setValue(0);
+            dialog->accept();
+        });
+        preferences->click();
         color->click(); until([&]{return color->isEnabled() && next()==3;},"Full-area scan after preview failed");
         require(QImageReader(QDir(failure).filePath("scan_0002.png")).size()==QSize(2550,3510) && !isPreview(),
                 "New preview did not restore full-area acquisition");
@@ -942,8 +997,12 @@ int main(int argc,char** argv) try {
             categories->setCurrentRow(1);
             const auto source=original->pixmap().toImage();
             comparisonOk=grayComparisonOk && comparisonLabelsOk(original) && !source.isNull() && source==adjusted->pixmap().toImage();
-            brightness->setValue(100);
+            dialog->findChild<QDoubleSpinBox*>("colorGamma")->setValue(1.6);
+            brightness->setValue(-20);
+            dialog->findChild<QSpinBox*>("colorContrast")->setValue(50);
+            dialog->findChild<QSpinBox*>("colorSaturation")->setValue(50);
             comparisonOk=comparisonOk && source==original->pixmap().toImage() && source!=adjusted->pixmap().toImage();
+            dialog->findChild<QDoubleSpinBox*>("grayGamma")->setValue(1.0);
             grayBrightness->setValue(-100);
             dialog->accept();
         });
@@ -952,7 +1011,7 @@ int main(int argc,char** argv) try {
         color->click(); until([&]{return color->isEnabled() && next()==4;},"Adjusted color scan failed");
         const auto correctedColor=QImage(QDir(failure).filePath("scan_0003.png")).convertToFormat(QImage::Format_RGB888);
         auto expectedColor=rawColor.convertToFormat(QImage::Format_RGB888);
-        const book::ToneCurve colorCurve({100,100,0,0},true);
+        const book::ToneCurve colorCurve({160,-20,50,50},true);
         for(int y=0;y<expectedColor.height();++y) colorCurve.applyRow(expectedColor.scanLine(y),expectedColor.width());
         require(correctedColor.size()==expectedColor.size(),"Adjusted color geometry");
         for(int y=0;y<expectedColor.height();++y)
@@ -962,7 +1021,7 @@ int main(int argc,char** argv) try {
         require(!adjustedGray.isNull() && adjustedGray.format()==QImage::Format_Grayscale8,"Adjusted grayscale format");
         for(int y=0;y<adjustedGray.height();++y)
             for(int x=0;x<adjustedGray.width();++x)
-                require(adjustedGray.constScanLine(y)[x]<=128,"Gray settings not applied independently");
+                require(adjustedGray.constScanLine(y)[x]<=1,"Gray settings not applied independently");
         std::cout<<"GUI preview, scans, crop, deletion, retry, cancel and collision checks passed\n";
     }
     window.close(); until([&]{return !window.isVisible() && !exit.isEmpty();},"Scanner window did not close");

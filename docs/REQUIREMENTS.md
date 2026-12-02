@@ -76,8 +76,12 @@ first-release requirements. Do not add a separate B&W brightness control.
   retaining manual mode for legacy non-default thresholds. Restore Defaults
   resets the threshold and, with a supporting backend, selects automatic.
   Color and Grayscale have independent
-  gamma (0.50–2.50), brightness and contrast (-100–100); Color also has
-  saturation (-100–100). Neutral defaults preserve the current scan output.
+  gamma (0.01–4.00, hundredths), brightness and contrast (-100–100); Color also has
+  saturation (-100–100). Use compatible adjustment scales and defaults:
+  Color 1.20 / +15 / +35 / 0, Grayscale 2.00 / 0 / 0. Gamma 1.00 and all
+  other adjustments 0 preserve the input exactly. Reset only legacy tonal
+  preferences silently once because their semantics changed; retain
+  subsequent settings. No automatic levels or smoothing.
   Apply adjustments to final acquisitions before progressive display and saving,
   never to the platen preview or binary output. The comparison uses a small
   sample of the last successful uncorrected preview and the current crop;

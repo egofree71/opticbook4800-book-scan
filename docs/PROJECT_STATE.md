@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 2 December 2026 — version 0.1.36.** Read this first;
+**Current as of 2 December 2026 — version 0.1.37.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -74,7 +74,11 @@ until backend release. See the architecture document for thread contracts.
   not repeated; the Gamma decimal field shares the integer spin-box style
   and aligned field widths. The worker applies a single composed LUT
   and optional saturation in place, before progressive display and saving.
-  Defaults are neutral; binary and full-platen preview are unchanged. The
+  Tonal controls use compatible adjustment scales and defaults (Color:
+  gamma 1.20, brightness +15, contrast +35, saturation 0; Gray: gamma 2.00,
+  brightness and contrast 0). Gamma spans 0.01–4.00. Neutral values remain
+  an exact identity. Legacy tonal preferences reset silently once;
+  other preferences are preserved. Binary and full-platen preview are unchanged. The
   comparison uses a small sample of the last preview and current selection,
   with grayscale approximated by the green channel. Only Original and Adjusted
   captions appear with a sample; the acquisition hint remains without one.
@@ -117,12 +121,21 @@ until backend release. See the architecture document for thread contracts.
 
 ## Validation and evidence
 
+- 0.1.37 Release build and all six CTest suites passed on 2 December 2026
+  (29.32 s, Debian 13 / Qt 6.8.2). All 23 integration scenarios passed with
+  each of the current and legacy simulation backends. The new LUT matched
+  69,236 independent reference tables exactly, including selected extreme
+  gamma settings. Permanent tests cover full gamma range monotonicity,
+  reference tables, saturation, migration and adjusted output. No physical
+  scanner or native Cinnamon visual validation was performed.
+
 - 0.1.36 Release build and all six CTest suites passed on 2 December 2026
   (27.27 s, isolated simulation). All 21 integration scenarios also passed
   with the legacy backend. GUI checks verify radio labels, mutual exclusion,
   mouse and keyboard selection, stable threshold geometry, preserved values
   and shared single-line form alignment at the dialog minimum size. No
-  physical scanner or Cinnamon visual validation was performed for 0.1.36.
+  physical scanner validation was required for 0.1.36. The owner subsequently
+  confirmed the targeted visual and interaction check on Mint passed.
 
 - 0.1.35 Release build and all six CTest suites passed on 2 December 2026
   (26.84 s, isolated simulation). All 21 integration scenarios passed against
@@ -258,13 +271,16 @@ until backend release. See the architecture document for thread contracts.
 
 ## Next priorities and limits
 
-The two private image-processing studies of 1–2 December support the
-current division of responsibilities. Their consolidated technical findings
-are maintained in the private backend repository (`docs/IMAGE_PIPELINE.md`
-and its private research reference). The tested Windows automatic threshold
-can now be predicted offline; no further Windows captures are prerequisites
-for the current decisions. No changes to the frontend's independent tonal
-formulas, neutral defaults or simplified comparison are required.
+The image-processing studies support the current division of responsibilities.
+The tonal comparison on one real cover and synthetic transfer tables supports
+compatible correction scales, not a proprietary implementation. Follow-up
+Windows acquisitions at saturation +50 and combined gamma/brightness/contrast
+supported the revised formulas; the observed gamma range is 0.01–4.00.
+Full equivalence across every setting and document is not claimed. The
+new defaults intentionally clip some paper texture; neutral values remain
+available. Automatic levels are deferred because their benefit was not
+established and simulated recrops revealed color shifts. No smoothing is
+applied. No backend change is required.
 
 Real-page B1 evaluation (six pages at 300 dpi, two at 600 dpi), backend
 integration, independent audit and targeted physical validation are complete.
@@ -273,17 +289,16 @@ selects the backend method (since 0.1.35). The backend retains manual as its own
 default; the application prefers automatic. No 1200 dpi physical adaptive test
 was required, and no B&W preview is implemented.
 
-1. **Settings visual check (next):** verify the 0.1.36 radio buttons,
-   single-line labels and spacing on Linux Mint. The owner confirmed the
-   0.1.35 physical checks; this presentation-only change needs no repeated
-   scanner validation campaign.
+1. **Tonal validation (next):** verify silent tonal preference migration, default
+   values, gamma endpoints and adjusted previews/final color and gray scans
+   on Linux Mint. No new hardware sequence or binary threshold is involved.
 2. **Release preparation:** review code and documentation, licenses, private
    research exclusion, installation, representative distributions, memory
    and workflow regressions. Release need not wait for upstream acceptance.
 
-Validate manual tonal adjustments on real pages during normal use. Calibrated
-reflectance measurements are useful for choosing a future gamma default;
-without a suitable target keep the defaults neutral. Automatic levels,
+Validate tonal adjustments on additional real pages during normal use.
+The default rendering is reference-compatible rather than a calibrated
+colorimetric reproduction. Automatic levels,
 bleed-through reduction, adaptive sensitivity and advanced B&W previews are
 optional later work, not release requirements. Do not add generic scanner or
 document-management features. No backend change is required for the Settings

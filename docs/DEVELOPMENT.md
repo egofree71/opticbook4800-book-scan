@@ -55,6 +55,46 @@ hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend.
 
+## Tonal adjustments (0.1.37)
+
+The independently implemented transfer uses a brightness offset (in percent
+of the full 8-bit scale, rounded toward zero after adding 0.5), then contrast
+about 128 (gain `1+C/100` for non-positive contrast, `1/(1-C/100)` for
+positive contrast below 100, and a midpoint step at 100). Clamp after
+brightness and contrast. Non-neutral gamma maps `max(u,1)` using the
+exponent `1/gamma`, then round the final value. The one-level gamma floor
+is intentional for comparable tonal effects; at gamma 2 an input of zero
+maps to 16. The neutral transform is byte-exact identity. The brightness
+rounding convention is slightly asymmetric: at -100, input 255 maps to 1
+before gamma. Saturation uses the RGB midrange as pivot and limits the common
+channel gain to the available gamut; round each channel once. Gray pixels
+remain unchanged by saturation. A single LUT is built per request; the
+saturation pass is skipped at zero. No additional image buffers or hardware
+operations are needed.
+
+Application defaults are distinct from neutral settings. Color uses
+1.20/+15/+35/0 and grayscale uses 2.00/0/0. The `tone/version=2` preference
+marks the revised semantics; unversioned tonal keys are reset once, because
+combined old corrections cannot be converted reliably. The reset is silent;
+other settings are preserved. Restore Defaults remains staged until OK.
+
+The 0.1.37 Release build and all six CTest suites passed on 2 December
+2026 (29.32 s, Debian 13, GCC 14.2, Qt 6.8.2, libsane 1.2.1). All 23
+isolated integration scenarios passed with both the current and legacy
+simulation backends. The tonal suite checks nine complete reference tables,
+14,000 monotonicity cases spanning all 400 gamma values, 20,480 sampled
+RGB/saturation combinations, and row padding. The GUI scenarios cover the
+silent one-time migration, versioned settings, unrelated
+preferences, gamma endpoints, slider synchronization, staged reset, and
+corrected saved pixels. A separate offline comparison with the independent
+mathematical model matched all 17,724,416 entries of 69,236 tables, including
+315 cases outside the previous gamma range. On a synthetic 300 dpi RGB
+page, application of the default LUT took about 10–14 ms and LUT plus
+saturation +50 took 0.27–0.35 s (three runs, shared test environment).
+No physical scanner or native Cinnamon visual validation was performed.
+
+## Earlier validation
+
 The 0.1.36 Release build and all six CTest suites passed on 2 December
 2026 (27.27 s, Debian 13 / Qt 6.8.2, isolated simulation). The same 21
 integration scenarios passed against the legacy backend. GUI tests exercise
@@ -77,8 +117,8 @@ legacy 128/non-default and explicitly persisted automatic/manual settings,
 and the actual SANE writes for toolbar and physical-button binary scans. Neither preview nor RGB/gray processing
 applies a binary threshold. The owner reported all requested 0.1.35
 physical frontend checks passed on Linux Mint on 2 December 2026. For
-0.1.36, only a targeted visual and interaction check of the Settings dialog
-on Mint is outstanding; no new hardware sequence is involved.
+0.1.36, the owner subsequently confirmed the targeted visual and interaction
+check of the Settings dialog on Mint passed; no new hardware sequence is involved.
 
 The 0.1.34 Release build and all six CTest suites passed on 1 December
 2026 (26.36 s, including isolated simulation). GUI tests verify only the

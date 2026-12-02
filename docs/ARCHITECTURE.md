@@ -17,9 +17,14 @@ all hardware operations and scanner recovery.
   if manual is effective. Option absence permits manual fallback; a malformed
   descriptor or failed write is an error. Color and preview never set binary
   options. Unexpected option adjustments or frame layouts fail explicitly.
-- `src/session/Tone`: pure C++17 tonal curve (gamma, contrast, brightness
-  composed into a single 256-entry LUT, then RGB saturation). A neutral
-  curve is a no-op. The worker snapshots settings at request submission and
+- `src/session/Tone`: pure C++17 tonal curve (brightness, contrast, gamma
+  composed into a single 256-entry LUT, then optional RGB saturation).
+  Brightness uses the full 8-bit scale; contrast pivots at 128 and saturates
+  at the range endpoints. Gamma uses a one-level input floor only when
+  non-neutral, and the composed curve rounds at the end. Saturation uses
+  HSL lightness and a common gamut-limited gain, preserving hue up to
+  quantization. A neutral curve is a no-op; the application defaults are
+  separate from the neutral settings. The worker snapshots settings at request submission and
   applies the curve once to each completed final RGB8/Gray8 row, before
   progressive sampling. No hardware options or binary processing change.
 - `src/session/Page`: ownership transfer to QImage, rotation, file naming,

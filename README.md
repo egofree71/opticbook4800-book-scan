@@ -122,13 +122,18 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.36**. All three editable resolution lists offer
+The current version is **0.1.37**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses General, Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.
 Settings forms share a single-line label column and consistent field spacing.
 Color and Grayscale offer independent gamma, brightness and contrast; Color
-also offers saturation. Defaults are neutral. A comparison uses the last
+also offers saturation. Adjustment scales and defaults are compatible with
+Book Pavilion: Color gamma 1.20, brightness +15, contrast +35, saturation 0;
+Grayscale gamma 2.00, brightness 0, contrast 0. Gamma ranges from 0.01 to 4.00.
+For uncorrected output, select gamma 1.00 and all other adjustments 0. Existing
+pre-0.1.37 tonal preferences are reset silently once; other settings
+are preserved. Automatic levels and smoothing are not applied. A comparison uses the last
 platen preview and selected area (green-channel approximation for grayscale).
 The comparison shows only Original and Adjusted captions when available;
 a hint explains how to obtain a preview otherwise.
