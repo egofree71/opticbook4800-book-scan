@@ -9,6 +9,11 @@ deskew or multiselection. Only manual tonal adjustments are included for
 color and grayscale; broader post-processing is left to external applications
 such as ScanTailor.
 
+The planned adaptive B&W mode is conditional on real-page evaluation and
+backend support; it is not implemented in 0.1.34. Automatic levels,
+bleed-through reduction and advanced B&W preview are deferred and are not
+first-release requirements. Do not add a separate B&W brightness control.
+
 ## Workflow
 
 - Discover and open the OpticBook 4800 automatically before showing the main

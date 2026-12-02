@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 1 December 2026 — version 0.1.34.** Read this first;
+**Current as of 2 December 2026 — version 0.1.34 (documentation only).** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -237,12 +237,42 @@ until backend release. See the architecture document for thread contracts.
 
 ## Next priorities and limits
 
-Next, validate tonal adjustments on the physical scanner and compare
-adaptive threshold algorithms on real book pages
-before modifying the backend. Keep the existing fixed threshold path intact.
-Automatic levels and bleed-through reduction remain optional later work. Do not add generic scanner or document-management
-features. No backend change is required for the preferences layout or manual tonal
-adjustments. Keep the conservative admission rule after Windows; power-cycle at
+The two private image-processing studies of 1–2 December support the
+current division of responsibilities. Their consolidated technical findings
+are maintained in the private backend repository (`docs/IMAGE_PIPELINE.md`
+and its private research reference). The tested Windows automatic threshold
+can now be predicted offline; no further Windows captures are prerequisites
+for the current decisions. No changes to the frontend's independent tonal
+formulas, neutral defaults or simplified comparison are required.
+
+1. **Real-page evaluation (next):** six Linux gray8 PNGs at 300 dpi, gamma 1,
+   brightness and contrast zero, including shadows, thin paper, faint/small
+   text and illustrations. Compare fixed and adaptive algorithms offline;
+   extend selected pages to 600/1200 dpi. Preserve characters before optimizing
+   background noise. No repository code changes during this study.
+2. **Backend adaptive threshold (conditional):** if real-page results warrant
+   it, integrate one independently implemented method with a Boolean SANE
+   option, initially disabled in the backend. Keep fixed output bit-identical
+   and retain progressive delivery and cancellation. Targeted simulation and
+   physical validation precede frontend integration.
+3. **Frontend B&W settings (planned, not implemented):** expose automatic or
+   manual threshold only when supported; retain a usable manual fallback for
+   older backends. Disable the manual control when automatic is selected but
+   retain its saved value. Align the default manual value (currently 128)
+   with the backend's 129, preserving explicitly saved values. Automatic may
+   become the frontend default after validation; do not duplicate the
+   binarization kernel merely to preview it. Use a later version than 0.1.34.
+4. **Release preparation:** review code and documentation, licenses, private
+   research exclusion, installation, representative distributions, memory
+   and workflow regressions. Release need not wait for upstream acceptance.
+
+Validate manual tonal adjustments on real pages during normal use. Calibrated
+reflectance measurements are useful for choosing a future gamma default;
+without a suitable target keep the defaults neutral. Automatic levels,
+bleed-through reduction, adaptive sensitivity and advanced B&W previews are
+optional later work, not release requirements. Do not add generic scanner or
+document-management features. No backend change is required for the Settings
+layout or manual tonal adjustments. Keep the conservative admission rule after Windows; power-cycle at
 rest if required, investigate only if reproducible. No broad physical
 requalification for visual-only changes. Verify targeted functional changes,
 long book-scanning sessions, memory and responsiveness at high DPI, other

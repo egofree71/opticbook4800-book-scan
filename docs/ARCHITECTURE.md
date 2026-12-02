@@ -140,7 +140,13 @@ platen preview for tonal preferences, not for switching the main view.
 The current crop is sampled at at most 200 × 220 pixels for each comparison;
 for grayscale the green channel approximates the hardware grayscale.
 Only these small samples are processed on the GUI thread. The same ToneCurve
-handles both comparisons and final acquisitions. The last saved page is retained for rotation and the existing
+handles both comparisons and final acquisitions. The 1–2 December image
+studies support retaining these independent manual corrections in the frontend;
+no proprietary tonal mapping or smoothing is required. Any future adaptive
+B&W threshold belongs to the backend, not to the row observer or a duplicate
+GUI algorithm. Detect its option through SANE and keep fixed-threshold
+compatibility with older backends; this is a planned change, not current
+behavior. The last saved page is retained for rotation and the existing
 save-discard fallback. The previous view remains available during acquisition
 for cancellation and error recovery. High-resolution memory and redraw performance
 must be checked on the target hardware.
