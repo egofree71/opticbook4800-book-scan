@@ -11,6 +11,8 @@
 #include <QIntValidator>
 #include <QLocale>
 #include <QComboBox>
+#include <QButtonGroup>
+#include <QRadioButton>
 #include <QDir>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -601,13 +603,23 @@ void MainWindow::showPreferences() {
     binaryLayout->setContentsMargins(0,0,0,0);
     auto* scan=settingsPanel(binaryPage);
     auto* scanForm=new QFormLayout(scan);
-    auto* method=new QComboBox(scan);
-    method->setObjectName("preferenceThresholdMethod");
-    method->addItem(tr("Automatic (adaptive)"),true);
-    method->addItem(tr("Manual"),false);
-    method->setCurrentIndex(adaptiveSupported_ && adaptiveThreshold_ ? 0 : 1);
-    method->setEnabled(adaptiveSupported_);
-    scanForm->addRow(tr("Threshold method"),method);
+    auto* methodRow=new QWidget(scan);
+    auto* methodLayout=new QVBoxLayout(methodRow);
+    methodLayout->setContentsMargins(0,0,0,0);
+    auto* automatic=new QRadioButton(tr("Automatic"),methodRow);
+    automatic->setObjectName("preferenceThresholdAutomatic");
+    auto* manual=new QRadioButton(tr("Manual"),methodRow);
+    manual->setObjectName("preferenceThresholdManual");
+    auto* methods=new QButtonGroup(methodRow);
+    methods->addButton(automatic);
+    methods->addButton(manual);
+    methodLayout->addWidget(automatic);
+    methodLayout->addWidget(manual);
+    automatic->setEnabled(adaptiveSupported_);
+    if(adaptiveSupported_ && adaptiveThreshold_) automatic->setChecked(true);
+    else manual->setChecked(true);
+    scanForm->addRow(tr("Threshold mode"),methodRow);
+    scanForm->labelForField(methodRow)->setObjectName("preferenceThresholdModeLabel");
     auto* threshold=spin(0,255,threshold_,scan);
     threshold->setObjectName("preferenceThreshold");
     auto* slider=new QSlider(Qt::Horizontal,scan);
@@ -620,11 +632,11 @@ void MainWindow::showPreferences() {
     auto* thresholdRow=controlRow(slider,threshold,scan);
     scanForm->addRow(tr("Threshold"),thresholdRow);
     auto updateThreshold=[=]{
-        const bool manual=!method->currentData().toBool();
-        thresholdRow->setEnabled(manual);
-        scanForm->labelForField(thresholdRow)->setEnabled(manual);
+        const bool enabled=manual->isChecked();
+        thresholdRow->setEnabled(enabled);
+        scanForm->labelForField(thresholdRow)->setEnabled(enabled);
     };
-    connect(method,qOverload<int>(&QComboBox::currentIndexChanged),&dialog,updateThreshold);
+    connect(manual,&QRadioButton::toggled,&dialog,updateThreshold);
     updateThreshold();
     if(!adaptiveSupported_) {
         auto* hint=new QLabel(tr("Automatic threshold requires a newer scanner driver."),scan);
@@ -636,6 +648,31 @@ void MainWindow::showPreferences() {
     pages->addWidget(binaryPage);
     categories->addItem(new QListWidgetItem(embeddedIcon("scan-black-white"),tr("Black and white")));
 
+    // Align all Settings form columns using the actual polished label sizes,
+    // not a fixed pixel width that could clip text at another font size.
+    const auto forms=pages->findChildren<QFormLayout*>();
+    int labelWidth=0;
+    for(auto* form:forms) {
+        form->setRowWrapPolicy(QFormLayout::DontWrapRows);
+        form->setHorizontalSpacing(16);
+        form->setLabelAlignment(Qt::AlignLeft);
+        for(int row=0;row<form->rowCount();++row) {
+            if(auto* item=form->itemAt(row,QFormLayout::LabelRole)) {
+                if(auto* label=qobject_cast<QLabel*>(item->widget())) {
+                    label->ensurePolished();
+                    labelWidth=std::max(labelWidth,label->sizeHint().width());
+                }
+            }
+        }
+    }
+    for(auto* form:forms) {
+        for(int row=0;row<form->rowCount();++row) {
+            if(auto* item=form->itemAt(row,QFormLayout::LabelRole)) {
+                if(auto* label=qobject_cast<QLabel*>(item->widget()))
+                    label->setMinimumWidth(labelWidth);
+            }
+        }
+    }
     categories->setFixedWidth(std::max(160,categories->sizeHintForColumn(0)+24));
     connect(categories,&QListWidget::currentRowChanged,pages,&QStackedWidget::setCurrentIndex);
     categories->setCurrentRow(0);
@@ -650,7 +687,7 @@ void MainWindow::showPreferences() {
         digits->setValue(4);
         quality->setValue(95);
         threshold->setValue(129);
-        if(adaptiveSupported_) method->setCurrentIndex(0);
+        if(adaptiveSupported_) automatic->setChecked(true);
         colorPage->reset();
         grayPage->reset();
     });
@@ -661,7 +698,7 @@ void MainWindow::showPreferences() {
         digits_=digits->value();
         quality_=quality->value();
         threshold_=threshold->value();
-        if(adaptiveSupported_) adaptiveThreshold_=method->currentData().toBool();
+        if(adaptiveSupported_) adaptiveThreshold_=automatic->isChecked();
         tones_={colorPage->values(),grayPage->values()};
         if(widthChanged) outputChanged();
         else remember();

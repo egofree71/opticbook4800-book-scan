@@ -12,6 +12,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QComboBox>
+#include <QRadioButton>
 #include <QDir>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -519,14 +520,15 @@ int main(int argc,char** argv) try {
             auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
             if(!dialog) return;
             auto* categories=dialog->findChild<QListWidget*>("preferenceCategories");
-            auto* method=dialog->findChild<QComboBox*>("preferenceThresholdMethod");
+            auto* autoRadio=dialog->findChild<QRadioButton*>("preferenceThresholdAutomatic");
+            auto* manualRadio=dialog->findChild<QRadioButton*>("preferenceThresholdManual");
             auto* field=dialog->findChild<QSpinBox*>("preferenceThreshold");
-            if(categories && method && field) {
+            if(categories && autoRadio && manualRadio && field) {
                 categories->setCurrentRow(3);
-                adaptiveSupported=method->isEnabled();
+                adaptiveSupported=autoRadio->isEnabled();
                 const bool automatic=adaptiveSupported && automaticPreference;
                 ok=field->value()==expected && field->isEnabled()!=automatic &&
-                    method->currentData().toBool()==automatic;
+                    autoRadio->isChecked()==automatic && manualRadio->isChecked()!=automatic;
             }
             dialog->reject();
         });
@@ -577,9 +579,10 @@ int main(int argc,char** argv) try {
                 auto* digitsBox=dialog->findChild<QSpinBox*>("preferenceDigits");
                 auto* qualityBox=dialog->findChild<QSpinBox*>("preferenceQuality");
                 auto* thresholdBox=dialog->findChild<QSpinBox*>("preferenceThreshold");
-                auto* method=dialog->findChild<QComboBox*>("preferenceThresholdMethod");
+                auto* autoRadio=dialog->findChild<QRadioButton*>("preferenceThresholdAutomatic");
+                auto* manualRadio=dialog->findChild<QRadioButton*>("preferenceThresholdManual");
                 auto* slider=dialog->findChild<QSlider*>("preferenceThresholdSlider");
-                if(!categories || !pages || !digitsBox || !qualityBox || !thresholdBox || !method || !slider || !buttons ||
+                if(!categories || !pages || !digitsBox || !qualityBox || !thresholdBox || !autoRadio || !manualRadio || !slider || !buttons ||
                    categories->count()!=4 || pages->count()!=4) {
                     dialog->reject();
                     return;
@@ -592,24 +595,62 @@ int main(int argc,char** argv) try {
                     digitsBox->isVisible() && qualityBox->isVisible() && !thresholdBox->isVisible();
                 for(auto* panel:pages->findChildren<QGroupBox*>())
                     ok=ok && panel->title().isEmpty();
+                // Check the actual layout at its minimum size, not only the
+                // requested spacing: all four pages share the field column.
+                const QSize normalSize=dialog->size();
+                dialog->resize(dialog->minimumSizeHint());
+                int fieldX=-1;
+                for(int pageIndex=0;pageIndex<pages->count();++pageIndex) {
+                    categories->setCurrentRow(pageIndex);
+                    QApplication::processEvents();
+                    for(auto* form:pages->currentWidget()->findChildren<QFormLayout*>()) {
+                        for(int row=0;row<form->rowCount();++row) {
+                            auto* labelItem=form->itemAt(row,QFormLayout::LabelRole);
+                            auto* fieldItem=form->itemAt(row,QFormLayout::FieldRole);
+                            if(!labelItem || !fieldItem) continue;
+                            auto* label=qobject_cast<QLabel*>(labelItem->widget());
+                            auto* field=fieldItem->widget();
+                            if(!label || !field) { ok=false; continue; }
+                            const int left=label->mapTo(dialog,QPoint(0,0)).x();
+                            const int right=field->mapTo(dialog,QPoint(0,0)).x();
+                            if(fieldX<0) fieldX=right;
+                            ok=ok && !label->wordWrap() && label->width()>=label->sizeHint().width() &&
+                                right-left-label->width()>=16 && right==fieldX;
+                        }
+                    }
+                }
+                auto* modeLabel=dialog->findChild<QLabel*>("preferenceThresholdModeLabel");
+                ok=ok && modeLabel && modeLabel->text()=="Threshold mode";
+                dialog->resize(normalSize);
+                categories->setCurrentRow(0);
                 digitsBox->setValue(digits);
                 qualityBox->setValue(quality);
                 QTest::mouseClick(categories->viewport(),Qt::LeftButton,Qt::NoModifier,
                                   categories->visualItemRect(categories->item(3)).center());
                 ok=ok && pages->currentIndex()==3 && !digitsBox->isVisible() && thresholdBox->isVisible();
-                adaptiveSupported=method->isEnabled();
+                adaptiveSupported=autoRadio->isEnabled();
                 const bool automatic=adaptiveSupported && QSettings().value("adaptiveThreshold").toBool();
                 ok=ok && (expectedAdaptive.isEmpty() || adaptiveSupported==(expectedAdaptive=="1")) &&
-                    method->currentData().toBool()==automatic && thresholdBox->isEnabled()!=automatic &&
+                    autoRadio->isChecked()==automatic && manualRadio->isChecked()!=automatic && thresholdBox->isEnabled()!=automatic &&
                     slider->isEnabled()!=automatic && thresholdBox->value()==QSettings().value("threshold").toInt();
-                method->setCurrentIndex(1);
-                ok=ok && thresholdBox->isEnabled() && slider->isEnabled();
+                ok=ok && autoRadio->isVisible() && manualRadio->isVisible() &&
+                    autoRadio->text()=="Automatic" && manualRadio->text()=="Manual" &&
+                    manualRadio->isEnabled() && autoRadio->geometry().bottom()<manualRadio->geometry().top();
+                const auto thresholdGeometry=thresholdBox->geometry();
+                const auto sliderGeometry=slider->geometry();
+                QTest::mouseClick(manualRadio,Qt::LeftButton,Qt::NoModifier,QPoint(6,manualRadio->height()/2));
+                ok=ok && manualRadio->isChecked() && !autoRadio->isChecked() &&
+                    thresholdBox->isEnabled() && slider->isEnabled();
                 slider->setValue(threshold);
                 ok=ok && thresholdBox->value()==threshold;
                 if(adaptiveSupported) {
-                    method->setCurrentIndex(0);
-                    ok=ok && !thresholdBox->isEnabled() && !slider->isEnabled() && thresholdBox->value()==threshold;
-                    method->setCurrentIndex(1);
+                    manualRadio->setFocus();
+                    QTest::keyClick(manualRadio,Qt::Key_Up);
+                    ok=ok && autoRadio->isChecked() && !manualRadio->isChecked() &&
+                        !thresholdBox->isEnabled() && !slider->isEnabled() && thresholdBox->value()==threshold &&
+                        thresholdBox->geometry()==thresholdGeometry && slider->geometry()==sliderGeometry;
+                    QTest::keyClick(autoRadio,Qt::Key_Down);
+                    ok=ok && manualRadio->isChecked() && !autoRadio->isChecked() && thresholdBox->isEnabled();
                 }
                 QTest::keyClick(categories,Qt::Key_Home);
                 ok=ok && pages->currentIndex()==0 && digitsBox->value()==digits && qualityBox->value()==quality;
@@ -644,7 +685,7 @@ int main(int argc,char** argv) try {
                 if(restore) {
                     buttons->button(QDialogButtonBox::RestoreDefaults)->click();
                     ok=ok && colorGamma->value()==1.0 && grayGamma->value()==1.0 && saturation->value()==0;
-                    ok=ok && digitsBox->value()==4 && qualityBox->value()==95 && thresholdBox->value()==129 && method->currentData().toBool()==adaptiveSupported &&
+                    ok=ok && digitsBox->value()==4 && qualityBox->value()==95 && thresholdBox->value()==129 && autoRadio->isChecked()==adaptiveSupported && manualRadio->isChecked()!=adaptiveSupported &&
                         thresholdBox->isEnabled()!=adaptiveSupported;
                 }
                 navigationOk=ok;

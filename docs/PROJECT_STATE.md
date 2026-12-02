@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 2 December 2026 — version 0.1.35.** Read this first;
+**Current as of 2 December 2026 — version 0.1.36.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -64,8 +64,9 @@ until backend release. See the architecture document for thread contracts.
 - Default 300 dpi per mode; editable integer 100–1200 dpi. Presets: 100,
   200, 300, 400, 600. The Settings dialog uses an icon category list and stacked pages:
   General (number width and JPEG quality), Color, Grayscale and Black
-  and white (Automatic (adaptive) or Manual, with a linked slider and numeric
-  field). Automatic is preferred on supported drivers; older compatible
+  and white (Automatic and Manual radio buttons, with a linked slider and
+  numeric field). All Settings forms use a shared label width based on the
+  actual text and font, single-line labels and 16 logical pixels of spacing. Automatic is preferred on supported drivers; older compatible
   drivers use manual fallback without losing the saved method. Manual default
   is 129; stored legacy thresholds are preserved, with manual mode retained
   for non-default legacy values. Gamma, brightness and contrast are independent
@@ -116,12 +117,20 @@ until backend release. See the architecture document for thread contracts.
 
 ## Validation and evidence
 
+- 0.1.36 Release build and all six CTest suites passed on 2 December 2026
+  (27.27 s, isolated simulation). All 21 integration scenarios also passed
+  with the legacy backend. GUI checks verify radio labels, mutual exclusion,
+  mouse and keyboard selection, stable threshold geometry, preserved values
+  and shared single-line form alignment at the dialog minimum size. No
+  physical scanner or Cinnamon visual validation was performed for 0.1.36.
+
 - 0.1.35 Release build and all six CTest suites passed on 2 December 2026
   (26.84 s, isolated simulation). All 21 integration scenarios passed against
   both `adaptive-threshold-exact` and `interruptible-restart`. Tests cover
   method selection, manual threshold preservation, migration, reset, legacy
   fallback, SANE option writes, actual binary output and simulated panel buttons.
-  Physical frontend validation on Linux Mint remains pending.
+  The owner subsequently reported that all requested physical frontend
+  checks passed on Linux Mint and committed the change on 2 December 2026.
 
 - 0.1.34 Release build and all six CTest suites passed on 1 December 2026
   (26.36 s, isolated simulation). GUI checks cover caption-only Color and
@@ -260,14 +269,14 @@ formulas, neutral defaults or simplified comparison are required.
 Real-page B1 evaluation (six pages at 300 dpi, two at 600 dpi), backend
 integration, independent audit and targeted physical validation are complete.
 The backend implements Sauvola with a roughly 3 mm window; the frontend
-0.1.35 now selects the backend method. The backend retains manual as its own
+selects the backend method (since 0.1.35). The backend retains manual as its own
 default; the application prefers automatic. No 1200 dpi physical adaptive test
 was required, and no B&W preview is implemented.
 
-1. **Frontend physical check (next):** verify the Settings layout and
-   automatic/manual switching on Linux Mint, persistence, a cropped B&W scan
-   in both methods and a physical B&W button scan. No broad hardware
-   requalification is needed.
+1. **Settings visual check (next):** verify the 0.1.36 radio buttons,
+   single-line labels and spacing on Linux Mint. The owner confirmed the
+   0.1.35 physical checks; this presentation-only change needs no repeated
+   scanner validation campaign.
 2. **Release preparation:** review code and documentation, licenses, private
    research exclusion, installation, representative distributions, memory
    and workflow regressions. Release need not wait for upstream acceptance.

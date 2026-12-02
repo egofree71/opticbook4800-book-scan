@@ -67,8 +67,9 @@ first-release requirements. Do not add a separate B&W brightness control.
   width, PNG/JPEG/optional TIFF, JPEG quality, rotation. The destination
   chooser uses a compact, accessible folder icon beside the editable path.
   Keep number width and JPEG quality in the General category and the
-  binary threshold method in Black and white. Automatic (adaptive) is the
-  default when supported. Manual has a synchronized slider and numeric field
+  binary threshold mode in Black and white. Use two vertically arranged,
+  mutually exclusive radio buttons, Automatic and Manual. Automatic is the
+  default when supported and is disabled when the backend lacks the option. Manual has a synchronized slider and numeric field
   (0–255, default 129); disable both in automatic mode without losing the value.
   Discover the optional backend capability by name, retain the desired method
   and provide manual fallback when absent. Preserve legacy stored values,
@@ -83,6 +84,8 @@ first-release requirements. Do not add a separate B&W brightness control.
   grayscale uses an approximate green-channel sample. No preview sample
   is persisted. The Settings dialog shows a category list on
   the left and the selected page on the right, without repeated headings.
+  Keep form labels on one line with a shared field alignment and comfortable
+  horizontal spacing, without shifting the threshold controls when switching modes.
   The tonal comparison displays only the Original and Adjusted captions when
   a sample is available, or an acquisition hint otherwise. Apply changes only on
   acceptance, and provide a global restore-defaults action.

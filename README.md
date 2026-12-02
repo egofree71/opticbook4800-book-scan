@@ -84,8 +84,8 @@ recorded path, not the highest number, and manual rotation replaces it from
 the cached image, even if its file was changed externally. Do not replace or
 edit the eligible file externally; perform post-processing after the session. Open **Settings** in the toolbar for the number
 width, JPEG quality, tonal adjustments and binary threshold method.
-In Black and white, select **Automatic (adaptive)** (default with a supporting
-backend) or **Manual**. The manual slider and numeric field share the 0–255
+In Black and white, use the **Automatic** (default with a supporting
+backend) or **Manual** radio button. The manual slider and numeric field share the 0–255
 range; they are disabled in automatic mode but retain their last value.
 The default manual threshold is 129. Automatic mode requires the backend's
 `adaptive-threshold` option (use `adaptive-threshold-exact` or newer).
@@ -122,10 +122,11 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.35**. All three editable resolution lists offer
+The current version is **0.1.36**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses General, Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.
+Settings forms share a single-line label column and consistent field spacing.
 Color and Grayscale offer independent gamma, brightness and contrast; Color
 also offers saturation. Defaults are neutral. A comparison uses the last
 platen preview and selected area (green-channel approximation for grayscale).

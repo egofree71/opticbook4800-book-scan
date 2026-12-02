@@ -27,7 +27,7 @@ QGroupBox::title {
     color: #243343;
 }
 QGroupBox QLabel, QGroupBox QLineEdit, QGroupBox QComboBox,
-QGroupBox QAbstractSpinBox, QGroupBox QPushButton { font-weight: normal; }
+QGroupBox QAbstractSpinBox, QGroupBox QPushButton, QGroupBox QRadioButton { font-weight: normal; }
 QLineEdit, QComboBox, QAbstractSpinBox {
     background-color: #ffffff;
     color: #243343;
