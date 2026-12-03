@@ -160,7 +160,7 @@ private:
     bool adaptiveThreshold_=true; ///< Saved preference, retained with older backends.
     bool adaptiveSupported_=false; ///< Capability reported by the worker at opening.
     std::array<ToneSettings,2> tones_{}; ///< Independent Color and Gray adjustments.
-    QImage rawPreview_; ///< Immutable full-platen Color preview at 100 dpi; shared by both views.
+    QImage rawPreview_; ///< Immutable 100-dpi Color source of the displayed platen preview.
     ActivitySpinner* spinner_;
     QString activityText_; ///< Current operation name, used for row-progress text.
     QSplitter* splitter_;

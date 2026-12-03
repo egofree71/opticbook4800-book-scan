@@ -21,7 +21,8 @@ on a QThread, `Page` handles naming, rotation and publication, and
 `MainWindow` owns the GUI operation state and settings. `ImageView` holds the
 current committed view and transient acquisition display; `LiveImage` builds
 bounded snapshots. MainWindow retains the original full-platen Color preview at 100 dpi
-for shared tonal previews and refresh after Settings acceptance. The worker
+while it is displayed, for shared tonal previews and refresh after Settings
+acceptance. Switching to the page view discards the raw preview. The worker
 keeps one eligible file record. All scanner calls except asynchronous
 cancellation are serialized; GUI controls and panel polling are interlocked
 until backend release. See the architecture document for thread contracts.
@@ -81,8 +82,9 @@ until backend release. See the architecture document for thread contracts.
   an exact identity. Legacy tonal preferences reset silently once;
   other preferences are preserved. Binary output is unchanged. The main preview
   displays raw progressive pixels and applies committed Color corrections on
-  completion. Opening Settings without a cached raw preview acquires one in the
-  main window and opens the dialog after backend release; cancellation or a
+  completion. Opening Settings when no platen preview is displayed acquires a
+  fresh preview in the main window (including after a final scan) and opens
+  the dialog after backend release; cancellation or a
   recoverable error leaves Settings accessible without a sample. The comparison
   uses a small sample of the raw preview and current selection, with grayscale
   approximated by the green channel. Only Original and Adjusted captions appear
@@ -327,10 +329,11 @@ required for this change.
 
 1. **Shared preview workflow (next: physical validation):** implemented in
    0.1.38. Follow the Book Pavilion workflow: opening Settings acquires a main
-   preview only when no original is cached. Both views share the uncorrected
-   source; the main preview uses committed Color adjustments, while Settings
+   preview unless a platen preview is currently displayed. Both views share
+   the uncorrected source; the main preview uses committed Color adjustments, while Settings
    stages edits until OK. Verify automatic acquisition, crop preservation,
-   cancellation and error recovery, cached reuse and unchanged saved pages on
+   cancellation and error recovery, displayed-preview reuse, fresh acquisition
+   after a final scan and unchanged saved files on
    Linux Mint. No separate Settings Preview button or driver change.
 2. **Partial acquisition:** study reducing physical carriage travel for a
    selected area in the backend. Validate HOME/return, cancellation and

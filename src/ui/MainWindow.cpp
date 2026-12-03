@@ -550,7 +550,7 @@ void MainWindow::compactInitialLayout() {
 }
 void MainWindow::requestPreferences() {
     if(modalOpen_ || closing_ || state_!=State::Ready) return;
-    if(rawPreview_.isNull()) {
+    if(!previewDisplayed_ || rawPreview_.isNull()) {
         settingsAfterPreview_=true;
         startScan(Mode::Color,true);
     } else showPreferences();
@@ -600,7 +600,7 @@ void MainWindow::showPreferences() {
     categories->addItem(new QListWidgetItem(embeddedIcon("settings"),tr("General")));
 
     QImage sample;
-    if(!rawPreview_.isNull() && !bounds_.isEmpty()) {
+    if(previewDisplayed_ && !rawPreview_.isNull() && !bounds_.isEmpty()) {
         const double sx=rawPreview_.width()/bounds_.width(), sy=rawPreview_.height()/bounds_.height();
         const QRectF rect((crop_.left()-bounds_.left())*sx,(crop_.top()-bounds_.top())*sy,
                           crop_.width()*sx,crop_.height()*sy);
@@ -1035,6 +1035,7 @@ void MainWindow::onRemoved(QString error) {
 }
 void MainWindow::showPage() {
     previewDisplayed_=false;
+    rawPreview_={};
     if(state_==State::SaveFailed) {
         view_->showImage(pending_,false,{},{});
         info_->setText(tr("Unsaved page"));

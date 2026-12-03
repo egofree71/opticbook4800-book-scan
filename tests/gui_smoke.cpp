@@ -335,46 +335,56 @@ int main(int argc,char** argv) try {
             require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write(state)==state.size(),
                     "Settings preview power fixture");
         };
-        if(fault) setPower("off");
-        holdBusy.store(true);
-        const int before=busyReads.load();
-        preferences->click();
-        if(!fault) {
-            QTest::qWait(150);
-            require(cancel->isEnabled(),"Settings preview finished before cancellation");
-            cancel->click();
-        }
-        until([&]{return busyReads.load()>before;},"Interrupted Settings preview did not reach interlock");
-        require(!QApplication::activeModalWidget() && !preferences->isEnabled() && !color->isEnabled(),
-                "Settings opened before scanner release");
-        bool dialogSeen=false, errorSeen=false, hintSeen=false;
-        QTimer inspectTimer;
-        inspectTimer.setInterval(10);
-        QObject::connect(&inspectTimer,&QTimer::timeout,&window,[&]{
-            if(auto* error=qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
-                errorSeen=true;
-                QTimer::singleShot(0,error,&QDialog::accept);
-                return;
+        for(bool afterScan:{false,true}) {
+            if(afterScan) {
+                color->click();
+                until([&]{return next()==2 && color->isEnabled();},"Scan before interrupted Settings preview failed");
+                require(!isPreview(),"Saved page not displayed before Settings request");
             }
-            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
-            if(!dialog || dialog->windowTitle()!="Settings") return;
-            dialogSeen=true;
-            for(auto* label:dialog->findChildren<QLabel*>())
-                hintSeen=hintSeen || label->text()=="Acquire a platen preview to see the effect of these adjustments.";
-            dialog->reject();
-        });
-        inspectTimer.start();
-        holdBusy.store(false);
-        until([&]{return dialogSeen && color->isEnabled();},"Interrupted Settings preview did not settle");
-        inspectTimer.stop();
-        require(errorSeen==fault && hintSeen && !imageView->hasCachedImage() && selectedCrop()==cropBefore &&
-                next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),
-                "Interrupted Settings preview committed data or lost configuration access");
-        if(fault) setPower("on");
-        const int attempts=previewRequests.load();
-        openPreferences([&](QDialog* dialog){dialog->reject();});
-        require(isPreview() && selectedCrop()==cropBefore && next()==1 && previewRequests==attempts+1,
-                "Settings preview retry did not succeed");
+            const auto savedView=imageView->grab().toImage();
+            const QImage savedImage(afterScan?file(1):QString());
+            if(fault) setPower("off");
+            holdBusy.store(true);
+            const int before=busyReads.load();
+            preferences->click();
+            if(!fault) {
+                QTest::qWait(150);
+                require(cancel->isEnabled(),"Settings preview finished before cancellation");
+                cancel->click();
+            }
+            until([&]{return busyReads.load()>before;},"Interrupted Settings preview did not reach interlock");
+            require(!QApplication::activeModalWidget() && !preferences->isEnabled() && !color->isEnabled(),
+                    "Settings opened before scanner release");
+            bool dialogSeen=false, errorSeen=false, hintSeen=false;
+            QTimer inspectTimer;
+            inspectTimer.setInterval(10);
+            QObject::connect(&inspectTimer,&QTimer::timeout,&window,[&]{
+                if(auto* error=qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                    errorSeen=true;
+                    QTimer::singleShot(0,error,&QDialog::accept);
+                    return;
+                }
+                auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                if(!dialog || dialog->windowTitle()!="Settings") return;
+                dialogSeen=true;
+                for(auto* label:dialog->findChildren<QLabel*>())
+                    hintSeen=hintSeen || label->text()=="Acquire a platen preview to see the effect of these adjustments.";
+                dialog->reject();
+            });
+            inspectTimer.start();
+            holdBusy.store(false);
+            until([&]{return dialogSeen && color->isEnabled();},"Interrupted Settings preview did not settle");
+            inspectTimer.stop();
+            require(errorSeen==fault && hintSeen && imageView->hasCachedImage()==afterScan && selectedCrop()==cropBefore &&
+                    next()==(afterScan?2:1) && QDir(output).entryList(QDir::Files).size()==(afterScan?1:0) &&
+                    (!afterScan || (!isPreview() && imageView->grab().toImage()==savedView && QImage(file(1))==savedImage)),
+                    "Interrupted Settings preview committed data or lost configuration access");
+            if(fault) setPower("on");
+            const int attempts=previewRequests.load();
+            openPreferences([&](QDialog* dialog){dialog->reject();});
+            require(isPreview() && selectedCrop()==cropBefore && next()==(afterScan?2:1) && previewRequests==attempts+1,
+                    "Settings preview retry did not succeed");
+        }
         std::cout << "Interrupted Settings preview, release and retry passed\n";
     } else if (app.arguments().contains("--signal-scan")) {
         const auto gate = qEnvironmentVariable("OPTICBOOK4800_SIM_PREFIX_GATE");
@@ -1054,13 +1064,10 @@ int main(int argc,char** argv) try {
         const QImage rawGray(QDir(failure).filePath("scan_0003.png"));
         require(!rawGray.isNull() && rawGray.format()==QImage::Format_Grayscale8 &&
                 rawGray.size()==QSize(2550,3510),"Neutral grayscale format or geometry");
-        const auto savedPageView=imageView->grab().toImage();
-        const auto savedPageInfo=info->text();
+        const auto cropBeforeSettings=selectedCrop();
         const int previewCount=previewRequests;
         bool comparisonOk=false;
-        QTimer::singleShot(0,&window,[&]{
-            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
-            if(!dialog) return;
+        openPreferences([&](QDialog* dialog){
             auto* categories=dialog->findChild<QListWidget*>("preferenceCategories");
             auto* brightness=dialog->findChild<QSpinBox*>("colorBrightness");
             auto* grayBrightness=dialog->findChild<QSpinBox*>("grayBrightness");
@@ -1092,11 +1099,14 @@ int main(int argc,char** argv) try {
             dialog->findChild<QSpinBox*>("grayContrast")->setValue(-25);
             dialog->accept();
         });
-        preferences->click();
-        require(comparisonOk && next()==4 && color->isEnabled() && previewRequests==previewCount &&
-                info->text()==savedPageInfo && imageView->grab().toImage()==savedPageView &&
+        require(comparisonOk && next()==4 && color->isEnabled() && previewRequests==previewCount+1 &&
+                isPreview() && selectedCrop()==cropBeforeSettings &&
                 QImage(QDir(failure).filePath("scan_0003.png"))==rawGray,
-                "Adjustment preview changed the saved page or reacquired");
+                "Settings after a saved page did not acquire a fresh preview or preserve the file and crop");
+        const auto refreshedPreview=imageView->grab().toImage();
+        openPreferences([&](QDialog* dialog){dialog->reject();});
+        require(previewRequests==previewCount+1 && imageView->grab().toImage()==refreshedPreview && next()==4,
+                "Reopening Settings did not reuse the newly displayed preview");
         color->click(); until([&]{return color->isEnabled() && next()==5;},"Adjusted color scan failed");
         const auto correctedColor=QImage(QDir(failure).filePath("scan_0004.png")).convertToFormat(QImage::Format_RGB888);
         auto expectedColor=rawColor.convertToFormat(QImage::Format_RGB888);

@@ -165,32 +165,42 @@ changed or mechanically requalified for this frontend-only work.
 
 ### Shared preview workflow (0.1.38)
 
-Opening Settings without a cached raw preview starts a normal 100-dpi Color
-preview in the main window and preserves the existing crop. The modal dialog
+Opening Settings when no platen preview is displayed starts a fresh 100-dpi
+Color preview in the main window and preserves the existing crop. A final
+scan replaces the preview with a saved page and releases the old raw preview;
+Settings never uses that earlier sample. The modal dialog
 opens only after backend release. Cancel or recoverable failure (after error
 acknowledgment) still permits editing preferences without a comparison sample;
-closing the application takes precedence. The original preview remains immutable
+closing the application takes precedence. The displayed preview source remains immutable
 and is shared by both Color and Grayscale comparisons. The main window shows
 raw progressive pixels and applies committed Color adjustments at completion.
 Accepting Settings refreshes only a displayed preview, never a saved page.
+If a fresh automatic preview is interrupted, the saved page remains displayed
+and Settings opens without a stale comparison sample.
 No driver or final scan pipeline change is needed.
 
-Release build and all six CTest suites passed on 3 December 2026 (30.59 s,
+Release build and all six CTest suites passed on 3 December 2026 (33.28 s,
 Debian 13, GCC 14.2, Qt 6.8.2, libsane 1.2.1, isolated
-`adaptive-threshold-exact` simulation). The GUI tests verify one automatic
-preview, reuse without acquisition, crop preservation, both comparison samples,
+`adaptive-threshold-exact` simulation). The GUI tests verify automatic preview on first opening and after
+a final scan, reuse only while the preview is displayed, crop preservation,
+both comparison samples,
 committed preview refresh, Cancel and Restore Defaults without cumulative
-correction, unchanged saved page and metadata, and the scanner release interlock
-on cancellation and recoverable power failure followed by retry. The existing
+correction, unchanged saved pixels and numbering, and the scanner release
+interlock on cancellation and recoverable power failure followed by retry,
+both before any scan and after a final scan. Interrupted previews leave the
+previous view intact and supply no obsolete comparison sample. The existing
 workflow and explicit preview tests also pass. The legacy backend and native
 Cinnamon rendering were not retested for this change.
 
 Targeted physical validation remains pending: first open Settings with no
 preview, verify the crop and both samples, cancel an automatic preview, then
 retry. Change Color adjustments and accept; reopen Settings and cancel edits
-without a new acquisition. Verify explicit Preview still resets the crop, and
-accepting Settings while a saved page is displayed does not alter its image or
-file. No repeat of the previous tonal or mechanical qualification is required.
+without a new acquisition. Verify explicit Preview still resets the crop, and that
+opening Settings after a final scan acquires a new preview without changing
+the saved file, crop or numbering. Reopen Settings while that preview is
+displayed to verify reuse. If the automatic preview is interrupted, verify
+that the prior page remains displayed and no stale sample is offered. No
+repeat of the previous tonal or mechanical qualification is required.
 
 ## Earlier validation
 

@@ -95,7 +95,7 @@ values other than 128 also retain manual mode. Legacy 128 was saved even
 without an explicit choice, so it is retained as the manual value but the
 method defaults to automatic when available.
 Settings are retained across launches. No acquisition occurs on launch or
-while editing settings. Opening Settings without a cached preview acquires one
+while editing settings. Opening Settings when no platen preview is displayed acquires one
 in the main window first, preserving the selected rectangle. PNG is the default; JPEG and optional TIFF are
 available. New acquisitions never overwrite existing files. Retry a scan after
 a collision; numbering will be rediscovered. A failed save retains the acquired
@@ -138,8 +138,10 @@ are preserved. Automatic levels and smoothing are not applied. During preview
 acquisition the main window displays incoming uncorrected pixels; on completion
 it displays the preview with committed Color adjustments. Settings reuses the
 uncorrected source and selected area (green-channel approximation for grayscale).
-If there is no source, opening Settings acquires a full-platen preview before
-opening the dialog, preserving the existing crop. If acquisition is cancelled
+Only the currently displayed platen preview is reusable. When a saved page
+or an empty view is displayed, opening Settings acquires a fresh full-platen
+preview before opening the dialog, preserving the existing crop. The old raw
+preview is discarded when the page view replaces it. If acquisition is cancelled
 or fails recoverably, Settings opens without a sample after backend release
 and any error acknowledgment. There is no separate Settings Preview button.
 Edits update only the Adjusted comparison; OK commits them and refreshes a

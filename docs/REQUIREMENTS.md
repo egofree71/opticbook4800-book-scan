@@ -86,8 +86,9 @@ first-release requirements. Do not add a separate B&W brightness control.
   never to binary output. Display the raw progressive full-platen preview, then
   apply committed Color adjustments to the completed image. Keep its uncorrected
   source in memory; Settings uses a small sample of that source and the current
-  crop, with grayscale approximated by the green channel. If no source exists,
-  opening Settings requests a single full-platen Color preview through the main
+  crop, with grayscale approximated by the green channel. Reuse only the
+  currently displayed platen preview. If a saved page or empty view is displayed,
+  opening Settings requests a fresh full-platen Color preview through the main
   window, preserving the existing crop, and opens the dialog only after backend
   release. On cancellation or recoverable failure (after error acknowledgment),
   allow Settings without a sample. No separate Settings preview action or
@@ -99,8 +100,8 @@ first-release requirements. Do not add a separate B&W brightness control.
   a sample is available, or an acquisition hint otherwise. Apply changes only on
   acceptance, and provide a global restore-defaults action. Acceptance refreshes
   a currently displayed platen preview from its uncorrected source without a
-  new acquisition; Cancel leaves committed adjustments unchanged. A displayed
-  saved page and its file must never be reprocessed.
+  new acquisition; Cancel leaves committed adjustments unchanged. A saved page and its file must never be reprocessed; a successful automatic
+  preview replaces the displayed page without changing the saved file.
   No acquisition or button-triggered action while the dialog is open.
 - Before each final acquisition, discover
   the lowest unoccupied positive number for the exact prefix and selected format

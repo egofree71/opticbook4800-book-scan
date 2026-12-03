@@ -42,8 +42,9 @@ all hardware operations and scanner recovery.
   splitter position. The Settings dialog uses a QListWidget category selector and
   QStackedWidget pages, keeping all edits local until OK. Switching pages
   preserves pending edits; global Restore Defaults is also staged. A Settings
-  request without a cached raw preview starts the existing serialized preview
-  workflow, then opens the modal dialog after backend release. A recoverable
+  request without a currently displayed platen preview starts the existing
+  serialized preview workflow, even after a final scan, then opens the modal
+  dialog after backend release. A recoverable
   failure or cancellation opens Settings without a sample (after acknowledgment
   of any error); shutdown takes precedence over the deferred dialog.
   The fixed top `QToolBar` uses 40-logical-pixel icons and owns twelve `QAction` objects for zoom, manual
@@ -150,7 +151,8 @@ is displayed, then committed as last page only after successful saving.
 Progress is based on delivered rows (0–99% before EOF), not carriage position.
 Alternating 180° rotation swaps pixels in place; 90° rotation can allocate
 another image. ImageView holds the displayed image. MainWindow retains the original RGB8
-full-platen preview (100 dpi, approximately 3 MB of pixels). Progressive preview
+full-platen preview while displayed (100 dpi, approximately 3 MB of pixels).
+Progressive preview
 pixels remain raw; a separate corrected image is generated with the committed
 Color ToneCurve on completion. Settings uses the same immutable source,
 sampling the current crop at at most 200 × 220 pixels for each comparison;
@@ -165,7 +167,8 @@ thresholding belongs exclusively to the backend. The GUI stores its desired
 method independently of the manual threshold and of backend capability;
 older drivers use manual without losing the desired method. Both choices
 are snapshotted with each request, including physical-button scans. There is
-no duplicate GUI kernel or adaptive preview. The last saved page is retained for rotation and the existing
+no duplicate GUI kernel or adaptive preview. The raw preview is discarded when
+switching to the page view. The last saved page is retained for rotation and the existing
 save-discard fallback. The previous view remains available during acquisition
 for cancellation and error recovery. High-resolution memory and redraw performance
 must be checked on the target hardware.
