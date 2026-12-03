@@ -41,7 +41,11 @@ all hardware operations and scanner recovery.
   ratio for its initial viewport, and stores subsequent user geometry and
   splitter position. The Settings dialog uses a QListWidget category selector and
   QStackedWidget pages, keeping all edits local until OK. Switching pages
-  preserves pending edits; global Restore Defaults is also staged.
+  preserves pending edits; global Restore Defaults is also staged. A Settings
+  request without a cached raw preview starts the existing serialized preview
+  workflow, then opens the modal dialog after backend release. A recoverable
+  failure or cancellation opens Settings without a sample (after acknowledgment
+  of any error); shutdown takes precedence over the deferred dialog.
   The fixed top `QToolBar` uses 40-logical-pixel icons and owns twelve `QAction` objects for zoom, manual
   quarter-turns, preview acquisition, scan modes, deletion and preferences. `updateControls()` remains the single
   source of their eligibility. The supplied SVG artwork and raster fallbacks
@@ -100,8 +104,9 @@ rather than re-enabling commands or reconnecting. Recoverable acquisition
 errors retain the open session and preceding committed view. `scan-busy` is a software
 activity indicator, not a health check. No extra scan or USB poll is issued.
 Crop coordinates are persisted on mouse release, independently of other
-settings. A successful full-platen preview resets and persists the selection;
-failed or cancelled previews never commit that reset. The preview footer shows
+settings. A successful explicit full-platen preview resets and persists the selection;
+Settings-triggered previews preserve the selection. Failed or cancelled
+previews never commit a reset or replace the source. The preview footer shows
 live selection dimensions; final pages show file metadata. Preview always
 uses automatic fit, including on resize. `ImageView` rejects navigation in
 crop mode (including direct zoom calls, wheel and all pan gestures);
@@ -144,13 +149,16 @@ is cleared, restoring the cached view; on success the complete oriented image
 is displayed, then committed as last page only after successful saving.
 Progress is based on delivered rows (0–99% before EOF), not carriage position.
 Alternating 180° rotation swaps pixels in place; 90° rotation can allocate
-another image. ImageView holds the displayed image. MainWindow also retains a bounded
-uncorrected sample (at most 1200 pixels per axis) of the last successful
-platen preview for tonal preferences, not for switching the main view.
-The current crop is sampled at at most 200 × 220 pixels for each comparison;
-for grayscale the green channel approximates the hardware grayscale.
-Only these small samples are processed on the GUI thread. The same ToneCurve
-handles both comparisons and final acquisitions. The 1–2 December image
+another image. ImageView holds the displayed image. MainWindow retains the original RGB8
+full-platen preview (100 dpi, approximately 3 MB of pixels). Progressive preview
+pixels remain raw; a separate corrected image is generated with the committed
+Color ToneCurve on completion. Settings uses the same immutable source,
+sampling the current crop at at most 200 × 220 pixels for each comparison;
+for grayscale the green channel approximates the hardware grayscale. These
+small samples and the bounded 100-dpi preview correction run on the GUI thread.
+On OK, only a currently displayed preview is refreshed from the original; a
+saved page remains unchanged. No corrections accumulate across edits. The same
+ToneCurve handles comparisons, the completed preview and final acquisitions. The 1–2 December image
 studies support retaining these independent manual corrections in the frontend;
 no proprietary tonal mapping or smoothing is required. Adaptive B&W
 thresholding belongs exclusively to the backend. The GUI stores its desired

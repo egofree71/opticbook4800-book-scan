@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 3 December 2026 — version 0.1.37.** Read this first;
+**Current as of 3 December 2026 — version 0.1.38.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -20,8 +20,8 @@ live delivery. There is no requirement for a frontend-specific USB protocol.
 on a QThread, `Page` handles naming, rotation and publication, and
 `MainWindow` owns the GUI operation state and settings. `ImageView` holds the
 current committed view and transient acquisition display; `LiveImage` builds
-bounded snapshots. MainWindow retains a bounded uncorrected preview sample
-for tonal preferences only. The worker
+bounded snapshots. MainWindow retains the original full-platen Color preview at 100 dpi
+for shared tonal previews and refresh after Settings acceptance. The worker
 keeps one eligible file record. All scanner calls except asynchronous
 cancellation are serialized; GUI controls and panel polling are interlocked
 until backend release. See the architecture document for thread contracts.
@@ -51,8 +51,9 @@ until backend release. See the architecture document for thread contracts.
   After a cancellation request, it is disabled and reads Cancelling… until
   the acquisition result arrives. It is hidden during saving and return. A square folder icon opens the destination
   chooser and leaves more width for the editable path. Preview acquires the whole platen in color
-  at 100 dpi without consuming a number. Successful preview resets and
-  persists a full-area rectangle; edit it in millimeters via the image.
+  at 100 dpi without consuming a number. Successful explicit preview resets and
+  persists a full-area rectangle; edit it in millimeters via the image. A
+  preview requested by Settings preserves the existing crop.
   Preview always fits the platen, including on resize; no wheel zoom or
   panning. Left drag moves/resizes the selection. Page view has horizontal
   and vertical scroll bars on overflowing axes, synchronized with zoom and
@@ -78,13 +79,18 @@ until backend release. See the architecture document for thread contracts.
   gamma 1.20, brightness +15, contrast +35, saturation 0; Gray: gamma 2.00,
   brightness and contrast 0). Gamma spans 0.01–4.00. Neutral values remain
   an exact identity. Legacy tonal preferences reset silently once;
-  other preferences are preserved. Binary and full-platen preview are unchanged. The
-  comparison uses a small sample of the last preview and current selection,
-  with grayscale approximated by the green channel. Only Original and Adjusted
-  captions appear with a sample; the acquisition hint remains without one.
-  Edits and global Restore
-  Defaults remain staged until OK. Settings and geometry persist via QSettings.
-  No acquisition while changing settings.
+  other preferences are preserved. Binary output is unchanged. The main preview
+  displays raw progressive pixels and applies committed Color corrections on
+  completion. Opening Settings without a cached raw preview acquires one in the
+  main window and opens the dialog after backend release; cancellation or a
+  recoverable error leaves Settings accessible without a sample. The comparison
+  uses a small sample of the raw preview and current selection, with grayscale
+  approximated by the green channel. Only Original and Adjusted captions appear
+  with a sample; the acquisition hint remains without one. There is no separate
+  Settings Preview button. Edits and global Restore Defaults remain staged
+  until OK, which refreshes a displayed preview from its raw source, not a
+  saved page. Settings and geometry persist via QSettings. No acquisition while
+  changing settings.
 - Scan via toolbar or physical buttons. Before each final acquisition,
   discover the lowest unoccupied positive number matching the exact
   prefix and selected format across number widths and extension case. PNG, JPEG
@@ -121,12 +127,20 @@ until backend release. See the architecture document for thread contracts.
 
 ## Validation and evidence
 
+- 0.1.38 Release build and all six CTest suites passed on 3 December 2026
+  (30.59 s, current `adaptive-threshold-exact` simulation). Tests verify
+  automatic preview, reuse, crop preservation, committed-only refresh,
+  no cumulative correction or saved-page mutation, interruption, release and
+  retry. No physical scanner or native Cinnamon validation yet; legacy backend
+  not rerun for this change.
+
 - Independent 0.1.37 tonal audit (3 December 2026): no critical or major
   issues, favorable to targeted physical validation. The audit checked 4,624,000
   transfer tables and all RGB colors at ten saturation settings, and passed
   the six suites under ASan/UBSan (leak detection disabled). Follow-up tests
-  address the two coverage findings (m1/m2). The uncorrected platen preview
-  (m3) is retained for framing, independently of the planned Settings preview. The follow-up Release build
+  address the two coverage findings (m1/m2). The uncorrected platen preview (m3) was initially retained for framing;
+  0.1.38 now applies committed Color corrections, following the reference
+  workflow. The follow-up Release build
   passed all six CTest suites (28.98 s) and 23 integration scenarios on
   each simulation backend; four clamping mutants were rejected. Updated
   tonal unit tests also passed ASan/UBSan (leak detection disabled).
@@ -311,17 +325,13 @@ was required, and no B&W preview is implemented.
 Targeted tonal validation is complete; no further dedicated acquisitions are
 required for this change.
 
-1. **Independent Settings preview (next):** provide an explicit Preview action
-   in Settings for the Color and Grayscale comparisons, without requiring a
-   main-window preview. Share a dedicated uncorrected sample between the two
-   categories and recompute the adjusted comparison locally. Reuse the existing
-   serialized scanner workflow, with cancellation and error handling. The
-   Settings preview must not change the main-window image, crop, last saved
-   page, numbering or rotation state, nor save a page. Keep the main-window
-   platen preview uncorrected for framing: the final scan mode is not selected
-   until acquisition. This resolves m3 without adding a mode selector or a
-   corrected main-window preview. The dedicated Settings acquisition is not yet
-   implemented.
+1. **Shared preview workflow (next: physical validation):** implemented in
+   0.1.38. Follow the Book Pavilion workflow: opening Settings acquires a main
+   preview only when no original is cached. Both views share the uncorrected
+   source; the main preview uses committed Color adjustments, while Settings
+   stages edits until OK. Verify automatic acquisition, crop preservation,
+   cancellation and error recovery, cached reuse and unchanged saved pages on
+   Linux Mint. No separate Settings Preview button or driver change.
 2. **Partial acquisition:** study reducing physical carriage travel for a
    selected area in the backend. Validate HOME/return, cancellation and
    recovery as part of this change; preserve conservative motion admission.

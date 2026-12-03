@@ -109,9 +109,9 @@ at 300 dpi against a neutral simulated acquisition transformed with the
 reference-tested ToneCurve (m2). Color and grayscale use distinct settings;
 format, geometry and non-identity are checked. These checks cover the
 application pipeline, not independent mathematical or physical accuracy.
-The uncorrected platen preview (m3) is retained for framing: the main window
-has no preselected final scan mode. Independent preview acquisition in Settings
-is a separate planned feature (see PROJECT_STATE.md).
+The uncorrected platen preview (m3) was initially retained for framing.
+Version 0.1.38 supersedes this decision with the shared preview workflow
+described below.
 No production source or driver change.
 
 The follow-up Release build on 3 December 2026 (Debian 13, GCC 14.2,
@@ -162,6 +162,35 @@ endpoint acquisitions and no noticeable performance problem with saturation
 recorded. The binary control scan showed no visible regression. The targeted
 physical validation of the tonal change is complete; no driver sequence was
 changed or mechanically requalified for this frontend-only work.
+
+### Shared preview workflow (0.1.38)
+
+Opening Settings without a cached raw preview starts a normal 100-dpi Color
+preview in the main window and preserves the existing crop. The modal dialog
+opens only after backend release. Cancel or recoverable failure (after error
+acknowledgment) still permits editing preferences without a comparison sample;
+closing the application takes precedence. The original preview remains immutable
+and is shared by both Color and Grayscale comparisons. The main window shows
+raw progressive pixels and applies committed Color adjustments at completion.
+Accepting Settings refreshes only a displayed preview, never a saved page.
+No driver or final scan pipeline change is needed.
+
+Release build and all six CTest suites passed on 3 December 2026 (30.59 s,
+Debian 13, GCC 14.2, Qt 6.8.2, libsane 1.2.1, isolated
+`adaptive-threshold-exact` simulation). The GUI tests verify one automatic
+preview, reuse without acquisition, crop preservation, both comparison samples,
+committed preview refresh, Cancel and Restore Defaults without cumulative
+correction, unchanged saved page and metadata, and the scanner release interlock
+on cancellation and recoverable power failure followed by retry. The existing
+workflow and explicit preview tests also pass. The legacy backend and native
+Cinnamon rendering were not retested for this change.
+
+Targeted physical validation remains pending: first open Settings with no
+preview, verify the crop and both samples, cancel an automatic preview, then
+retry. Change Color adjustments and accept; reopen Settings and cancel edits
+without a new acquisition. Verify explicit Preview still resets the crop, and
+accepting Settings while a saved page is displayed does not alter its image or
+file. No repeat of the previous tonal or mechanical qualification is required.
 
 ## Earlier validation
 

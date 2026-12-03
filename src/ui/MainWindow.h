@@ -16,7 +16,8 @@ class ActivitySpinner;
  * state machine. Worker owns SANE and the eligible file record. Blocking scan
  * and file mutations are queued to its thread; only arm/cancel/progress acknowledgment are direct calls.
  * A pending unsaved page must be saved or explicitly discarded before reuse
- * of the scanner or shutdown. No operation queue or automatic acquisition.
+ * of the scanner or shutdown. No operation queue; Settings can request a
+ * single preview when no source is cached.
  */
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -52,8 +53,12 @@ private:
     void restoreSettings();
     /// Apply the one-time portrait viewport layout, unless maximized/fullscreen.
     void compactInitialLayout();
+    /// Acquire a preview if needed, then open Settings after backend release.
+    void requestPreferences();
     /// Stage preferences in a modal dialog; apply only on acceptance.
     void showPreferences();
+    /// Render the cached raw preview with committed Color adjustments and the current crop.
+    void showCorrectedPreview();
     /**
      * @brief Queue an explicit rotation of the eligible last page.
      * @param degrees -90 (left) or 90 (right) from the toolbar; the rotation
@@ -128,6 +133,7 @@ private:
     State state_=State::Connecting;
     int exitCode_=0; ///< Nonzero for terminal startup or activity-status failures.
     bool pollPending_=false; ///< At most one queued button or busy-status poll.
+    bool settingsAfterPreview_=false; ///< Open Settings once the automatic preview settles.
     bool previewRequest_=false; ///< True for the current acquisition request.
     bool previewDisplayed_=false; ///< Last committed view is a full-platen preview.
     QString previousInfo_; ///< Restore metadata if an operation is interrupted or fails.
@@ -154,7 +160,7 @@ private:
     bool adaptiveThreshold_=true; ///< Saved preference, retained with older backends.
     bool adaptiveSupported_=false; ///< Capability reported by the worker at opening.
     std::array<ToneSettings,2> tones_{}; ///< Independent Color and Gray adjustments.
-    QImage tonePreview_; ///< Bounded, uncorrected sample from the last successful platen preview.
+    QImage rawPreview_; ///< Immutable full-platen Color preview at 100 dpi; shared by both views.
     ActivitySpinner* spinner_;
     QString activityText_; ///< Current operation name, used for row-progress text.
     QSplitter* splitter_;

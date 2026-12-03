@@ -46,7 +46,7 @@ namespace {
 // Test-only extension of the simulated busy status. Keep the real SANE calls,
 // but hold the GUI interlock past simulated HOME (which takes no wall time).
 std::atomic<bool> holdBusy{false};
-std::atomic<int> busyReads{0}, buttonReads{0};
+std::atomic<int> busyReads{0}, buttonReads{0}, previewRequests{0};
 std::atomic<int> adaptiveSets{0}, thresholdSets{0}, lastAdaptive{-1}, lastThreshold{-1};
 }
 extern "C" SANE_Status __real_sane_control_option(SANE_Handle, SANE_Int, SANE_Action, void*, SANE_Int*);
@@ -56,7 +56,9 @@ extern "C" SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int i
     if (status == SANE_STATUS_GOOD && action == SANE_ACTION_SET_VALUE && value && index > 0) {
         const auto* descriptor=sane_get_option_descriptor(handle,index);
         if(descriptor && descriptor->name) {
-            if(std::strcmp(descriptor->name,"adaptive-threshold")==0) {
+            if(std::strcmp(descriptor->name,"preview")==0 && *static_cast<SANE_Word*>(value)==SANE_TRUE) {
+                ++previewRequests;
+            } else if(std::strcmp(descriptor->name,"adaptive-threshold")==0) {
                 lastAdaptive=*static_cast<SANE_Word*>(value); ++adaptiveSets;
             } else if(std::strcmp(descriptor->name,"threshold")==0) {
                 lastThreshold=*static_cast<SANE_Word*>(value); ++thresholdSets;
@@ -205,6 +207,22 @@ int main(int argc,char** argv) try {
     auto* rotateLeft=toolbarButton(window,"rotate0");
     auto* rotateRight=toolbarButton(window,"rotate1");
     auto* preferences=toolbarButton(window,"preferences");
+    // Settings may open synchronously from cache or after a worker release.
+    auto openPreferences=[&](const std::function<void(QDialog*)>& inspect){
+        bool handled=false;
+        QTimer inspectTimer;
+        inspectTimer.setInterval(10);
+        QObject::connect(&inspectTimer,&QTimer::timeout,&window,[&]{
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if(!dialog || dialog->windowTitle()!="Settings") return;
+            inspectTimer.stop();
+            handled=true;
+            inspect(dialog);
+        });
+        inspectTimer.start();
+        preferences->click();
+        until([&]{return handled && color->isEnabled();},"Settings did not open or release controls");
+    };
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
     until([&]{return color->isEnabled();},"Scanner did not open without an informational dialog");
     require(!QApplication::activeModalWidget() && window.findChildren<QMessageBox*>().isEmpty(),
@@ -308,6 +326,56 @@ int main(int argc,char** argv) try {
         require(spinnerIdle(), "Spinner continued after preview release");
         requireZoomEnabled(false);
         std::cout << "Animated success and preview return interlocks passed\n";
+    } else if (app.arguments().contains("--settings-preview-cancel") ||
+               app.arguments().contains("--settings-preview-fault")) {
+        const bool fault=app.arguments().contains("--settings-preview-fault");
+        const auto cropBefore=selectedCrop();
+        auto setPower=[](const QByteArray& state){
+            QFile flag(qEnvironmentVariable("OPTICBOOK4800_SIM_POWER_FILE"));
+            require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write(state)==state.size(),
+                    "Settings preview power fixture");
+        };
+        if(fault) setPower("off");
+        holdBusy.store(true);
+        const int before=busyReads.load();
+        preferences->click();
+        if(!fault) {
+            QTest::qWait(150);
+            require(cancel->isEnabled(),"Settings preview finished before cancellation");
+            cancel->click();
+        }
+        until([&]{return busyReads.load()>before;},"Interrupted Settings preview did not reach interlock");
+        require(!QApplication::activeModalWidget() && !preferences->isEnabled() && !color->isEnabled(),
+                "Settings opened before scanner release");
+        bool dialogSeen=false, errorSeen=false, hintSeen=false;
+        QTimer inspectTimer;
+        inspectTimer.setInterval(10);
+        QObject::connect(&inspectTimer,&QTimer::timeout,&window,[&]{
+            if(auto* error=qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                errorSeen=true;
+                QTimer::singleShot(0,error,&QDialog::accept);
+                return;
+            }
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if(!dialog || dialog->windowTitle()!="Settings") return;
+            dialogSeen=true;
+            for(auto* label:dialog->findChildren<QLabel*>())
+                hintSeen=hintSeen || label->text()=="Acquire a platen preview to see the effect of these adjustments.";
+            dialog->reject();
+        });
+        inspectTimer.start();
+        holdBusy.store(false);
+        until([&]{return dialogSeen && color->isEnabled();},"Interrupted Settings preview did not settle");
+        inspectTimer.stop();
+        require(errorSeen==fault && hintSeen && !imageView->hasCachedImage() && selectedCrop()==cropBefore &&
+                next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),
+                "Interrupted Settings preview committed data or lost configuration access");
+        if(fault) setPower("on");
+        const int attempts=previewRequests.load();
+        openPreferences([&](QDialog* dialog){dialog->reject();});
+        require(isPreview() && selectedCrop()==cropBefore && next()==1 && previewRequests==attempts+1,
+                "Settings preview retry did not succeed");
+        std::cout << "Interrupted Settings preview, release and retry passed\n";
     } else if (app.arguments().contains("--signal-scan")) {
         const auto gate = qEnvironmentVariable("OPTICBOOK4800_SIM_PREFIX_GATE");
         require(!gate.isEmpty(), "Missing signal prefix gate");
@@ -551,9 +619,7 @@ int main(int argc,char** argv) try {
                 QSettings().value("adaptiveThreshold").toBool()==automaticPreference,
                 "Legacy threshold or persisted method migration failed");
         bool ok=false;
-        QTimer::singleShot(0,&window,[&]{
-            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
-            if(!dialog) return;
+        openPreferences([&](QDialog* dialog){
             auto* categories=dialog->findChild<QListWidget*>("preferenceCategories");
             auto* autoRadio=dialog->findChild<QRadioButton*>("preferenceThresholdAutomatic");
             auto* manualRadio=dialog->findChild<QRadioButton*>("preferenceThresholdManual");
@@ -567,7 +633,6 @@ int main(int argc,char** argv) try {
             }
             dialog->reject();
         });
-        preferences->click();
         require(ok,"Migrated preferences not displayed correctly");
         require(expectedAdaptive.isEmpty() || adaptiveSupported==(expectedAdaptive=="1"),"Unexpected GUI capability");
         bw->click(); until([&]{return next()==2 && color->isEnabled();},"Migrated binary scan failed");
@@ -593,14 +658,12 @@ int main(int argc,char** argv) try {
                 require(items == presets, "Unexpected resolution presets or insertion of custom resolution");
             }
         }
-        // Preferences are transactional and never start an acquisition.
+        // Preferences acquire a source once; subsequent edits are transactional.
         bool matchingCancelIcon=false, navigationOk=false;
         auto editPreferences=[&](bool accept,int digits,int quality,int threshold,bool restore=false){
             matchingCancelIcon=false;
             navigationOk=false;
-            QTimer::singleShot(0,&window,[&]{
-                auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
-                if(!dialog) return;
+            openPreferences([&](QDialog* dialog){
                 auto* buttons=dialog->findChild<QDialogButtonBox*>();
                 auto* preferenceCancel=buttons ? buttons->button(QDialogButtonBox::Cancel) : nullptr;
                 if(preferenceCancel) {
@@ -695,13 +758,11 @@ int main(int argc,char** argv) try {
                 auto* grayGamma=dialog->findChild<QDoubleSpinBox*>("grayGamma");
                 auto* saturation=dialog->findChild<QSpinBox*>("colorSaturation");
                 if(!colorGamma || !grayGamma || !saturation) { dialog->reject(); return; }
-                // Without a preview, both adjustment pages retain the acquisition hint.
-                for(int pageIndex:{1,2}) {
-                    categories->setCurrentRow(pageIndex);
-                    bool hasHint=false;
-                    for(auto* label:pages->currentWidget()->findChildren<QLabel*>())
-                        hasHint=hasHint || (label->isVisible() && label->text()=="Acquire a platen preview to see the effect of these adjustments.");
-                    ok=ok && hasHint;
+                // The first Settings request provides both comparisons from one raw preview.
+                for(const auto& name:{QStringLiteral("color"),QStringLiteral("gray")}) {
+                    auto* original=dialog->findChild<QLabel*>(name+"ToneOriginal");
+                    auto* adjusted=dialog->findChild<QLabel*>(name+"ToneAdjusted");
+                    ok=ok && original && adjusted && !original->pixmap().isNull() && !adjusted->pixmap().isNull();
                 }
                 categories->setCurrentRow(1);
                 ok=ok && colorGamma->isVisible() && !grayGamma->isVisible();
@@ -736,27 +797,37 @@ int main(int argc,char** argv) try {
                 navigationOk=ok;
                 buttons->button(accept?QDialogButtonBox::Ok:QDialogButtonBox::Cancel)->click();
             });
-            preferences->click();
             require(matchingCancelIcon,"Scan and Preferences cancel icons differ");
             require(navigationOk,"Preference category navigation, staging or reset failed");
         };
         require(QSettings().value("threshold").toInt()==129 && QSettings().value("adaptiveThreshold").toBool(),"New defaults incorrect");
+        const auto persistedCrop=selectedCrop();
         editPreferences(false,5,70,100);
+        require(previewRequests==1 && isPreview() && selectedCrop()==persistedCrop,
+                "Automatic Settings preview did not preserve crop or was not acquired once");
+        const auto defaultPreview=imageView->grab().toImage();
         require(QSettings().value("adaptiveThreshold").toBool(),"Cancel changed method");
         require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95,"Cancelled preferences changed settings");
         require(QSettings().value("color/gamma").toInt()==120 && QSettings().value("gray/gamma").toInt()==200 && QSettings().value("color/brightness").toInt()==15 && QSettings().value("color/contrast").toInt()==35,"Cancelled tone settings changed");
         editPreferences(true,5,80,110);
+        require(previewRequests==1 && selectedCrop()==persistedCrop && imageView->grab().toImage()!=defaultPreview,
+                "Accepted settings did not update the existing preview");
+        const auto changedPreview=imageView->grab().toImage();
         require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Preferences not committed");
         require(QSettings().value("color/gamma").toInt()==175 && QSettings().value("gray/gamma").toInt()==200 && QSettings().value("color/saturation").toInt()==-25,"Tone settings not committed");
         require(QSettings().value("adaptiveThreshold").toBool()!=adaptiveSupported,"Manual choice not staged or fallback lost preference");
         editPreferences(false,6,60,90,true);
+        require(previewRequests==1 && imageView->grab().toImage()==changedPreview,
+                "Cancelled settings changed the main preview");
         require(QSettings().value("adaptiveThreshold").toBool()!=adaptiveSupported,"Cancelled reset changed method");
         require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Cancelled restore changed settings");
         require(QSettings().value("color/gamma").toInt()==175 && QSettings().value("gray/gamma").toInt()==200,"Cancelled restore changed tones");
         editPreferences(true,6,60,90,true);
         require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95 && QSettings().value("threshold").toInt()==129 && QSettings().value("adaptiveThreshold").toBool(),"Restore defaults not committed");
         require(QSettings().value("color/gamma").toInt()==120 && QSettings().value("gray/gamma").toInt()==200 && QSettings().value("color/brightness").toInt()==15 && QSettings().value("color/contrast").toInt()==35 && QSettings().value("color/saturation").toInt()==0,"Tone defaults not committed");
-        require(QDir(output).entryList(QDir::Files).isEmpty() && next()==1,"Preferences triggered acquisition");
+        require(previewRequests==1 && imageView->grab().toImage()==defaultPreview && selectedCrop()==persistedCrop &&
+                QDir(output).entryList(QDir::Files).isEmpty() && next()==1,
+                "Restoring settings compounded corrections, reacquired or saved a page");
         color->click(); until([&]{return next()==2 && color->isEnabled();},"Color scan not saved");
         require(spinnerIdle() && info->text().contains("scan_0001.png") && info->text().contains("300 dpi"),"Missing saved image metadata or stale progress");
         // 30 x 40 mm at 300 dpi, truncated to 354 x 472 simulated pixels.
@@ -983,6 +1054,9 @@ int main(int argc,char** argv) try {
         const QImage rawGray(QDir(failure).filePath("scan_0003.png"));
         require(!rawGray.isNull() && rawGray.format()==QImage::Format_Grayscale8 &&
                 rawGray.size()==QSize(2550,3510),"Neutral grayscale format or geometry");
+        const auto savedPageView=imageView->grab().toImage();
+        const auto savedPageInfo=info->text();
+        const int previewCount=previewRequests;
         bool comparisonOk=false;
         QTimer::singleShot(0,&window,[&]{
             auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
@@ -1019,7 +1093,10 @@ int main(int argc,char** argv) try {
             dialog->accept();
         });
         preferences->click();
-        require(comparisonOk && next()==4 && color->isEnabled(),"Adjustment preview changed source or acquisition state");
+        require(comparisonOk && next()==4 && color->isEnabled() && previewRequests==previewCount &&
+                info->text()==savedPageInfo && imageView->grab().toImage()==savedPageView &&
+                QImage(QDir(failure).filePath("scan_0003.png"))==rawGray,
+                "Adjustment preview changed the saved page or reacquired");
         color->click(); until([&]{return color->isEnabled() && next()==5;},"Adjusted color scan failed");
         const auto correctedColor=QImage(QDir(failure).filePath("scan_0004.png")).convertToFormat(QImage::Format_RGB888);
         auto expectedColor=rawColor.convertToFormat(QImage::Format_RGB888);

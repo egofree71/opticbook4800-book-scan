@@ -77,6 +77,12 @@ QWidget* controlRow(QSlider* slider,QWidget* value,QWidget* parent) {
     layout->addWidget(value);
     return row;
 }
+QImage adjustedPreview(const QImage& source, ToneSettings settings, bool color) {
+    QImage adjusted=source.copy();
+    const ToneCurve curve(settings,color);
+    for(int y=0;y<adjusted.height();++y) curve.applyRow(adjusted.scanLine(y),adjusted.width());
+    return adjusted;
+}
 // Settings operate on a small immutable source; the same curve is used
 // by the acquisition worker on full-resolution rows.
 class TonePage final : public QWidget {
@@ -188,10 +194,7 @@ public:
 private:
     void refresh() {
         if(!corrected_) return;
-        QImage adjusted=source_.copy();
-        const ToneCurve curve(values(),color_);
-        for(int y=0;y<adjusted.height();++y) curve.applyRow(adjusted.scanLine(y),adjusted.width());
-        corrected_->setPixmap(QPixmap::fromImage(adjusted));
+        corrected_->setPixmap(QPixmap::fromImage(adjustedPreview(source_,values(),color_)));
     }
     bool color_;
     QDoubleSpinBox* gamma_;
@@ -527,7 +530,7 @@ void MainWindow::buildToolbar() {
     connect(deleteAction_, &QAction::triggered, this, &MainWindow::deleteLast);
     toolbar->addSeparator();
     settingsAction_ = addAction("preferences", "settings", tr("Settings"));
-    connect(settingsAction_, &QAction::triggered, this, &MainWindow::showPreferences);
+    connect(settingsAction_, &QAction::triggered, this, &MainWindow::requestPreferences);
 }
 void MainWindow::compactInitialLayout() {
     // Preserve the height; size the initial viewport to a portrait platen.
@@ -545,9 +548,21 @@ void MainWindow::compactInitialLayout() {
     resize(std::min(leftWidth+rightWidth+splitter_->handleWidth()+chrome,available.width()-frameGeometry().width()+width()),height());
     splitter_->setSizes({leftWidth,rightWidth});
 }
+void MainWindow::requestPreferences() {
+    if(modalOpen_ || closing_ || state_!=State::Ready) return;
+    if(rawPreview_.isNull()) {
+        settingsAfterPreview_=true;
+        startScan(Mode::Color,true);
+    } else showPreferences();
+}
+void MainWindow::showCorrectedPreview() {
+    view_->showImage(adjustedPreview(rawPreview_,tones_[0],true),true,bounds_,crop_);
+    updateCropInfo();
+}
 void MainWindow::showPreferences() {
     if(modalOpen_ || closing_ || state_!=State::Ready) return;
     modalOpen_=true;
+    updateControls();
     // Stage edits locally so Cancel and Restore Defaults do not immediately
     // mutate the session settings or trigger a scan.
     QDialog dialog(this);
@@ -585,11 +600,11 @@ void MainWindow::showPreferences() {
     categories->addItem(new QListWidgetItem(embeddedIcon("settings"),tr("General")));
 
     QImage sample;
-    if(!tonePreview_.isNull() && !bounds_.isEmpty()) {
-        const double sx=tonePreview_.width()/bounds_.width(), sy=tonePreview_.height()/bounds_.height();
+    if(!rawPreview_.isNull() && !bounds_.isEmpty()) {
+        const double sx=rawPreview_.width()/bounds_.width(), sy=rawPreview_.height()/bounds_.height();
         const QRectF rect((crop_.left()-bounds_.left())*sx,(crop_.top()-bounds_.top())*sy,
                           crop_.width()*sx,crop_.height()*sy);
-        sample=tonePreview_.copy(rect.toAlignedRect().intersected(tonePreview_.rect()))
+        sample=rawPreview_.copy(rect.toAlignedRect().intersected(rawPreview_.rect()))
             .scaled(200,220,Qt::KeepAspectRatio,Qt::SmoothTransformation);
     }
     auto* colorPage=new TonePage(true,tones_[0],sample,pages);
@@ -701,6 +716,7 @@ void MainWindow::showPreferences() {
         threshold_=threshold->value();
         if(adaptiveSupported_) adaptiveThreshold_=automatic->isChecked();
         tones_={colorPage->values(),grayPage->values()};
+        if(previewDisplayed_ && !rawPreview_.isNull()) showCorrectedPreview();
         if(widthChanged) outputChanged();
         else remember();
     }
@@ -938,14 +954,15 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
     }
     if(previewRequest_) {
         view_->clearAcquisition();
-        // Commit the new selection only after a complete preview. A failed
-        // or cancelled preview must leave the previous crop intact.
-        crop_=bounds_;
-        rememberCrop();
+        // Explicit previews reset the crop; opening Settings must not silently
+        // discard the persisted selection. Never commit an interrupted preview.
+        if(!settingsAfterPreview_) {
+            crop_=bounds_;
+            rememberCrop();
+        }
         previewDisplayed_=true;
-        tonePreview_=image.scaled(1200,1200,Qt::KeepAspectRatio,Qt::SmoothTransformation);
-        view_->showImage(std::move(image),true,bounds_,crop_);
-        updateCropInfo();
+        rawPreview_=std::move(image);
+        showCorrectedPreview();
         waitForRelease(false);
         return;
     }
@@ -1031,7 +1048,13 @@ void MainWindow::finishOrClose() {
     updateControls();
     // A close request may arrive during acquisition, file work or a modal
     // event loop. Resume shutdown only after the outstanding operation settles.
+    if(!closing_ && !modalOpen_ && state_==State::Ready && settingsAfterPreview_) {
+        settingsAfterPreview_=false;
+        showPreferences();
+        return;
+    }
     if(!closing_ || shutdownStarted_ || modalOpen_) return;
+    settingsAfterPreview_=false;
     if(state_==State::SaveFailed) {
         closing_=false;
         updateControls();

@@ -41,6 +41,12 @@ for scenario in legacy-threshold legacy-default-threshold persisted-manual persi
     mkdir -m 700 "$work/$scenario"
     OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" "--$scenario"
 done
+mkdir -m 700 "$work/settings-preview-cancel" "$work/settings-preview-fault"
+OPTICBOOK4800_SIM_STATE_DIR="$work/settings-preview-cancel" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 "$build/gui_smoke" --settings-preview-cancel
+printf 'on' > "$work/settings-preview-power.flag"
+OPTICBOOK4800_SIM_STATE_DIR="$work/settings-preview-fault" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_POWER_FILE="$work/settings-preview-power.flag" "$build/gui_smoke" --settings-preview-fault
 OPTICBOOK4800_SIM_STATE_DIR="$work/buttons" "$build/gui_smoke" --buttons
 OPTICBOOK4800_SIM_STATE_DIR="$work/cancel" OPTICBOOK4800_SIM_BUTTONS='' \
     OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 "$build/gui_smoke" --cancel-inflight

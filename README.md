@@ -43,8 +43,8 @@ startup fails, acknowledge the error, resolve the cause and restart the applicat
    back to a format resumes its sequence. JPEG and TIFF extension aliases
    are recognized, regardless of case.
 2. Select **Acquire preview** (the eye icon in the toolbar) to acquire the entire platen in color at 100 dpi.
-   Each successful preview resets the selection to the entire platen. Move or resize the single rectangle as needed.
-   Its dimensions in millimeters appear in the footer. The selection is reused across subsequent scans and restarts until a new preview succeeds.
+   Each successful explicit preview resets the selection to the entire platen. Move or resize the single rectangle as needed.
+   Its dimensions in millimeters appear in the footer. The selection is reused across subsequent scans and restarts until a new explicit preview succeeds.
 3. Press Color, Gray or B/W on the scanner (or in the application). A page
    is acquired, oriented, saved automatically and displayed. The file number
    is based on the files actually saved, not a manually editable counter.
@@ -95,7 +95,8 @@ values other than 128 also retain manual mode. Legacy 128 was saved even
 without an explicit choice, so it is retained as the manual value but the
 method defaults to automatic when available.
 Settings are retained across launches. No acquisition occurs on launch or
-while editing settings. PNG is the default; JPEG and optional TIFF are
+while editing settings. Opening Settings without a cached preview acquires one
+in the main window first, preserving the selected rectangle. PNG is the default; JPEG and optional TIFF are
 available. New acquisitions never overwrite existing files. Retry a scan after
 a collision; numbering will be rediscovered. A failed save retains the acquired
 page for retry at its original path or explicit discard.
@@ -122,7 +123,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.37**. All three editable resolution lists offer
+The current version is **0.1.38**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses General, Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.
@@ -133,12 +134,17 @@ Book Pavilion: Color gamma 1.20, brightness +15, contrast +35, saturation 0;
 Grayscale gamma 2.00, brightness 0, contrast 0. Gamma ranges from 0.01 to 4.00.
 For uncorrected output, select gamma 1.00 and all other adjustments 0. Existing
 pre-0.1.37 tonal preferences are reset silently once; other settings
-are preserved. Automatic levels and smoothing are not applied. A comparison uses the last
-platen preview and selected area (green-channel approximation for grayscale).
-The comparison shows only Original and Adjusted captions when available;
-a hint explains how to obtain a preview otherwise.
-No new acquisition is triggered by editing settings. Changes are applied only
-on OK, and only affect subsequent final scans.
+are preserved. Automatic levels and smoothing are not applied. During preview
+acquisition the main window displays incoming uncorrected pixels; on completion
+it displays the preview with committed Color adjustments. Settings reuses the
+uncorrected source and selected area (green-channel approximation for grayscale).
+If there is no source, opening Settings acquires a full-platen preview before
+opening the dialog, preserving the existing crop. If acquisition is cancelled
+or fails recoverably, Settings opens without a sample after backend release
+and any error acknowledgment. There is no separate Settings Preview button.
+Edits update only the Adjusted comparison; OK commits them and refreshes a
+currently displayed main-window preview without scanning again. Cancel leaves
+committed adjustments unchanged. Previously saved pages are not reprocessed.
 See [project state](docs/PROJECT_STATE.md), [requirements](docs/REQUIREMENTS.md),
 [architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md)
 for current behavior, validation and known limits. Git records the release history.

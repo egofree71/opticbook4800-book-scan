@@ -30,7 +30,7 @@ first-release requirements. Do not add a separate B&W brightness control.
   presets of 100, 200, 300, 400 and 600 dpi and allow entering any integer
   within the full supported range.
 - Preview explicitly: color, 100 dpi, full platen, no file and no number
-  consumed. Every successful preview resets the single movable/resizable
+  consumed. Every successful explicit preview resets the single movable/resizable
   rectangle to the full platen. Preserve the selection in scanner coordinates
   between final scans and restarts; an interrupted preview preserves the old
   selection and display. Acquire a new preview to edit the crop after a final scan.
@@ -83,16 +83,24 @@ first-release requirements. Do not add a separate B&W brightness control.
   preferences silently once because their semantics changed; retain
   subsequent settings. No automatic levels or smoothing.
   Apply adjustments to final acquisitions before progressive display and saving,
-  never to the platen preview or binary output. The comparison uses a small
-  sample of the last successful uncorrected preview and the current crop;
-  grayscale uses an approximate green-channel sample. No preview sample
-  is persisted. The Settings dialog shows a category list on
+  never to binary output. Display the raw progressive full-platen preview, then
+  apply committed Color adjustments to the completed image. Keep its uncorrected
+  source in memory; Settings uses a small sample of that source and the current
+  crop, with grayscale approximated by the green channel. If no source exists,
+  opening Settings requests a single full-platen Color preview through the main
+  window, preserving the existing crop, and opens the dialog only after backend
+  release. On cancellation or recoverable failure (after error acknowledgment),
+  allow Settings without a sample. No separate Settings preview action or
+  persisted preview source. The Settings dialog shows a category list on
   the left and the selected page on the right, without repeated headings.
   Keep form labels on one line with a shared field alignment and comfortable
   horizontal spacing, without shifting the threshold controls when switching modes.
   The tonal comparison displays only the Original and Adjusted captions when
   a sample is available, or an acquisition hint otherwise. Apply changes only on
-  acceptance, and provide a global restore-defaults action.
+  acceptance, and provide a global restore-defaults action. Acceptance refreshes
+  a currently displayed platen preview from its uncorrected source without a
+  new acquisition; Cancel leaves committed adjustments unchanged. A displayed
+  saved page and its file must never be reprocessed.
   No acquisition or button-triggered action while the dialog is open.
 - Before each final acquisition, discover
   the lowest unoccupied positive number for the exact prefix and selected format
