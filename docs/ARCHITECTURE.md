@@ -39,7 +39,9 @@ all hardware operations and scanner recovery.
   `ImageView` paints a QImage directly and maps the selection between
   display coordinates and millimeters. The window uses the platen portrait
   ratio for its initial viewport, and stores subsequent user geometry and
-  splitter position. The Settings dialog uses a QListWidget category selector and
+  splitter position. The two main forms share a font-dependent label width;
+  layout version 3 widens the output panel and migrates the saved window once.
+  The Settings dialog uses a QListWidget category selector and
   QStackedWidget pages, keeping all edits local until OK. Switching pages
   preserves pending edits; global Restore Defaults is also staged. A Settings
   request without a currently displayed platen preview starts the existing
@@ -206,6 +208,8 @@ a warning rather than a retry (the file is already committed). New file mode
 is 0666 masked by the startup umask; rotation preserves existing mode bits.
 TIFF uses the persisted Qt compression choice (0 = none, 1 = LZW). The
 modal format settings are independent of the raw preview and staged until OK.
+JPEG quality uses the same slider/spin-box layout as the tonal controls.
+The TIFF checkbox maps directly onto the existing 0/1 compression setting.
 
 Manual rotation keeps the original page in memory until the rotated image has
 been encoded and published. The worker retains the path, format, JPEG quality and TIFF compression

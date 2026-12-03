@@ -51,7 +51,7 @@ private:
     void buildToolbar();
     /// Restore and sanitize persisted settings without acquiring an image.
     void restoreSettings();
-    /// Apply the one-time portrait viewport layout, unless maximized/fullscreen.
+    /// Apply the initial portrait layout or widen a legacy window once; skip maximized/fullscreen.
     void compactInitialLayout();
     /// Acquire a preview if needed, then open Settings after backend release.
     void requestPreferences();

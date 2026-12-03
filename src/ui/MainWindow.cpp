@@ -246,7 +246,7 @@ MainWindow::MainWindow(): worker_(new Worker) {
             remember();
             if (!closing_) {
                 show();
-                if(settings_.value("portraitLayoutVersion",0).toInt()!=2)
+                if(settings_.value("portraitLayoutVersion",0).toInt()<3)
                     QTimer::singleShot(0,this,&MainWindow::compactInitialLayout);
                 startScan(Mode::Color,true);
             }
@@ -337,7 +337,7 @@ MainWindow::~MainWindow() {
 void MainWindow::buildUi() {
     initializeToolbarResources();
     setWindowTitle(tr("OpticBook 4800 Scanner"));
-    resize(850,760);
+    resize(900,760);
     auto* splitter=new QSplitter(this);
     splitter_=splitter;
     setCentralWidget(splitter);
@@ -346,7 +346,7 @@ void MainWindow::buildUi() {
     left->setContentsMargins(4,4,4,4);
     auto* panel=new QWidget(splitter);
     auto* right=new QVBoxLayout(panel);
-    panel->setMinimumWidth(280);
+    panel->setMinimumWidth(330);
     view_=new ImageView(display);
     view_->setObjectName("imageView");
     left->addWidget(view_,1);
@@ -361,7 +361,8 @@ void MainWindow::buildUi() {
     info_->setObjectName("imageInfo");
     info_->setTextFormat(Qt::PlainText);
     info_->setWordWrap(true);
-    info_->setContentsMargins(8, 0, 0, 0);
+    // The display layout already contributes four pixels to the left inset.
+    info_->setContentsMargins(12, 0, 0, 0);
     info_->setMinimumHeight(info_->fontMetrics().height());
     left->addWidget(info_);
     fullAreaAction_=new QAction(tr("Select entire platen"),view_);
@@ -467,6 +468,34 @@ void MainWindow::buildUi() {
     rotation_->addItems({tr("None"), tr("90° clockwise"), tr("90° counterclockwise"),
                          tr("180° on even numbers"), tr("180° on odd numbers")});
     out->addRow(tr("Rotation"),rotation_);
+    // Share the label column across both groups, including the alternate
+    // filename label, so toggling numbering cannot shift the output fields.
+    prefixLabel_->setText(tr("File name"));
+    int labelWidth=0;
+    for(auto* layout:{form,out}) {
+        layout->setRowWrapPolicy(QFormLayout::DontWrapRows);
+        layout->setLabelAlignment(Qt::AlignLeft);
+        layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+        layout->setHorizontalSpacing(6);
+        for(int row=0;row<layout->rowCount();++row) {
+            if(auto* item=layout->itemAt(row,QFormLayout::LabelRole)) {
+                if(auto* label=qobject_cast<QLabel*>(item->widget())) {
+                    label->ensurePolished();
+                    labelWidth=std::max(labelWidth,label->sizeHint().width());
+                }
+            }
+        }
+    }
+    prefixLabel_->setText(tr("Prefix"));
+    labelWidth=std::max(labelWidth,prefixLabel_->sizeHint().width());
+    for(auto* layout:{form,out}) {
+        for(int row=0;row<layout->rowCount();++row) {
+            if(auto* item=layout->itemAt(row,QFormLayout::LabelRole)) {
+                if(auto* label=qobject_cast<QLabel*>(item->widget()))
+                    label->setMinimumWidth(labelWidth);
+            }
+        }
+    }
     connect(folder_, &QLineEdit::textChanged, this, [this]{
         outputChanged(false);
     });
@@ -517,7 +546,7 @@ void MainWindow::buildUi() {
     buildToolbar();
     splitter->setStretchFactor(0,1);
     splitter->setStretchFactor(1,0);
-    splitter->setSizes({530,310});
+    splitter->setSizes({530,360});
 }
 void MainWindow::buildToolbar() {
     auto* toolbar = new QToolBar(tr("Actions"), this);
@@ -582,6 +611,15 @@ void MainWindow::compactInitialLayout() {
     // Preserve the height; size the initial viewport to a portrait platen.
     if(isMaximized() || isFullScreen()) return;
     const auto available=screen()->availableGeometry();
+    const int maxWidth=available.width()-frameGeometry().width()+width();
+    if(settings_.value("portraitLayoutVersion",0).toInt()==2) {
+        // Widen an existing layout once instead of taking the additional
+        // space from its preview. Respect the available screen width.
+        const int rightWidth=std::max(splitter_->widget(1)->minimumWidth(),splitter_->sizes().at(1));
+        resize(std::min(width()+50,maxWidth),height());
+        splitter_->setSizes({std::max(1,splitter_->width()-splitter_->handleWidth()-rightWidth),rightWidth});
+        return;
+    }
     resize(width(),std::min(height(),available.height()-frameGeometry().height()+height()));
     // Software policy: initial width follows the nominal 215.9 x 297.18 mm
     // portrait platen ratio; subsequent user resizing is unrestricted.
@@ -589,9 +627,9 @@ void MainWindow::compactInitialLayout() {
     auto* display=splitter_->widget(0);
     auto* panel=splitter_->widget(1);
     const int leftWidth=std::max(display->minimumSizeHint().width(),portraitWidth+8);
-    const int rightWidth=std::max(panel->minimumSizeHint().width(),panel->sizeHint().width());
+    const int rightWidth=std::max({panel->minimumWidth(),panel->minimumSizeHint().width(),panel->sizeHint().width()});
     const int chrome=width()-splitter_->width();
-    resize(std::min(leftWidth+rightWidth+splitter_->handleWidth()+chrome,available.width()-frameGeometry().width()+width()),height());
+    resize(std::min(leftWidth+rightWidth+splitter_->handleWidth()+chrome,maxWidth),height());
     splitter_->setSizes({leftWidth,rightWidth});
 }
 void MainWindow::requestPreferences() {
@@ -622,34 +660,43 @@ void MainWindow::showFormatSettings() {
     dialog.setObjectName("formatSettingsDialog");
     dialog.setWindowTitle(format=="jpg"?tr("JPEG settings"):tr("TIFF settings"));
     auto* layout=new QVBoxLayout(&dialog);
-    auto* form=new QFormLayout;
-    layout->addLayout(form);
     QSpinBox* quality=nullptr;
-    QComboBox* compression=nullptr;
+    QCheckBox* compression=nullptr;
     if(format=="jpg") {
+        auto* form=new QFormLayout;
+        layout->addLayout(form);
         quality=spin(1,100,quality_,&dialog);
         quality->setObjectName("preferenceQuality");
         quality->setSuffix(" %");
-        form->addRow(tr("Quality"),quality);
+        quality->ensurePolished();
+        quality->setFixedWidth(quality->sizeHint().width());
+        auto* slider=new QSlider(Qt::Horizontal,&dialog);
+        slider->setObjectName("preferenceQualitySlider");
+        slider->setAccessibleName(tr("Quality"));
+        slider->setRange(1,100);
+        slider->setSingleStep(1);
+        slider->setValue(quality->value());
+        connect(slider,&QSlider::valueChanged,quality,&QSpinBox::setValue);
+        connect(quality,qOverload<int>(&QSpinBox::valueChanged),slider,&QSlider::setValue);
+        form->setHorizontalSpacing(16);
+        form->addRow(tr("Quality"),controlRow(slider,quality,&dialog));
     } else {
-        compression=new QComboBox(&dialog);
+        compression=new QCheckBox(tr("LZW compression (lossless)"),&dialog);
         compression->setObjectName("tiffCompression");
-        compression->addItem(tr("None"),0);
-        compression->addItem(tr("LZW (lossless)"),1);
-        compression->setCurrentIndex(tiffCompression_);
-        form->addRow(tr("Compression"),compression);
+        compression->setChecked(tiffCompression_==1);
+        layout->addWidget(compression);
     }
     auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);
     buttons->button(QDialogButtonBox::Cancel)->setIcon(cancel_->icon());
     layout->addWidget(buttons);
     connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
     connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-    dialog.setMinimumWidth(310);
+    dialog.setMinimumWidth(quality?420:310);
     const bool accepted=dialog.exec()==QDialog::Accepted;
     modalOpen_=false;
     if(accepted) {
         if(quality) quality_=quality->value();
-        if(compression) tiffCompression_=compression->currentData().toInt();
+        if(compression) tiffCompression_=compression->isChecked()?1:0;
         remember();
     }
     finishOrClose();
@@ -866,7 +913,7 @@ void MainWindow::restoreSettings() {
     tiffCompression_=std::clamp(settings_.value("tiffCompression",1).toInt(),0,1);
     crop_=settings_.value("crop").toRectF();
     restoreGeometry(settings_.value("geometry").toByteArray());
-    if(settings_.value("portraitLayoutVersion",0).toInt()==2) splitter_->restoreState(settings_.value("splitter").toByteArray());
+    if(settings_.value("portraitLayoutVersion",0).toInt()>=2) splitter_->restoreState(settings_.value("splitter").toByteArray());
     restoring_=false;
     outputChanged();
 }
@@ -1193,7 +1240,7 @@ void MainWindow::closeEvent(QCloseEvent* e) {
     // accept the close event and persist the final geometry/settings.
     if(shutdownComplete_) {
         settings_.setValue("geometry",saveGeometry());
-        settings_.setValue("portraitLayoutVersion",2);
+        settings_.setValue("portraitLayoutVersion",3);
         settings_.setValue("splitter",splitter_->saveState());
         rememberCrop();
         remember();

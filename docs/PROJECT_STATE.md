@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 3 December 2026 — version 0.1.41.** Read this first;
+**Current as of 3 December 2026 — version 0.1.43.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -46,7 +46,9 @@ until backend release. See the architecture document for thread contracts.
   is set before creating windows; optional
   CMake installation also installs its desktop launcher and SVG/PNG artwork.
   The right panel groups the three mode resolutions under Scan resolution (dpi),
-  without repeating units in each label. It also holds output settings, conditional
+  without repeating units in each label. Both groups share a label column,
+  with a wider right panel and a one-time enlargement of existing windows
+  when screen space allows. It also holds output settings, conditional
   Cancel and save retry/discard. Cancel scan appears only during acquisition
   (preview or final scan, including preparation), with normal button styling,
   the standard Qt Cancel icon shared with the Settings dialog and an Esc shortcut.
@@ -120,10 +122,11 @@ until backend release. See the architecture document for thread contracts.
   deletion between scans is supported; external replacement/editing of the
   eligible last page is unsupported.
 - PNG default, JPEG and optional TIFF. The gear beside Format opens a modal
-  for JPEG quality (95% default) or TIFF compression (None or LZW, default LZW)
+  for JPEG quality (linked slider and percentage field, 95% default) or TIFF compression (None or LZW, default LZW)
   independently of preview. PNG has no settings. Accepted encoder settings
-  persist; Cancel and image Restore Defaults leave them unchanged. Save retries
-  and rotation retain the encoding snapshot. Settings navigation uses #B9DCFC.
+  persist; TIFF LZW is a checkbox (checked by default). Cancel and image Restore Defaults leave them unchanged. Save retries
+  and rotation retain the encoding snapshot. Settings navigation uses #B9DCFC without an inner focus frame;
+  focus is indicated at the category list border.
   Atomic no-replace publication
   via renameat2 or hard link; directory sync failure after commit is a warning.
   Preserve permission policy. Save failure retains pixels for retry or
@@ -134,7 +137,8 @@ until backend release. See the architecture document for thread contracts.
   retain full resolution. A 64-logical-pixel translucent spinner remains
   active through preparation, receipt, saving and backend release. Idle
   footer shows selection dimensions in preview or saved-page metadata,
-  with 8 logical pixels of left padding; during acquisition it shows the
+  with a 16-logical-pixel inset from the window edge, visually aligned
+  with the first toolbar icon and the same typography and colour as the right-panel labels; during acquisition it shows the
   operation and row progress. Successful return has no extra warning.
 - Scan/file actions and physical buttons remain disabled until `scan-busy`
   clears after acquisition, including success. No queued scan or voluntary
@@ -142,6 +146,18 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.43: JPEG quality uses the same linked slider/spin-box row as the
+  tonal controls; the footer shares the form-label typography and colour.
+  GUI checks cover both directions of synchronization, stored values,
+  cancellation and footer appearance. Build and GUI tests pending on Mint
+  (Qt6 development packages unavailable here). No encoder or backend changes.
+
+- 0.1.42: five appearance refinements (TIFF checkbox, shared main form
+  column, wider panel, category focus styling and aligned left insets).
+  GUI regression checks updated; build/visual validation pending on Mint
+  because Qt6 development packages are absent in the delivery environment.
+  No scanner or encoder changes.
 
 - 0.1.41: output preferences moved out of the image Settings dialog; literal
   names and explicit overwrite confirmation added. Tests updated and new

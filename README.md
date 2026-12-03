@@ -57,7 +57,8 @@ startup fails, acknowledge the error, resolve the cause and restart the applicat
 The top icon toolbar groups zoom, two manual quarter-turns, preview and three scan modes, Delete
 and Settings, with 40-logical-pixel icons. Hover over an icon for its action name. The right panel keeps
 the **Scan resolution (dpi)** and output settings, conditional cancellation and
-save recovery commands. Cancel scan is visible only during acquisition (including
+save recovery commands. Both groups share an aligned field column; the wider
+right panel preserves space for output fields. Cancel scan is visible only during acquisition (including
 preview and preparation); click it or press Esc to cancel. It displays
 Cancelling… and is disabled until the acquisition result arrives, then hides
 during saving or backend release. A compact folder icon opens the destination
@@ -88,8 +89,8 @@ edit the eligible file externally; perform post-processing after the session. Op
 In Output, Automatic numbering is checked by default and uses at least four
 digits. Uncheck it to enter an exact filename (the selected format supplies
 the extension). Alternating even/odd rotation is unavailable in this mode.
-The gear beside Format opens a separate modal for JPEG quality (default 95%)
-or TIFF compression (None or LZW, default LZW), without acquiring a preview.
+The gear beside Format opens a separate modal for JPEG quality (linked slider and percentage field, default 95%)
+or a TIFF LZW compression checkbox (lossless, checked by default), without acquiring a preview.
 In Black and white, use the **Automatic** (default with a supporting
 backend) or **Manual** radio button. The manual slider and numeric field share the 0–255
 range; they are disabled in automatic mode but retain their last value.
@@ -131,7 +132,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.41**. All three editable resolution lists offer
+The current version is **0.1.43**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.

@@ -58,7 +58,10 @@ first-release requirements. Do not add a separate B&W brightness control.
   acquisition result arrives. Hide the button during saving and backend
   release. Label the
   three resolution controls Color, Grayscale and Black and white under a
-  shared Scan resolution (dpi) heading. Use a recognizable scanner icon for
+  shared Scan resolution (dpi) heading. Align both main forms, widen the
+  panel without sacrificing preview space where possible, and align the
+  footer and first toolbar drawing near a 16-pixel left inset. Match the footer
+  typography and colour to the right-panel labels. Use a recognizable scanner icon for
   the application window and desktop launcher.
 - Zoom and pan only in page view. Disable all four zoom actions in preview
   and empty views. The preview always fits the entire platen, with no wheel
@@ -71,8 +74,8 @@ first-release requirements. Do not add a separate B&W brightness control.
 - Output settings: existing destination directory, prefix or literal filename,
   optional automatic numbering (four digits minimum), PNG/JPEG/optional TIFF, rotation. The destination
   chooser uses a compact, accessible folder icon beside the editable path.
-  A gear beside Format opens a modal for JPEG quality (95% default) or
-  TIFF compression (None or lossless LZW, default LZW); disable it for PNG.
+  A gear beside Format opens a modal for JPEG quality (linked slider and percentage field, 95% default) or
+  TIFF compression (lossless LZW checkbox, checked by default); disable it for PNG.
   These settings must not request a preview. Keep the binary threshold mode
   in Black and white. Use two vertically arranged,
   mutually exclusive radio buttons, Automatic and Manual. Automatic is the

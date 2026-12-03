@@ -4,6 +4,7 @@
 #include "MainWindow.h"
 #include "Appearance.h"
 #include "UnixSignals.h"
+#include <array>
 #include <csignal>
 #include <cstring>
 #include <unistd.h>
@@ -33,6 +34,7 @@
 #include <QGroupBox>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPalette>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalSpy>
@@ -363,6 +365,15 @@ int main(int argc,char** argv) try {
     require(!QImage(":/toolbar/folder-open.png").isNull(), "Missing folder icon fallback");
     require(browse->width()==browse->height() && browse->height()==folder->height() &&
             folder->width()>3*browse->width(), "Folder button is not compact or aligned");
+    // Verify actual laid-out field edges, not merely the label minimum sizes.
+    const int fieldX=colorDpi->mapTo(&window,QPoint(0,0)).x();
+    for(auto* field:std::array<QWidget*,7>{widget<QComboBox>(window,"dpi1"),
+            widget<QComboBox>(window,"dpi2"),folder,prefix,format,
+            widget<QComboBox>(window,"rotation"),widget<QCheckBox>(window,"automaticNumbering")}) {
+        require(field->mapTo(&window,QPoint(0,0)).x()==fieldX,"Main form field columns not aligned");
+    }
+    require(qAbs(info->mapTo(&window,info->contentsRect().topLeft()).x()-16)<=1,
+            "Footer left inset differs from 16 logical pixels");
     if (app.arguments().size()==1) {
         // Verify the same directory chooser is reached without changing the output path on cancel.
         bool dialogSeen=false;
@@ -807,10 +818,27 @@ int main(int argc,char** argv) try {
                 if(!dialog) return;
                 if(jpeg) {
                     auto* quality=dialog->findChild<QSpinBox*>("preferenceQuality");
-                    if(quality) { quality->setValue(value); ok=true; }
+                    auto* slider=dialog->findChild<QSlider*>("preferenceQualitySlider");
+                    if(quality && slider) {
+                        const int saved=QSettings().value("quality",95).toInt();
+                        const bool initial=quality->value()==saved && slider->value()==saved &&
+                            quality->minimum()==1 && quality->maximum()==100 && quality->suffix()==" %" &&
+                            slider->minimum()==1 && slider->maximum()==100 &&
+                            slider->orientation()==Qt::Horizontal && slider->singleStep()==1;
+                        slider->setValue(1);
+                        const bool sliderToField=quality->value()==1;
+                        quality->setValue(100);
+                        const bool fieldToSlider=slider->value()==100;
+                        slider->setValue(value);
+                        ok=initial && sliderToField && fieldToSlider && quality->value()==value;
+                    }
                 } else {
-                    auto* compression=dialog->findChild<QComboBox*>("tiffCompression");
-                    if(compression) { compression->setCurrentIndex(value); ok=true; }
+                    auto* compression=dialog->findChild<QCheckBox*>("tiffCompression");
+                    if(compression) {
+                        ok=compression->text()=="LZW compression (lossless)" &&
+                            compression->isChecked()==(QSettings().value("tiffCompression",1).toInt()==1);
+                        compression->setChecked(value==1);
+                    }
                 }
                 if(accept) dialog->accept(); else dialog->reject();
             });
@@ -828,6 +856,8 @@ int main(int argc,char** argv) try {
             require(QSettings().value("tiffCompression").toInt()==1,"TIFF cancel persisted");
             editFormat(true,0,false);
             require(QSettings().value("tiffCompression").toInt()==0,"TIFF setting not persisted");
+            editFormat(true,1,false);
+            require(QSettings().value("tiffCompression").toInt()==1,"TIFF LZW not restored");
         }
         format->setCurrentIndex(format->findData("png"));
         require(!gear->isEnabled(),"PNG settings enabled");
@@ -894,7 +924,18 @@ int main(int argc,char** argv) try {
         std::cout<<"Legacy or persisted B&W settings passed\n";
     } else {
         require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Startup preview consumed a page number");
-        require(info->contentsMargins() == QMargins(8, 0, 0, 0), "Incorrect footer padding");
+        require(info->contentsMargins() == QMargins(12, 0, 0, 0), "Incorrect footer padding");
+        auto* formLabel=qobject_cast<QLabel*>(resolutionForm->labelForField(colorDpi));
+        require(formLabel!=nullptr,"Missing reference label");
+        info->ensurePolished();
+        formLabel->ensurePolished();
+        require(info->font().family()==formLabel->font().family() &&
+                info->font().pointSizeF()==formLabel->font().pointSizeF() &&
+                info->font().pixelSize()==formLabel->font().pixelSize() &&
+                info->font().weight()==formLabel->font().weight() &&
+                info->font().italic()==formLabel->font().italic() &&
+                info->palette().color(QPalette::WindowText)==formLabel->palette().color(QPalette::WindowText),
+                "Footer typography differs from form labels");
         const QStringList presets{"100", "200", "300", "400", "600"};
         for (int mode = 0; mode < 3; ++mode) {
             auto* dpi = widget<QComboBox>(window, qPrintable(QString("dpi%1").arg(mode)));

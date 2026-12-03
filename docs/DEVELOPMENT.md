@@ -26,6 +26,28 @@ style library is used. Integer and decimal spin boxes share the
 QAbstractSpinBox stylesheet rules. Settings pages use titleless panels, with
 the category list serving as the page heading.
 
+## JPEG and footer polish — 0.1.43 (3 December 2026)
+
+- JPEG quality reuses the tonal control row with an integer slider and
+  percentage spin box (1–100, default 95); Cancel discards edits as before.
+- The footer uses the standard form-label colour and normal font weight,
+  retaining the 16-logical-pixel left inset. GUI smoke tests check the
+  synchronized controls, persistence, cancellation and matching typography;
+  the older footer margin assertion is updated to the current 12 + 4 inset.
+- Build and GUI execution pending: Qt6 development packages unavailable here.
+
+## Interface refinements — 0.1.42 (3 December 2026)
+
+- The GUI smoke test checks the shared form column, including the automatic
+  numbering checkbox, and TIFF checkbox persistence and cancellation.
+- Category focus is drawn on the list border, rather than the selected label.
+  The main window's footer starts at 16 logical pixels; toolbar padding
+  accounts for the zoom artwork's transparent margin. Visual confirmation
+  of the actual icon inset remains a Mint check.
+- Layout version 3 widens a version-2 restored window once by up to 50
+  logical pixels (screen permitting); new layouts retain portrait fitting.
+- Qt6 development packages unavailable here: compilation and GUI tests pending.
+
 ## Output settings — 0.1.41 (3 December 2026)
 
 - Test `page_tests`: fixed four-digit naming, literal filenames, no implicit

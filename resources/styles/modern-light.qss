@@ -26,7 +26,7 @@ QGroupBox::title {
     padding: 0 2px;
     color: #243343;
 }
-QGroupBox QLabel, QGroupBox QLineEdit, QGroupBox QComboBox,
+QLabel#imageInfo, QGroupBox QLabel, QGroupBox QLineEdit, QGroupBox QComboBox,
 QGroupBox QAbstractSpinBox, QGroupBox QPushButton, QGroupBox QRadioButton { font-weight: normal; }
 QLineEdit, QComboBox, QAbstractSpinBox {
     background-color: #ffffff;
@@ -139,7 +139,8 @@ QToolBar#mainToolbar {
     border: none;
     border-bottom: 1px solid #cbd5df;
     spacing: 3px;
-    padding: 3px 5px;
+    /* The icon itself has transparent artwork margins and button padding. */
+    padding: 3px 5px 3px 8px;
 }
 QToolBar#mainToolbar QToolButton {
     background: transparent;
@@ -154,7 +155,6 @@ QToolBar#mainToolbar::separator { background-color: #d6dfe7; width: 1px; margin:
 QSplitter::handle { background: #d7dfe7; }
 QSplitter::handle:hover { background: #2478b9; }
 QWidget#imageView { background-color: #e2e7ec; color: #435364; }
-QLabel#imageInfo { color: #506275; }
 QToolTip { background-color: #ffffff; color: #243343; border: 1px solid #d7dfe7; padding: 4px; }
 
 /* Settings navigation follows the same light palette as the other inputs. */
@@ -166,7 +166,10 @@ QListWidget#preferenceCategories {
     padding: 3px;
     selection-background-color: #B9DCFC;
     selection-color: #173b59;
+    outline: none;
 }
+/* Keep a visible focus cue on the list, not around the selected label. */
+QListWidget#preferenceCategories:focus { border-color: #2478b9; }
 QListWidget#preferenceCategories::item {
     padding: 6px 4px;
     border-radius: 4px;
