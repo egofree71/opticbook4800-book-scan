@@ -105,7 +105,11 @@ rather than re-enabling commands or reconnecting. Recoverable acquisition
 errors retain the open session and preceding committed view. `scan-busy` is a software
 activity indicator, not a health check. No extra scan or USB poll is issued.
 Crop coordinates are persisted on mouse release, independently of other
-settings. A successful explicit full-platen preview resets and persists the selection;
+settings. The frontend shares a 12.7 mm minimum for both crop dimensions
+across mouse editing, preference restoration and SANE request validation.
+An intersecting undersized stored crop is expanded in place where possible,
+then shifted inside the platen; an empty intersection defaults to full area.
+A successful explicit full-platen preview resets and persists the selection;
 Settings-triggered previews preserve the selection. Failed or cancelled
 previews never commit a reset or replace the source. The preview footer shows
 live selection dimensions; final pages show file metadata. Preview always

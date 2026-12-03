@@ -72,12 +72,21 @@ int main() try {
     scanner.arm();
     scanner.acquire(request);
     std::cout << "Pre-start cancellation and retry: OK\n";
-    // Synthetic minimum-width crop reproduces floating-point subtraction
-    // slightly below 1 mm; the tolerance must not reject it.
-    request.area = {1.23456789, 2, 2.23456789, 3};
+    // Accept the physical minimum, including subtraction roundoff, but
+    // reject requests with either dimension below it before acquisition.
+    request.area = {1.23456789, 2, 1.23456789 + 12.7, 2 + 12.7};
     scanner.arm();
-    auto tiny = scanner.acquire(request);
-    require(tiny.width > 0 && tiny.height > 0, "Minimum crop rejected");
+    const auto minimum = scanner.acquire(request);
+    require(minimum.width >= 149 && minimum.width <= 150 &&
+            minimum.height >= 149 && minimum.height <= 150, "Minimum crop rejected");
+    for (const Area tooSmall : {Area{1,2,13.6,42}, Area{1,2,31,14.6}}) {
+        request.area=tooSmall;
+        scanner.arm();
+        bool rejected=false;
+        try { scanner.acquire(request); }
+        catch (const std::invalid_argument&) { rejected=true; }
+        require(rejected, "Undersized scan request accepted");
+    }
     // Button events are scripted by the isolated integration harness,
     // not obtained from a physical scanner.
     std::set<Button> received;

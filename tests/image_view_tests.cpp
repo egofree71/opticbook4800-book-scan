@@ -10,6 +10,7 @@
 #include <QTest>
 #include <QWheelEvent>
 #include <iostream>
+#include <cmath>
 #include <stdexcept>
 
 namespace {
@@ -130,6 +131,47 @@ int main(int argc,char** argv) try {
     const auto preview=view.grab().toImage();
     view.zoom(8); view.actualSize(); view.fit(); wheel(view,120);
     require(view.grab().toImage()==preview,"Preview navigation changed image");
+    // A physical half-inch limit must hold at different fitted scales,
+    // for all four edges and both axes of a corner drag.
+    const QImage platen=patternedImage(850,1170);
+    QRectF edited;
+    QObject::connect(&view,&book::ImageView::cropChanged,&view,[&](QRectF crop){edited=crop;});
+    auto near=[](double a,double b){return std::abs(a-b)<1e-8;};
+    for (const QSize size : {QSize(320,280),QSize(650,500)}) {
+        view.resize(size); app.processEvents();
+        const double scale=std::min(double(size.width()-8)/platen.width(),
+                                    double(size.height()-8)/platen.height());
+        const QPointF offset((size.width()-platen.width()*scale)/2,
+                             (size.height()-platen.height()*scale)/2);
+        auto screen=[&](QPointF mm){return (offset+QPointF(mm.x()*platen.width()*scale/bounds.width(),
+                                                          mm.y()*platen.height()*scale/bounds.height())).toPoint();};
+        auto dragBetween=[&](QPointF from,QPointF to){
+            QTest::mousePress(&view,Qt::LeftButton,Qt::NoModifier,screen(from));
+            QTest::mouseMove(&view,screen(to));
+            QTest::mouseRelease(&view,Qt::LeftButton,Qt::NoModifier,screen(to));
+        };
+        const QRectF initial(30,40,60,80);
+        for (const auto& pair : {std::pair{QPointF(30,80),QPointF(100,80)},
+                                 std::pair{QPointF(90,80),QPointF(20,80)},
+                                 std::pair{QPointF(60,40),QPointF(60,130)},
+                                 std::pair{QPointF(60,120),QPointF(60,30)}}) {
+            view.showImage(platen,true,bounds,initial); edited=initial;
+            dragBetween(pair.first,pair.second);
+            if(pair.first.x()==30) require(near(edited.width(),12.7) && near(edited.right(),90) && near(edited.height(),80),"Left edge minimum");
+            if(pair.first.x()==90) require(near(edited.width(),12.7) && near(edited.left(),30) && near(edited.height(),80),"Right edge minimum");
+            if(pair.first.y()==40) require(near(edited.height(),12.7) && near(edited.bottom(),120) && near(edited.width(),60),"Top edge minimum");
+            if(pair.first.y()==120) require(near(edited.height(),12.7) && near(edited.top(),40) && near(edited.width(),60),"Bottom edge minimum");
+        }
+        view.showImage(platen,true,bounds,initial); edited=initial;
+        dragBetween(initial.bottomRight(),QPointF(10,10));
+        require(near(edited.width(),12.7) && near(edited.height(),12.7) && edited.topLeft()==initial.topLeft(),"Corner minimum");
+        const auto minimum=edited;
+        dragBetween(minimum.center(),minimum.center()+QPointF(40,50));
+        require(near(edited.width(),12.7) && near(edited.height(),12.7) && edited.left()>minimum.left()+30 && edited.top()>minimum.top()+40,"Minimum crop cannot move");
+        const auto moved=edited;
+        dragBetween(moved.bottomRight(),moved.bottomRight()+QPointF(30,30));
+        require(edited.width()>40 && edited.height()>40 && edited.topLeft()==moved.topLeft(),"Minimum crop cannot expand");
+    }
     view.showImage({},false,{},{}); visibility(false,false);
     std::cout<<"Image view scroll bars, bounds, acquisition restoration and preview passed\n";
     return 0;

@@ -37,7 +37,7 @@ SANE_CONFIG_DIR="$work/empty-config" OPTICBOOK4800_SIM_STATE_DIR="$work/startup-
     OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" --startup-failure
 OPTICBOOK4800_SIM_STATE_DIR="$work/scanner" "$build/scanner_smoke"
 OPTICBOOK4800_SIM_STATE_DIR="$work/gui" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke"
-for scenario in legacy-threshold legacy-default-threshold persisted-manual persisted-automatic legacy-tone persisted-tone; do
+for scenario in legacy-threshold legacy-default-threshold persisted-manual persisted-automatic legacy-tone persisted-tone minimum-crop; do
     mkdir -m 700 "$work/$scenario"
     OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" "--$scenario"
 done

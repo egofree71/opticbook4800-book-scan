@@ -43,7 +43,7 @@ startup fails, acknowledge the error, resolve the cause and restart the applicat
    back to a format resumes its sequence. JPEG and TIFF extension aliases
    are recognized, regardless of case.
 2. Select **Acquire preview** (the eye icon in the toolbar) to acquire the entire platen in color at 100 dpi.
-   Each successful explicit preview resets the selection to the entire platen. Move or resize the single rectangle as needed.
+   Each successful explicit preview resets the selection to the entire platen. Move or resize the single rectangle as needed (at least 12.7 mm wide and high).
    Its dimensions in millimeters appear in the footer. The selection is reused across subsequent scans and restarts until a new explicit preview succeeds.
 3. Press Color, Gray or B/W on the scanner (or in the application). A page
    is acquired, oriented, saved automatically and displayed. The file number
@@ -123,7 +123,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.38**. All three editable resolution lists offer
+The current version is **0.1.39**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses General, Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.

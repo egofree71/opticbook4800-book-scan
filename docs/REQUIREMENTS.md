@@ -31,7 +31,10 @@ first-release requirements. Do not add a separate B&W brightness control.
   within the full supported range.
 - Preview explicitly: color, 100 dpi, full platen, no file and no number
   consumed. Every successful explicit preview resets the single movable/resizable
-  rectangle to the full platen. Preserve the selection in scanner coordinates
+  rectangle to the full platen. Each dimension is at least 12.7 mm (half an
+  inch), independent of preview size or scan resolution. Enlarge an undersized
+  stored rectangle just enough to meet the minimum, shifting it inside the
+  platen if needed. Preserve the selection in scanner coordinates
   between final scans and restarts; an interrupted preview preserves the old
   selection and display. Acquire a new preview to edit the crop after a final scan.
   No cached-view switches or separate full-area reset control.

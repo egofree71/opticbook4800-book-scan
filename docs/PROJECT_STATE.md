@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 3 December 2026 — version 0.1.38.** Read this first;
+**Current as of 3 December 2026 — version 0.1.39.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -53,7 +53,9 @@ until backend release. See the architecture document for thread contracts.
   the acquisition result arrives. It is hidden during saving and return. A square folder icon opens the destination
   chooser and leaves more width for the editable path. Preview acquires the whole platen in color
   at 100 dpi without consuming a number. Successful explicit preview resets and
-  persists a full-area rectangle; edit it in millimeters via the image. A
+  persists a full-area rectangle; edit it in millimeters via the image. Each
+  dimension must be at least 12.7 mm (half an inch); older undersized stored
+  crops are enlarged and shifted inward as needed. A
   preview requested by Settings preserves the existing crop.
   Preview always fits the platen, including on resize; no wheel zoom or
   panning. Left drag moves/resizes the selection. Page view has horizontal
@@ -129,12 +131,20 @@ until backend release. See the architecture document for thread contracts.
 
 ## Validation and evidence
 
+- 0.1.39 Release build and all six CTest suites passed (33.71 s, current
+  isolated simulation). Both crop axes are bounded at 12.7 mm; tests cover
+  edge/corner resizing and movement at two viewport sizes, stored-crop
+  restoration, undersized request rejection and saving at the minimum.
+  Targeted physical GUI validation remains pending.
+
 - 0.1.38 Release build and all six CTest suites passed on 3 December 2026
   (30.59 s, current `adaptive-threshold-exact` simulation). Tests verify
   automatic preview, reuse, crop preservation, committed-only refresh,
   no cumulative correction or saved-page mutation, interruption, release and
-  retry. No physical scanner or native Cinnamon validation yet; legacy backend
-  not rerun for this change.
+  retry. The follow-up preview refresh fix passed all six suites (33.28 s);
+  the owner confirmed the targeted physical workflow on Linux Mint, including
+  fresh preview after a final scan and reuse while a preview is displayed.
+  Legacy backend not rerun for this change.
 
 - Independent 0.1.37 tonal audit (3 December 2026): no critical or major
   issues, favorable to targeted physical validation. The audit checked 4,624,000
@@ -327,14 +337,13 @@ was required, and no B&W preview is implemented.
 Targeted tonal validation is complete; no further dedicated acquisitions are
 required for this change.
 
-1. **Shared preview workflow (next: physical validation):** implemented in
-   0.1.38. Follow the Book Pavilion workflow: opening Settings acquires a main
-   preview unless a platen preview is currently displayed. Both views share
-   the uncorrected source; the main preview uses committed Color adjustments, while Settings
-   stages edits until OK. Verify automatic acquisition, crop preservation,
-   cancellation and error recovery, displayed-preview reuse, fresh acquisition
-   after a final scan and unchanged saved files on
-   Linux Mint. No separate Settings Preview button or driver change.
+The shared preview workflow is complete, including the owner's targeted
+physical confirmation on Linux Mint.
+
+1. **Minimum crop dimensions (next: targeted GUI validation):** 0.1.39
+   enforces 12.7 mm per axis in the frontend. Verify edge/corner resizing,
+   movement of the minimum-size rectangle and a small saved crop on Linux
+   Mint. No backend change.
 2. **Partial acquisition:** study reducing physical carriage travel for a
    selected area in the backend. Validate HOME/return, cancellation and
    recovery as part of this change; preserve conservative motion admission.

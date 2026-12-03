@@ -13,6 +13,8 @@ namespace book {
 /// Acquisition modes: interleaved RGB8, Gray8 and packed monochrome (1 bit).
 enum class Mode { Color, Gray, Binary };
 enum class Button { None, Color, Gray, Binary, Delete };
+/// Minimum width and height of a frontend scan selection, in millimeters (half an inch).
+inline constexpr double MinimumScanExtentMm = 12.7;
 /// Rectangle in physical platen orientation, independent of image rotation.
 struct Area {
     double left, top, right, bottom; ///< Coordinates in millimeters, in scanner orientation.
@@ -22,7 +24,7 @@ struct Request {
     Mode mode = Mode::Color;
     int dpi = 300; ///< Integer dots per inch, 100–1200 inclusive for final scans.
     int threshold = 129; ///< Backend intensity threshold, 0–255.
-    Area area{}; ///< Within platen bounds; each dimension at least 1 mm (rounding tolerance).
+    Area area{}; ///< Within platen bounds; each dimension at least MinimumScanExtentMm (rounding tolerance).
     bool preview = false; ///< Full platen, color, 100 dpi; never a numbered page.
     bool adaptiveThreshold = false; ///< Request backend adaptive B&W; fall back to threshold if absent.
 };

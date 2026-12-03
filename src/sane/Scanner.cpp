@@ -152,8 +152,9 @@ Frame Scanner::acquire(const Request& request, const RowsReceived& rows) {
     checkCancel();
     const Area bounds = platen();
     const Area area = request.preview ? bounds : request.area;
-    // Allow floating-point roundoff at the UI's 1 mm minimum, not an out-of-bounds crop.
-    if (!(area.left >= bounds.left && area.top >= bounds.top && area.right <= bounds.right && area.bottom <= bounds.bottom && area.right-area.left >= 1 - 1e-9 && area.bottom-area.top >= 1 - 1e-9))
+    // Allow floating-point roundoff at the frontend minimum, not an out-of-bounds crop.
+    if (!(area.left >= bounds.left && area.top >= bounds.top && area.right <= bounds.right && area.bottom <= bounds.bottom && area.right-area.left >= MinimumScanExtentMm - 1e-9 &&
+          area.bottom-area.top >= MinimumScanExtentMm - 1e-9))
         throw std::invalid_argument("Invalid scan rectangle");
     const Mode mode = request.preview ? Mode::Color : request.mode;
     const int dpi = request.preview ? 100 : request.dpi;

@@ -192,15 +192,34 @@ previous view intact and supply no obsolete comparison sample. The existing
 workflow and explicit preview tests also pass. The legacy backend and native
 Cinnamon rendering were not retested for this change.
 
-Targeted physical validation remains pending: first open Settings with no
-preview, verify the crop and both samples, cancel an automatic preview, then
-retry. Change Color adjustments and accept; reopen Settings and cancel edits
-without a new acquisition. Verify explicit Preview still resets the crop, and that
-opening Settings after a final scan acquires a new preview without changing
-the saved file, crop or numbering. Reopen Settings while that preview is
-displayed to verify reuse. If the automatic preview is interrupted, verify
-that the prior page remains displayed and no stale sample is offered. No
-repeat of the previous tonal or mechanical qualification is required.
+The owner confirmed the targeted physical and ergonomic workflow on Linux
+Mint, including the follow-up fix for refreshing the preview after a final
+scan and reusing an already displayed preview. No additional acquisition
+qualification is required for that change.
+
+### Minimum crop dimensions (0.1.39)
+
+The selection must be at least 12.7 mm wide and high, as observed in the
+reference application. This frontend policy is enforced during mouse edits,
+restoration of saved preferences and validation of the outgoing SANE request.
+Existing valid crops are retained. A nonempty undersized crop is enlarged
+only where necessary and shifted inward if it reaches the far platen edge.
+An empty crop defaults to full platen. The single rectangle remains movable
+at minimum size, including on small fitted previews. There is no change to
+the backend, scan resolution, preview acquisition or saved-page workflow.
+
+Release build and all six CTest suites passed (33.71 s, current isolated
+simulation backend). Image-view tests cover each edge, corner resizing,
+movement and expansion at two fitted viewport sizes. The SANE smoke test
+accepts the minimum and rejects undersized requests on either axis. The GUI
+integration test restores an undersized crop near the far platen edge, saves
+a minimum-size grayscale image and verifies the explicit full-area reset.
+No physical scanner or legacy backend was retested for this change.
+
+Targeted GUI validation: resize each edge and a corner to the minimum,
+move the minimum rectangle, enlarge it again and verify a saved 300-dpi
+scan. SANE fixed-point geometry and pixel rounding can yield 149 rather
+than 150 pixels for an exact half-inch crop.
 
 ## Earlier validation
 

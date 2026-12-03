@@ -227,7 +227,16 @@ MainWindow::MainWindow(): worker_(new Worker) {
             bounds_=bounds;
             adaptiveSupported_=adaptiveSupported;
             crop_=crop_.intersected(bounds_);
-            if (crop_.width() < 1 - 1e-9 || crop_.height() < 1 - 1e-9) crop_ = bounds_;
+            if (crop_.isEmpty()) {
+                crop_ = bounds_;
+            } else {
+                // Enlarge an older, undersized selection only as much as needed;
+                // shift it inward if the far edge would exceed the platen.
+                crop_.setWidth(std::max(crop_.width(), MinimumScanExtentMm));
+                crop_.setHeight(std::max(crop_.height(), MinimumScanExtentMm));
+                if (crop_.right() > bounds_.right()) crop_.moveRight(bounds_.right());
+                if (crop_.bottom() > bounds_.bottom()) crop_.moveBottom(bounds_.bottom());
+            }
             view_->setCrop(crop_);
             state_=State::Ready;
             rememberCrop();

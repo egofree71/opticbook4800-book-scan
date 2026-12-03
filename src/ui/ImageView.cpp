@@ -2,6 +2,7 @@
  * @brief Zoomable image view with a persistent, single rectangular selection.
  */
 #include "ImageView.h"
+#include "Scanner.h"
 #include <QPainter>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -170,10 +171,12 @@ void ImageView::mousePressEvent(QMouseEvent* e) {
     if(e->button()!=Qt::LeftButton || !cropMode_ || !cropEditable_) return;
     const auto c=screenCrop(); const auto p=e->position();
     if(!c.adjusted(-8,-8,8,8).contains(p)) return;
-    if(std::abs(p.x()-c.left())<=7) edges_|=1;
-    else if(std::abs(p.x()-c.right())<=7) edges_|=2;
-    if(std::abs(p.y()-c.top())<=7) edges_|=4;
-    else if(std::abs(p.y()-c.bottom())<=7) edges_|=8;
+    // Keep a movable interior even when the fitted minimum rectangle is small.
+    const double hitX=std::min(7.0,c.width()/3), hitY=std::min(7.0,c.height()/3);
+    if(std::abs(p.x()-c.left())<=hitX) edges_|=1;
+    else if(std::abs(p.x()-c.right())<=hitX) edges_|=2;
+    if(std::abs(p.y()-c.top())<=hitY) edges_|=4;
+    else if(std::abs(p.y()-c.bottom())<=hitY) edges_|=8;
     dragging_=true; panning_=false;
 }
 void ImageView::mouseMoveEvent(QMouseEvent* e) {
@@ -184,16 +187,15 @@ void ImageView::mouseMoveEvent(QMouseEvent* e) {
     // so repeated mouse events do not accumulate rounding drift.
     const auto delta=toMillimeters(e->position())-toMillimeters(press_);
     auto c=originalCrop_;
-    // Software policy: the crop must remain inside the platen and at least
-    // 1 mm wide and high. Edge bits also support dragging a corner.
+    // Clamp in physical coordinates so the minimum is independent of display size.
     if(!edges_) {
         c.moveLeft(std::clamp(c.left()+delta.x(),bounds_.left(),bounds_.right()-c.width()));
         c.moveTop(std::clamp(c.top()+delta.y(),bounds_.top(),bounds_.bottom()-c.height()));
     } else {
-        if(edges_&1) c.setLeft(std::clamp(c.left()+delta.x(),bounds_.left(),c.right()-1));
-        if(edges_&2) c.setRight(std::clamp(c.right()+delta.x(),c.left()+1,bounds_.right()));
-        if(edges_&4) c.setTop(std::clamp(c.top()+delta.y(),bounds_.top(),c.bottom()-1));
-        if(edges_&8) c.setBottom(std::clamp(c.bottom()+delta.y(),c.top()+1,bounds_.bottom()));
+        if(edges_&1) c.setLeft(std::clamp(c.left()+delta.x(),bounds_.left(),std::max(bounds_.left(),c.right()-MinimumScanExtentMm)));
+        if(edges_&2) c.setRight(std::clamp(c.right()+delta.x(),std::min(bounds_.right(),c.left()+MinimumScanExtentMm),bounds_.right()));
+        if(edges_&4) c.setTop(std::clamp(c.top()+delta.y(),bounds_.top(),std::max(bounds_.top(),c.bottom()-MinimumScanExtentMm)));
+        if(edges_&8) c.setBottom(std::clamp(c.bottom()+delta.y(),std::min(bounds_.bottom(),c.top()+MinimumScanExtentMm),bounds_.bottom()));
     }
     crop_=c; update(); emit cropChanged(c);
 }

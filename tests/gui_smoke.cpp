@@ -119,6 +119,7 @@ int main(int argc,char** argv) try {
             !args.contains("--progressive") && !args.contains("--progressive-fault") &&
             !args.contains("--progressive-quarter"))
             settings.setValue("crop",QRectF(1,2,30,40));
+        if(args.contains("--minimum-crop")) settings.setValue("crop",QRectF(210,290,2,3));
         settings.setValue("rotation",4);
         settings.setValue("next",99);
         if(args.contains("--legacy-threshold")) settings.setValue("threshold",110);
@@ -291,6 +292,27 @@ int main(int argc,char** argv) try {
         }
     };
     requireZoomEnabled(false);
+
+    if (app.arguments().contains("--minimum-crop")) {
+        const auto restored=selectedCrop();
+        require(qAbs(restored.width()-12.7)<1e-8 && qAbs(restored.height()-12.7)<1e-8,
+                "Legacy small crop did not grow to the minimum");
+        require(restored.left()<210 && restored.top()<290,"Small crop did not shift inward at platen edge");
+        gray->click();
+        until([&]{return next()==2 && color->isEnabled();},"Minimum crop scan failed");
+        const QImage saved(file(1));
+        require(saved.width()>=149 && saved.width()<=150 && saved.height()>=149 && saved.height()<=150,
+                "Incorrect minimum crop image dimensions");
+        require(selectedCrop()==restored,"Minimum crop changed after scan");
+        preview->click();
+        until([&]{return isPreview() && color->isEnabled();},"Minimum crop preview failed");
+        const auto full=selectedCrop();
+        require(qAbs(restored.right()-full.right())<1e-8 && qAbs(restored.bottom()-full.bottom())<1e-8,
+                "Restored crop not aligned to far platen edge");
+        window.close(); until([&]{return !window.isVisible() && !exit.isEmpty();},"Minimum crop test did not close");
+        std::cout<<"Minimum crop restoration, scan and full preview reset passed\n";
+        return 0;
+    }
 
     if (app.arguments().contains("--return-success")) {
         // Hold only the reported software status; the underlying simulation
