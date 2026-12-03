@@ -247,8 +247,43 @@ about 8 ms with saturation 0 and 49–51 ms with saturation +50/+100 in a
 standalone optimized benchmark; these are total sampling and correction times,
 not physical acquisition timings. No extra full-frame copy is required.
 The original audit's sanitizer results apply to the audited revision; the
-follow-up was not rerun under sanitizers or on hardware. Check the outer
-margin and progressive display on Linux Mint before closing the follow-up.
+follow-up was not rerun under sanitizers. The owner confirmed the outer-margin
+and progressive-display GUI checks on Linux Mint.
+
+### Session resumption (0.1.40)
+
+Successful scanner opening now shows the main window and starts the existing
+cancellable preview workflow. Every preview preserves the restored or edited
+crop. Right-click the ready preview and choose **Select entire platen** to
+reset the crop without acquiring pixels. The action is disabled for a full
+selection and unavailable during acquisition or in page view. The raw preview
+lifetime, Settings workflow, physical buttons and scan interlocks are unchanged.
+
+No additional rotation state is needed. The existing worker freezes the next
+available file number before the scan and derives orientation from its parity
+and the persisted policy. Save retries retain the destination and oriented
+pixels; cancellation and failure consume no number. Deletion is still limited
+to the eligible last page of the current session.
+
+The Release build and all six CTest suites passed (43.05 s, Debian 13,
+GCC 14.2, Qt 6.8.2, libsane 1.2.1, isolated `adaptive-threshold-exact`
+simulation). The isolated GUI integration suite covers startup success, cancellation and
+retry, close during startup preview, injected startup acquisition failure,
+manual preview preserving the crop, and full-area selection without another
+scan. A restart scenario closes one window/worker and opens another in the same
+process with the same settings store and output folder. It verifies restoration
+of the crop and odd-page rotation, the next numbered page after restart,
+cancellation, failed save and retry, and deletion/rescan using pixel-exact
+comparisons. Earlier gated/fault scenarios that require an empty initial view
+use a test-only SANE admission cancellation for the startup preview. Separate
+startup tests exercise the actual backend. No driver or tonal algorithm changes.
+
+Targeted physical validation: select a rectangle, save a page in alternating
+rotation, close and reopen the application with the same output settings. The
+startup preview and a manual refresh must preserve the rectangle; scan the next
+page and verify the correct orientation and number. Delete and rescan, then test
+the full-area context action and startup cancellation. No mechanical
+requalification is needed for this frontend change.
 
 ## Earlier validation
 
@@ -430,12 +465,13 @@ other frontends. Build and run the application on the target Linux system.
 For startup changes, first launch with the scanner off at rest: only an error
 dialog should appear; acknowledge it and confirm that the application exits.
 Power on the scanner, launch again and confirm that the main window appears
-without a connection button or automatic acquisition. For a broader workflow
+without a connection button and starts a cancellable full-platen preview. For a broader workflow
 check, select a new empty output directory.
 Acquire a preview; adjust the rectangle; test a few pages in each mode,
 using physical buttons and GUI controls. Check the saved images, crop,
 rotation and numbering, then Delete and rescan the same number. Acquire a new
-preview and verify that the crop resets to the full platen; cancel or fail a
+preview and verify that the crop is preserved; right-click the preview and select
+the entire platen without another acquisition. Cancel or fail a
 preview only through ordinary supported actions and check that the preceding
 crop remains intact. Cancel a
 scan during acquisition and verify that no file or number is consumed.
@@ -444,7 +480,8 @@ without a cancellation dialog once `scan-busy` becomes false. Restart with a
 physical scan button. At rest, switch the scanner off, request acquisition,
 check the error guidance, then switch it on and confirm that acquisition
 resumes without restarting the application. Close and reopen;
-check persisted settings and the absence of an automatic scan. Keep the
+check persisted settings, automatic preview and alternating rotation of the next
+numbered page. Keep the
 existing driver diagnostics available if anything fails.
 
 For live display, acquire a new preview and a normal 300-dpi page with

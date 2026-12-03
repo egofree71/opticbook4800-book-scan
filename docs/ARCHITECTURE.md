@@ -57,7 +57,7 @@ all hardware operations and scanner recovery.
   The compact directory chooser uses the
   same embedded SVG/PNG icon loader as the toolbar. The three mode labels share
   the Scan resolution (dpi) group title. The application icon is embedded and
-  applied at startup by `Appearance`. No cached-view switches or full-area reset. `ActivitySpinner` is a 64-logical-pixel
+  applied at startup by `Appearance`. No cached-view switches; the preview context menu offers full-area selection. `ActivitySpinner` is a 64-logical-pixel
   transparent child centered over the image, with 12 rounded segments and
   its own GUI-thread timer (83 ms interval, stopped while hidden). The timer
   requests only the small widget's repaint; it neither copies the image nor
@@ -76,7 +76,8 @@ After EOF (or failure) the frontend calls `sane_cancel` as required by
 SANE 1.06 §4.4. Shutdown waits asynchronously for work to finish and closes
 the handle on the worker thread before the window exits. The main window
 remains hidden while the worker opens SANE and validates the required options.
-On success it is shown and accepts commands. On startup failure it stays hidden;
+On success it is shown and starts the ordinary cancellable preview workflow
+with the restored crop. Commands remain interlocked until release. On opening failure it stays hidden;
 the error dialog is acknowledged before worker shutdown. The controller emits
 an exit request only after SANE shutdown (nonzero for terminal errors). The
 application does not rely on Qt's automatic last-window exit, because the
@@ -109,9 +110,10 @@ settings. The frontend shares a 12.7 mm minimum for both crop dimensions
 across mouse editing, preference restoration and SANE request validation.
 An intersecting undersized stored crop is expanded in place where possible,
 then shifted inside the platen; an empty intersection defaults to full area.
-A successful explicit full-platen preview resets and persists the selection;
-Settings-triggered previews preserve the selection. Failed or cancelled
-previews never commit a reset or replace the source. The preview footer shows
+Startup, explicit and Settings-triggered full-platen previews all preserve the
+selection. The preview-only context action selects the entire platen and
+persists the crop without acquiring pixels. Failed or cancelled previews
+leave the previous selection and source intact. The preview footer shows
 live selection dimensions; final pages show file metadata. Preview always
 uses automatic fit, including on resize. `ImageView` rejects navigation in
 crop mode (including direct zoom calls, wheel and all pan gestures);

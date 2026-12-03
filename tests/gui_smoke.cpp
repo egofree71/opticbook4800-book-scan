@@ -45,9 +45,16 @@
 namespace {
 // Test-only extension of the simulated busy status. Keep the real SANE calls,
 // but hold the GUI interlock past simulated HOME (which takes no wall time).
-std::atomic<bool> holdBusy{false};
+std::atomic<bool> holdBusy{false}, cancelFirstStart{false};
 std::atomic<int> busyReads{0}, buttonReads{0}, previewRequests{0};
 std::atomic<int> adaptiveSets{0}, thresholdSets{0}, lastAdaptive{-1}, lastThreshold{-1};
+}
+// Preserve the empty-view and first-final-scan fault fixtures without
+// consuming their backend fault or gate during startup.
+extern "C" SANE_Status __real_sane_start(SANE_Handle);
+extern "C" SANE_Status __wrap_sane_start(SANE_Handle handle) {
+    if(cancelFirstStart.exchange(false)) return SANE_STATUS_CANCELLED;
+    return __real_sane_start(handle);
 }
 extern "C" SANE_Status __real_sane_control_option(SANE_Handle, SANE_Int, SANE_Action, void*, SANE_Int*);
 extern "C" SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int index,
@@ -159,6 +166,69 @@ int main(int argc,char** argv) try {
         settings.sync();
     }
     app.setQuitOnLastWindowClosed(false);
+    const auto args=app.arguments();
+    const bool emptyStart=args.contains("--settings-preview-cancel") || args.contains("--settings-preview-fault") ||
+        args.contains("--settings-preview-close") || args.contains("--signal-scan") ||
+        args.contains("--progressive") || args.contains("--progressive-fault") ||
+        args.contains("--progressive-quarter") || args.contains("--fault");
+    if(args.contains("--resume-session")) {
+        auto runSession=[&](int number,const QImage& previous){
+            book::MainWindow session;
+            QSignalSpy closed(&session,&book::MainWindow::exitRequested);
+            auto* scan=toolbarButton(session,"scan0");
+            auto* refresh=toolbarButton(session,"acquirePreview");
+            auto* removeLast=toolbarButton(session,"deleteLast");
+            auto* cancelScan=widget<QPushButton>(session,"cancelScan");
+            auto* footer=widget<QLabel>(session,"imageInfo");
+            const auto fileAt=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
+            const auto nextNumber=[&]{return book::discoverNextNumber(output,"scan_","png");};
+            const int before=previewRequests.load();
+            until([&]{return scan->isEnabled();},"Session startup preview failed");
+            require(previewRequests==before+1 && footer->text()=="Scan area: 30.0 × 40.0 mm" &&
+                    QSettings().value("crop").toRectF()==QRectF(1,2,30,40) && nextNumber()==number &&
+                    widget<QComboBox>(session,"rotation")->currentIndex()==4 && !removeLast->isEnabled(),
+                    "Session did not restore crop, rotation or number");
+            refresh->click(); until([&]{return scan->isEnabled();},"Session refresh failed");
+            require(QSettings().value("crop").toRectF()==QRectF(1,2,30,40) && nextNumber()==number,
+                    "Session refresh changed crop or number");
+            scan->click(); cancelScan->click();
+            until([&]{return scan->isEnabled();},"Session cancellation failed");
+            require(nextNumber()==number,"Cancellation advanced sequence");
+            scan->click();
+            if(!previous.isNull()) {
+                // After the worker has frozen the number, make the destination
+                // temporarily unavailable without altering the existing page.
+                until([&]{return footer->text().contains(QFileInfo(fileAt(number)).fileName());},
+                      "Session destination was not prepared");
+                const auto parked=dir.filePath("parked-pages");
+                require(QDir().rename(output,parked),"Session save-failure fixture");
+                until([&]{return session.findChild<QMessageBox*>("operationError")!=nullptr;},"Session save failure not reported");
+                require(QDir().rename(parked,output) && nextNumber()==number && QImage(fileAt(number-1))==previous,
+                        "Failed save changed numbering or preceding page");
+                session.findChild<QMessageBox*>("operationError")->accept();
+                require(!scan->isEnabled(),"Save failure released scan commands");
+                widget<QPushButton>(session,"retrySave")->click();
+            }
+            until([&]{return scan->isEnabled() && nextNumber()==number+1;},"Session page not saved");
+            const QImage page(fileAt(number));
+            require(!page.isNull() && page.size()==QSize(354,472),"Session crop not used");
+            if(!previous.isNull()) {
+                require(page==previous.transformed(QTransform().rotate(180)) && page!=previous &&
+                        QImage(fileAt(number-1))==previous,"Rotation did not resume from actual file parity");
+                removeLast->click(); until([&]{return scan->isEnabled() && nextNumber()==number;},"Session deletion failed");
+                scan->click(); until([&]{return scan->isEnabled() && nextNumber()==number+1;},"Session rescan failed");
+                require(QImage(fileAt(number))==page,"Deletion/rescan changed rotation");
+            }
+            session.close(); until([&]{return !closed.isEmpty();},"Session did not close");
+            require(closed.at(0).at(0).toInt()==0,"Session shutdown error");
+            return page;
+        };
+        const auto first=runSession(1,{});
+        runSession(2,first);
+        std::cout<<"Session restart, crop, alternating rotation, save retry and deletion passed\n";
+        return 0;
+    }
+    cancelFirstStart.store(emptyStart);
     book::MainWindow window;
     termination.watch(window);
     QSignalSpy exit(&window, &book::MainWindow::exitRequested);
@@ -233,13 +303,50 @@ int main(int argc,char** argv) try {
         until([&]{return handled && color->isEnabled();},"Settings did not open or release controls");
     };
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
+    if(args.contains("--startup-preview-fault")) {
+        until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Startup preview fault not reported");
+        auto* message=window.findChild<QMessageBox*>("operationError");
+        require(window.isVisible() && !color->isEnabled() && !imageView->hasCachedImage() &&
+                selectedCrop()==QRectF(1,2,30,40) && next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),
+                "Startup preview fault changed session data");
+        message->accept(); until([&]{return color->isEnabled();},"Startup preview fault did not release");
+        window.close(); until([&]{return !exit.isEmpty();},"Startup preview fault test did not close");
+        require(exit.at(0).at(0).toInt()==0,"Recoverable startup preview fault was terminal");
+        std::cout<<"Startup preview fault and clean close passed\n";
+        return 0;
+    }
+    if(args.contains("--startup-cancel") || args.contains("--startup-close")) {
+        until([&]{return cancel->isEnabled();},"Startup preview did not start");
+        QTest::qWait(100);
+        require(!color->isEnabled() && !preferences->isEnabled() && cancel->isEnabled(),"Startup preview interlock");
+        if(args.contains("--startup-close")) {
+            window.close(); until([&]{return !exit.isEmpty();},"Close during startup preview failed");
+            require(exit.at(0).at(0).toInt()==0 && !window.isVisible() && next()==1 &&
+                    selectedCrop()==QRectF(1,2,30,40) && QDir(output).entryList(QDir::Files).isEmpty(),"Startup close changed crop or files");
+            std::cout<<"Close during startup preview passed\n";
+            return 0;
+        }
+        cancel->click(); until([&]{return color->isEnabled();},"Startup cancellation did not release");
+        require(!imageView->hasCachedImage() && selectedCrop()==QRectF(1,2,30,40) && next()==1,"Cancelled startup preview changed state");
+        preview->click(); until([&]{return color->isEnabled();},"Retry after startup cancellation failed");
+        require(isPreview() && selectedCrop()==QRectF(1,2,30,40) && next()==1,"Startup retry changed crop or number");
+        window.close(); until([&]{return !exit.isEmpty();},"Startup cancellation test did not close");
+        std::cout<<"Startup cancellation and retry passed\n";
+        return 0;
+    }
     until([&]{return color->isEnabled();},"Scanner did not open without an informational dialog");
     require(!QApplication::activeModalWidget() && window.findChildren<QMessageBox*>().isEmpty(),
             "Unexpected startup dialog");
     require(!QSettings().contains("tone/noticePending") && QSettings().value("tone/version").toInt()==2,
             "Tone version or obsolete notice flag");
     require(window.isVisible() && exit.isEmpty(), "Main window did not open after connection");
-    require(!imageView->hasCachedImage(), "Startup acquired an image");
+    require(previewRequests==1 && imageView->hasCachedImage()!=emptyStart && isPreview()!=emptyStart,
+            "Startup preview missing or cancelled preview committed");
+    require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Startup preview consumed a number");
+    auto* fullArea=widget<QAction>(window,"selectEntirePlaten");
+    require(fullArea->isEnabled()==(!emptyStart && (selectedCrop()==QRectF(1,2,30,40) || args.contains("--minimum-crop"))),"Full-area context action eligibility");
+    if(args.contains("--close-save"))
+        require(selectedCrop().width()>215 && selectedCrop().height()>297,"Missing crop did not default to full platen");
     require(spinnerIdle(),"Incorrect idle progress");
     require(!cancel->isVisible() && !cancel->isEnabled() && cancel->text()=="Cancel scan" &&
             !cancel->icon().pixmap(cancel->iconSize()).isNull(), "Idle cancellation button or missing artwork");
@@ -314,11 +421,14 @@ int main(int argc,char** argv) try {
         require(selectedCrop()==restored,"Minimum crop changed after scan");
         preview->click();
         until([&]{return isPreview() && color->isEnabled();},"Minimum crop preview failed");
+        require(selectedCrop()==restored,"Explicit preview changed restored minimum crop");
+        require(fullArea->isEnabled(),"Full-area action unavailable");
+        fullArea->trigger();
         const auto full=selectedCrop();
         require(qAbs(restored.right()-full.right())<1e-8 && qAbs(restored.bottom()-full.bottom())<1e-8,
                 "Restored crop not aligned to far platen edge");
         window.close(); until([&]{return !window.isVisible() && !exit.isEmpty();},"Minimum crop test did not close");
-        std::cout<<"Minimum crop restoration, scan and full preview reset passed\n";
+        std::cout<<"Minimum crop restoration, scan and explicit full-area selection passed\n";
         return 0;
     }
 
@@ -676,7 +786,7 @@ int main(int argc,char** argv) try {
         require(settings.value("threshold").toInt()==111 && !settings.value("adaptiveThreshold").toBool() &&
                 settings.value("digits").toInt()==6 && settings.value("rotation").toInt()==4 &&
                 settings.value("folder").toString()==output && selectedCrop()==QRectF(1,2,30,40),"Migration changed unrelated settings");
-        require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Migration triggered a scan");
+        require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Migration or startup preview consumed a page number");
         std::cout<<"Tone migration or versioned preferences passed\n";
     } else if(app.arguments().contains("--legacy-threshold") ||
               app.arguments().contains("--legacy-default-threshold") ||
@@ -712,7 +822,7 @@ int main(int argc,char** argv) try {
         require(thresholdSets==(automatic?0:1) && (automatic || lastThreshold==expected),"Migrated manual threshold not applied");
         std::cout<<"Legacy or persisted B&W settings passed\n";
     } else {
-        require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Unexpected automatic scan");
+        require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Startup preview consumed a page number");
         require(info->contentsMargins() == QMargins(8, 0, 0, 0), "Incorrect footer padding");
         const QStringList presets{"100", "200", "300", "400", "600"};
         for (int mode = 0; mode < 3; ++mode) {
@@ -946,11 +1056,16 @@ int main(int argc,char** argv) try {
         require(imageView->grab().toImage()!=zoomedPage,"Left drag did not pan page");
         preview->click(); require(spinnerActive(),"Preview progress not shown"); requireZoomEnabled(false);
         until([&]{return color->isEnabled();},"Preview failed");
+        require(selectedCrop()==persistedCrop,"Manual preview discarded the selection");
+        const int beforeFullArea=previewRequests.load();
+        require(fullArea->isEnabled(),"Full-area context action unavailable");
+        fullArea->trigger();
+        require(!fullArea->isEnabled() && previewRequests==beforeFullArea,"Full-area selection reacquired or remained enabled");
         const QRectF fullCrop=selectedCrop();
         require(next()==2 && isPreview() && !rotateRight->isEnabled() &&
                 fullCrop.width()>215 && fullCrop.height()>297 &&
                 info->text()==QString("Scan area: %1 × %2 mm").arg(fullCrop.width(),0,'f',1).arg(fullCrop.height(),0,'f',1),
-                "Preview did not reset crop, show dimensions or preserve numbering");
+                "Full-area selection did not reset crop, show dimensions or preserve numbering");
         requireZoomEnabled(false);
         auto* view=widget<book::ImageView>(window,"imageView");
         // Preview must remain fitted even if a command reaches ImageView directly.
@@ -1096,8 +1211,10 @@ int main(int argc,char** argv) try {
                 QImage(replaced)==cached.transformed(QTransform().rotate(90)) && next()==2,
                 "Rotation did not replace changed page with cached pixels");
         preview->click(); until([&]{return color->isEnabled();},"Second full preview failed");
-        require(selectedCrop()==fullCrop && isPreview() && next()==2 && !rotateRight->isEnabled(),
-                "New preview did not reset the edited crop or changed numbering");
+        require(selectedCrop()==edited && isPreview() && next()==2 && !rotateRight->isEnabled(),
+                "New preview changed the edited crop or numbering");
+        fullArea->trigger();
+        require(selectedCrop()==fullCrop,"Full-area context action did not restore platen");
         requireZoomEnabled(false);
         // Capture neutral sources in both modes with identical geometry and orientation.
         widget<QComboBox>(window,"rotation")->setCurrentIndex(0);
@@ -1118,7 +1235,7 @@ int main(int argc,char** argv) try {
         preferences->click();
         color->click(); until([&]{return color->isEnabled() && next()==3;},"Full-area scan after preview failed");
         require(QImageReader(QDir(failure).filePath("scan_0002.png")).size()==QSize(2550,3510) && !isPreview(),
-                "New preview did not restore full-area acquisition");
+                "Full-area action did not restore full-area acquisition");
         const QImage rawColor(QDir(failure).filePath("scan_0002.png"));
         require(!rawColor.isNull(),"Neutral color scan missing");
         gray->click(); until([&]{return color->isEnabled() && next()==4;},"Neutral gray scan failed");

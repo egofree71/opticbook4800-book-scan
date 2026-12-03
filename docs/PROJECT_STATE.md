@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 3 December 2026 — version 0.1.39.** Read this first;
+**Current as of 3 December 2026 — version 0.1.40.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -30,7 +30,8 @@ until backend release. See the architecture document for thread contracts.
 ## Current workflow and settings
 
 - Automatic discovery/opening before the main window appears; a startup
-  failure shows an error and exits after acknowledgment. No startup scan.
+  failure shows an error and exits after acknowledgment. Successful opening
+  starts a cancellable full-platen preview with the restored crop.
   Recoverable acquisition errors keep the session open. Failure to verify
   backend activity closes the application after error acknowledgment.
 - Fixed top toolbar, 40-logical-pixel icons with SVG/96-pixel PNG fallbacks:
@@ -52,11 +53,11 @@ until backend release. See the architecture document for thread contracts.
   After a cancellation request, it is disabled and reads Cancelling… until
   the acquisition result arrives. It is hidden during saving and return. A square folder icon opens the destination
   chooser and leaves more width for the editable path. Preview acquires the whole platen in color
-  at 100 dpi without consuming a number. Successful explicit preview resets and
-  persists a full-area rectangle; edit it in millimeters via the image. Each
+  at 100 dpi without consuming a number. All previews preserve the stored
+  rectangle; edit it in millimeters via the image. A preview-only context action
+  selects the full platen without another acquisition. Each
   dimension must be at least 12.7 mm (half an inch); older undersized stored
-  crops are enlarged and shifted inward as needed. A
-  preview requested by Settings preserves the existing crop.
+  crops are enlarged and shifted inward as needed.
   Preview always fits the platen, including on resize; no wheel zoom or
   panning. Left drag moves/resizes the selection. Page view has horizontal
   and vertical scroll bars on overflowing axes, synchronized with zoom and
@@ -102,7 +103,8 @@ until backend release. See the architecture document for thread contracts.
   Switching back resumes the corresponding sequence. No manual number field;
   fill gaps in ascending order, including external deletions between scans.
   Never overwrite a file on acquisition. Retry keeps the prepared path.
-  Rotation parity follows that number; modes are none, ±90°, 180° odd/even.
+  Rotation parity follows that number, including across restarts; the policy is
+  persisted. Modes are none, ±90°, 180° odd/even.
 - Each successful page is displayed and saved automatically. Manual 90°
   rotation uses cached pixels and atomically replaces only the eligible
   last saved page when that page is displayed. Delete permanently removes
@@ -131,6 +133,13 @@ until backend release. See the architecture document for thread contracts.
 
 ## Validation and evidence
 
+- 0.1.40 Release build and all six CTest suites passed (43.05 s, current
+  isolated simulation). The version adds the startup preview, crop preservation on every preview, and
+  full-area context selection without acquisition. Rotation and numbering code
+  are unchanged. Offline restart, cancellation, save retry, deletion and
+  orientation regression checks cover the resumed session. Targeted physical
+  GUI validation remains pending.
+
 - 0.1.39 Release build and all six CTest suites passed (33.71 s, current
   isolated simulation). Both crop axes are bounded at 12.7 mm; tests cover
   edge/corner resizing and movement at two viewport sizes, stored-crop
@@ -141,7 +150,7 @@ until backend release. See the architecture document for thread contracts.
   outer-margin resize and close-during-Settings-preview tests, queued Settings
   opening with modal interlock, and corrected progressive preview samples.
   Follow-up Release: all six suites passed (34.41 s, current simulation).
-  Targeted GUI validation of the follow-up remains pending.
+  The owner confirmed the targeted GUI validation of the follow-up.
 
 - 0.1.38 Release build and all six CTest suites passed on 3 December 2026
   (30.59 s, current `adaptive-threshold-exact` simulation). Tests verify
@@ -346,16 +355,10 @@ required for this change.
 The shared preview workflow is complete, including the owner's targeted
 physical confirmation on Linux Mint.
 
-1. **Resume a book-scanning session (next frontend feature):** after successful
-   scanner opening, acquire a platen preview automatically and display the
-   persisted crop. Preserve that crop on every new preview, explicit or
-   automatic; review the ergonomics of selecting the full platen. Retain
-   direct access to the three resolution controls. Verify alternating rotation
-   across restarts, including cancellation, save failure, deletion and the
-   actual next output number. Current rotation already follows file-number
-   parity and the selected policy is persisted; do not introduce a separate
-   toggle without evidence of a need. Preserve file publication and numbering
-   invariants. This is planned, not implemented. No backend change.
+1. **Resume a book-scanning session:** implemented in 0.1.40. All previews
+   preserve the crop; startup acquires one automatically. Alternating rotation
+   uses the persisted policy and actual available number, without a separate
+   toggle. Targeted physical workflow validation remains pending.
 2. **Partial acquisition:** study reducing physical carriage travel for a
    selected area in the backend. Validate HOME/return, cancellation and
    recovery as part of this change; preserve conservative motion admission.

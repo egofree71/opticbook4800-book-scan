@@ -22,7 +22,7 @@ class ActivitySpinner;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    /// Open the scanner asynchronously; show the main window only on success.
+    /// Open the scanner asynchronously; show the window and acquire a preview on success.
     MainWindow();
     ~MainWindow() override;
 signals:
@@ -167,6 +167,7 @@ private:
     QAction* settingsAction_;
     QAction* deleteAction_;
     QAction* previewAction_;
+    QAction* fullAreaAction_; ///< Preview-only context action; does not acquire pixels.
     std::array<QAction*,2> rotationActions_{};
     QLineEdit *folder_, *prefix_;
     QComboBox *format_, *rotation_;

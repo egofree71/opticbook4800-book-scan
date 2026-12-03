@@ -37,6 +37,14 @@ SANE_CONFIG_DIR="$work/empty-config" OPTICBOOK4800_SIM_STATE_DIR="$work/startup-
     OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" --startup-failure
 OPTICBOOK4800_SIM_STATE_DIR="$work/scanner" "$build/scanner_smoke"
 OPTICBOOK4800_SIM_STATE_DIR="$work/gui" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke"
+for scenario in startup-cancel startup-close resume-session; do
+    mkdir -m 700 "$work/$scenario"
+    OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' \
+        OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 "$build/gui_smoke" "--$scenario"
+done
+mkdir -m 700 "$work/startup-preview-fault"
+OPTICBOOK4800_SIM_STATE_DIR="$work/startup-preview-fault" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_FAULT=main-disconnect:1 "$build/gui_smoke" --startup-preview-fault
 for scenario in legacy-threshold legacy-default-threshold persisted-manual persisted-automatic legacy-tone persisted-tone minimum-crop; do
     mkdir -m 700 "$work/$scenario"
     OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" "--$scenario"

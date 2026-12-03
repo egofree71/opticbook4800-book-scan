@@ -245,6 +245,7 @@ MainWindow::MainWindow(): worker_(new Worker) {
                 show();
                 if(settings_.value("portraitLayoutVersion",0).toInt()!=2)
                     QTimer::singleShot(0,this,&MainWindow::compactInitialLayout);
+                startScan(Mode::Color,true);
             }
         } else {
             state_=State::Stopping;
@@ -360,9 +361,21 @@ void MainWindow::buildUi() {
     info_->setContentsMargins(8, 0, 0, 0);
     info_->setMinimumHeight(info_->fontMetrics().height());
     left->addWidget(info_);
+    fullAreaAction_=new QAction(tr("Select entire platen"),view_);
+    fullAreaAction_->setObjectName("selectEntirePlaten");
+    view_->addAction(fullAreaAction_);
+    connect(fullAreaAction_,&QAction::triggered,this,[this]{
+        if(state_!=State::Ready || closing_ || modalOpen_ || !previewDisplayed_) return;
+        crop_=bounds_;
+        view_->setCrop(crop_);
+        rememberCrop();
+        updateCropInfo();
+        fullAreaAction_->setEnabled(false);
+    });
     connect(view_,&ImageView::cropChanged,this,[this](QRectF crop){
         crop_=crop;
         updateCropInfo();
+        fullAreaAction_->setEnabled(state_==State::Ready && !closing_ && !modalOpen_ && previewDisplayed_ && crop_!=bounds_);
     });
     // Live crop changes above stay in memory. Persist only the committed
     // mouse gesture to avoid QSettings disk writes on every mouse move.
@@ -850,6 +863,8 @@ void MainWindow::updateControls() {
     outputSettings_->setEnabled(ready);
     previewAction_->setEnabled(ready);
     view_->setCropEditable(ready);
+    fullAreaAction_->setEnabled(ready && previewDisplayed_ && crop_!=bounds_);
+    view_->setContextMenuPolicy(ready && previewDisplayed_ ? Qt::ActionsContextMenu : Qt::NoContextMenu);
     for(auto* action:scanActions_) action->setEnabled(ready);
     deleteAction_->setEnabled(ready && lastPageEligible_);
     const bool acquiring = state_==State::Scanning;
@@ -963,12 +978,7 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
     }
     if(previewRequest_) {
         view_->clearAcquisition();
-        // Explicit previews reset the crop; opening Settings must not silently
-        // discard the persisted selection. Never commit an interrupted preview.
-        if(!settingsAfterPreview_) {
-            crop_=bounds_;
-            rememberCrop();
-        }
+        // Refresh pixels without changing the selection used to resume a book.
         previewDisplayed_=true;
         rawPreview_=std::move(image);
         showCorrectedPreview();

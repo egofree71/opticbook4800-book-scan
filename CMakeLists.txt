@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(OpticBook4800Scanner VERSION 0.1.39 LANGUAGES CXX)
+project(OpticBook4800Scanner VERSION 0.1.40 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -52,7 +52,7 @@ if(BUILD_TESTING)
     add_executable(gui_smoke tests/gui_smoke.cpp)
     target_link_libraries(gui_smoke PRIVATE scanner_ui Qt6::Test)
     # Deterministic GUI-only busy-status fixture, without changing the backend.
-    target_link_options(gui_smoke PRIVATE -Wl,--wrap=sane_control_option)
+    target_link_options(gui_smoke PRIVATE -Wl,--wrap=sane_control_option -Wl,--wrap=sane_start)
     set(OPTICBOOK4800_SIMULATION_DRIVER "" CACHE PATH "Path to the driver source for isolated integration tests")
     add_test(NAME simulation_integration COMMAND bash ${CMAKE_SOURCE_DIR}/tools/test_simulation.sh
         --ctest "${OPTICBOOK4800_SIMULATION_DRIVER}" ${CMAKE_BINARY_DIR})

@@ -17,7 +17,8 @@ first-release requirements. Do not add a separate B&W brightness control.
 ## Workflow
 
 - Discover and open the OpticBook 4800 automatically before showing the main
-  window, without acquiring an image. If discovery, opening or compatibility
+  window. After successful opening, show the window and acquire a cancellable
+  full-platen preview automatically. If discovery, opening or compatibility
   validation fails, display an actionable error and exit after acknowledgment.
   There is no manual connection or reconnection control.
 - Keep the session open after a recoverable acquisition error, including a
@@ -29,15 +30,16 @@ first-release requirements. Do not add a separate B&W brightness control.
   black-and-white, plus the backend's automatic/manual binary threshold. Provide
   presets of 100, 200, 300, 400 and 600 dpi and allow entering any integer
   within the full supported range.
-- Preview explicitly: color, 100 dpi, full platen, no file and no number
-  consumed. Every successful explicit preview resets the single movable/resizable
-  rectangle to the full platen. Each dimension is at least 12.7 mm (half an
+- Preview automatically on startup, on explicit request or when Settings needs
+  a preview: color, 100 dpi, full platen, no file and no number consumed. All
+  previews preserve the single movable/resizable rectangle. Each dimension is at least 12.7 mm (half an
   inch), independent of preview size or scan resolution. Enlarge an undersized
   stored rectangle just enough to meet the minimum, shifting it inside the
   platen if needed. Preserve the selection in scanner coordinates
   between final scans and restarts; an interrupted preview preserves the old
   selection and display. Acquire a new preview to edit the crop after a final scan.
-  No cached-view switches or separate full-area reset control.
+  No cached-view switches. Provide a preview-only context action to select the
+  entire platen without acquiring a new image.
 - Each manual or physical mode button acquires the selected area using its
   own resolution. Display incoming pixels during acquisition, for both preview
   and final scans, in fit mode and final orientation. Never publish a partial
@@ -116,7 +118,8 @@ first-release requirements. Do not add a separate B&W brightness control.
   the acquisition and any save retry.
 - Rotation options: none, clockwise 90°, counterclockwise 90°, 180° for even
   or odd output numbers. Alternating rotation follows the actual file number,
-  not a separate toggle. Changing the rotation affects future acquisitions.
+  not a separate toggle. Persist the policy across restarts; rediscover the actual
+  number before each scan. Changing the rotation affects future acquisitions.
 - Manual rotations of 90° left/right (two quarter-turns for 180°) apply only to the last saved
   page eligible in the current sequence, when its page view is active.
   Update that file atomically using the cached acquired pixels; preserve the

@@ -30,7 +30,8 @@ revision `frontend-busy-status` or a compatible newer revision exposing
 only at the end. Update the driver before starting the application. Do not run this application as
 root. Close other SANE frontends and button pollers before starting it.
 Power on and connect the scanner before launching the application. The main
-window opens only after successful automatic SANE discovery and opening. If
+window opens only after successful automatic SANE discovery and opening, then
+acquires a full-platen preview automatically. If
 startup fails, acknowledge the error, resolve the cause and restart the application.
 
 ## Workflow
@@ -42,12 +43,13 @@ startup fails, acknowledge the error, resolve the cause and restart the applicat
    manager between scans makes its number available again. PNG, JPEG and TIFF have independent sequences; switching
    back to a format resumes its sequence. JPEG and TIFF extension aliases
    are recognized, regardless of case.
-2. Select **Acquire preview** (the eye icon in the toolbar) to acquire the entire platen in color at 100 dpi.
-   Each successful explicit preview resets the selection to the entire platen. Move or resize the single rectangle as needed (at least 12.7 mm wide and high).
-   Its dimensions in millimeters appear in the footer. The selection is reused across subsequent scans and restarts until a new explicit preview succeeds.
+2. The startup preview shows the stored selection. Use **Acquire preview** (the eye icon in the toolbar) to refresh the entire platen in color at 100 dpi.
+   All previews preserve the selection. Move or resize the single rectangle as needed (at least 12.7 mm wide and high); right-click the preview and choose **Select entire platen** to reset it without scanning.
+   Its dimensions in millimeters appear in the footer. The selection is reused across scans and restarts.
 3. Press Color, Gray or B/W on the scanner (or in the application). A page
    is acquired, oriented, saved automatically and displayed. The file number
-   is based on the files actually saved, not a manually editable counter.
+   is based on the files actually saved, not a manually editable counter. Alternating
+   rotation follows this number and the persisted rotation policy, including after restarting.
 4. Press Delete to permanently remove the most recent eligible file from this
    session. The next scan fills the lowest available number, which may be an earlier gap. The image display becomes empty; the crop
    remains available for the next scan.
@@ -123,7 +125,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.39**. All three editable resolution lists offer
+The current version is **0.1.40**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses General, Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.
