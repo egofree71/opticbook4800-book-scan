@@ -68,11 +68,13 @@ first-release requirements. Do not add a separate B&W brightness control.
   panning to the image bounds and center any axis that fits. Hide scroll bars
   for Fit, preview, empty and transient acquisition views. Adjusting preferences
   never triggers a scan or changes an already acquired page.
-- Output settings: existing destination directory, prefix, minimum number
-  width, PNG/JPEG/optional TIFF, JPEG quality, rotation. The destination
+- Output settings: existing destination directory, prefix or literal filename,
+  optional automatic numbering (four digits minimum), PNG/JPEG/optional TIFF, rotation. The destination
   chooser uses a compact, accessible folder icon beside the editable path.
-  Keep number width and JPEG quality in the General category and the
-  binary threshold mode in Black and white. Use two vertically arranged,
+  A gear beside Format opens a modal for JPEG quality (95% default) or
+  TIFF compression (None or lossless LZW, default LZW); disable it for PNG.
+  These settings must not request a preview. Keep the binary threshold mode
+  in Black and white. Use two vertically arranged,
   mutually exclusive radio buttons, Automatic and Manual. Automatic is the
   default when supported and is disabled when the backend lacks the option. Manual has a synchronized slider and numeric field
   (0–255, default 129); disable both in automatic mode without losing the value.
@@ -115,7 +117,9 @@ first-release requirements. Do not add a separate B&W brightness control.
   no matches for that format. Switching back resumes its sequence. No manual
   override, next-number field or next-file label. Fill gaps in ascending order,
   including gaps created by external deletion between scans. The selected number is fixed for
-  the acquisition and any save retry.
+  the acquisition and any save retry. When numbering is disabled, use the
+  literal name and selected extension, require approval before replacing an
+  existing regular file, and do not apply even/odd rotation.
 - Rotation options: none, clockwise 90°, counterclockwise 90°, 180° for even
   or odd output numbers. Alternating rotation follows the actual file number,
   not a separate toggle. Persist the policy across restarts; rediscover the actual
@@ -129,9 +133,10 @@ first-release requirements. Do not add a separate B&W brightness control.
   scanning session; external deletion between scans is supported, but replacing
   or editing the eligible last page externally is not supported and does not
   prevent explicit deletion or rotation. Refuse missing or non-regular targets.
-- Never overwrite an existing file when publishing a new acquisition. Manual
-  rotation is an explicit replacement of the eligible page only. Advance the number only after successful
-  file publication. An acquisition cancellation or failure consumes no number.
+- Never overwrite an existing file in numbered mode. In literal-name mode,
+  replace only an explicitly approved regular file, after a complete successful
+  acquisition and encoding. Manual rotation is an explicit replacement of the
+  eligible page only. An acquisition cancellation or failure consumes no number.
 - Delete (physical or GUI) permanently removes the last successfully saved
   eligible page by its recorded path (even while a preview is displayed) and clears
   the display only on successful removal. The next
@@ -139,7 +144,7 @@ first-release requirements. Do not add a separate B&W brightness control.
   deleted number unless a lower gap exists. Rotation follows the actual number. Preserve the crop and scan settings.
 - Initial implementation: only the most recent file from the current output
   sequence and running session is eligible for deletion. Changing the folder,
-  prefix, digit count or format clears that target. Do not infer
+  prefix, numbering or format clears that target. Do not infer
   deletion targets from existing files in a directory or after restart.
 - Save failure: retain the oriented image in memory, block new acquisitions,
   offer retry at the same path or explicit discard. No number is consumed.

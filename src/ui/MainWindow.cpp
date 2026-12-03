@@ -11,6 +11,8 @@
 #include <QIntValidator>
 #include <QLocale>
 #include <QComboBox>
+#include <QCheckBox>
+#include <QStandardItemModel>
 #include <QButtonGroup>
 #include <QRadioButton>
 #include <QDir>
@@ -40,6 +42,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 // Explicit registration also pulls the resource object out of the static UI library.
 static void initializeToolbarResources() {
@@ -433,7 +436,13 @@ void MainWindow::buildUi() {
     connect(browse,&QPushButton::clicked,this,&MainWindow::chooseFolder);
     prefix_=new QLineEdit(output);
     prefix_->setObjectName("outputPrefix");
-    out->addRow(tr("Prefix"),prefix_);
+    prefixLabel_=new QLabel(tr("Prefix"),output);
+    prefixLabel_->setBuddy(prefix_);
+    out->addRow(prefixLabel_,prefix_);
+    numbering_=new QCheckBox(tr("Automatic numbering"),output);
+    numbering_->setObjectName("automaticNumbering");
+    numbering_->setChecked(true);
+    out->addRow(QString(),numbering_);
     format_=new QComboBox(output);
     format_->setObjectName("outputFormat");
     // TIFF is optional: only advertise it when its Qt encoder is available.
@@ -441,7 +450,18 @@ void MainWindow::buildUi() {
     format_->addItem("PNG","png");
     format_->addItem("JPEG","jpg");
     if(formats.contains("tiff") || formats.contains("tif")) format_->addItem("TIFF","tif");
-    out->addRow(tr("Format"),format_);
+    formatSettings_=new QPushButton(output);
+    formatSettings_->setObjectName("formatSettings");
+    formatSettings_->setIcon(embeddedIcon("settings"));
+    formatSettings_->setIconSize(QSize(20,20));
+    formatSettings_->setFixedSize(fieldHeight,fieldHeight);
+    formatSettings_->setToolTip(tr("File format settings"));
+    formatSettings_->setAccessibleName(tr("File format settings"));
+    auto* formatRow=new QHBoxLayout;
+    formatRow->addWidget(format_,1);
+    formatRow->addWidget(formatSettings_);
+    out->addRow(tr("Format"),formatRow);
+    connect(formatSettings_,&QPushButton::clicked,this,&MainWindow::showFormatSettings);
     rotation_=new QComboBox(output);
     rotation_->setObjectName("rotation");
     rotation_->addItems({tr("None"), tr("90° clockwise"), tr("90° counterclockwise"),
@@ -456,6 +476,10 @@ void MainWindow::buildUi() {
     connect(folder_, &QLineEdit::editingFinished, this, &MainWindow::remember);
     connect(prefix_, &QLineEdit::editingFinished, this, &MainWindow::remember);
     connect(format_, &QComboBox::currentIndexChanged, this, [this]{
+        outputChanged();
+    });
+    connect(numbering_,&QCheckBox::toggled,this,[this]{
+        updateNumberingControls();
         outputChanged();
     });
     connect(rotation_,&QComboBox::currentIndexChanged,this,[this]{
@@ -581,6 +605,55 @@ void MainWindow::showCorrectedPreview() {
     view_->showImage(adjustedPreview(rawPreview_,tones_[0],true),true,bounds_,crop_);
     updateCropInfo();
 }
+void MainWindow::updateNumberingControls() {
+    const bool numbered=numbering_->isChecked();
+    prefixLabel_->setText(numbered?tr("Prefix"):tr("File name"));
+    auto* model=qobject_cast<QStandardItemModel*>(rotation_->model());
+    for(int i=3;i<=4;++i) model->item(i)->setEnabled(numbered);
+    if(!numbered && rotation_->currentIndex()>=3) rotation_->setCurrentIndex(0);
+}
+void MainWindow::showFormatSettings() {
+    if(modalOpen_ || closing_ || state_!=State::Ready) return;
+    const auto format=format_->currentData().toString();
+    if(format!="jpg" && format!="tif") return;
+    modalOpen_=true;
+    updateControls();
+    QDialog dialog(this);
+    dialog.setObjectName("formatSettingsDialog");
+    dialog.setWindowTitle(format=="jpg"?tr("JPEG settings"):tr("TIFF settings"));
+    auto* layout=new QVBoxLayout(&dialog);
+    auto* form=new QFormLayout;
+    layout->addLayout(form);
+    QSpinBox* quality=nullptr;
+    QComboBox* compression=nullptr;
+    if(format=="jpg") {
+        quality=spin(1,100,quality_,&dialog);
+        quality->setObjectName("preferenceQuality");
+        quality->setSuffix(" %");
+        form->addRow(tr("Quality"),quality);
+    } else {
+        compression=new QComboBox(&dialog);
+        compression->setObjectName("tiffCompression");
+        compression->addItem(tr("None"),0);
+        compression->addItem(tr("LZW (lossless)"),1);
+        compression->setCurrentIndex(tiffCompression_);
+        form->addRow(tr("Compression"),compression);
+    }
+    auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);
+    buttons->button(QDialogButtonBox::Cancel)->setIcon(cancel_->icon());
+    layout->addWidget(buttons);
+    connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
+    connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+    dialog.setMinimumWidth(310);
+    const bool accepted=dialog.exec()==QDialog::Accepted;
+    modalOpen_=false;
+    if(accepted) {
+        if(quality) quality_=quality->value();
+        if(compression) tiffCompression_=compression->currentData().toInt();
+        remember();
+    }
+    finishOrClose();
+}
 void MainWindow::showPreferences() {
     if(modalOpen_ || closing_ || state_!=State::Ready) return;
     modalOpen_=true;
@@ -603,23 +676,6 @@ void MainWindow::showPreferences() {
     content->addWidget(categories);
     content->addWidget(pages,1);
     layout->addLayout(content,1);
-
-    auto* filePage=new QWidget(pages);
-    auto* fileLayout=new QVBoxLayout(filePage);
-    fileLayout->setContentsMargins(0,0,0,0);
-    auto* files=settingsPanel(filePage);
-    auto* fileForm=new QFormLayout(files);
-    auto* digits=spin(1,9,digits_,files);
-    digits->setObjectName("preferenceDigits");
-    auto* quality=spin(1,100,quality_,files);
-    quality->setObjectName("preferenceQuality");
-    quality->setSuffix(" %");
-    fileForm->addRow(tr("Number of digits"),digits);
-    fileForm->addRow(tr("JPEG quality"),quality);
-    fileLayout->addWidget(files);
-    fileLayout->addStretch();
-    pages->addWidget(filePage);
-    categories->addItem(new QListWidgetItem(embeddedIcon("settings"),tr("General")));
 
     QImage sample;
     if(previewDisplayed_ && !rawPreview_.isNull() && !bounds_.isEmpty()) {
@@ -722,8 +778,6 @@ void MainWindow::showPreferences() {
     connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
     connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     connect(buttons->button(QDialogButtonBox::RestoreDefaults),&QPushButton::clicked,&dialog,[=]{
-        digits->setValue(4);
-        quality->setValue(95);
         threshold->setValue(129);
         if(adaptiveSupported_) automatic->setChecked(true);
         colorPage->reset();
@@ -732,15 +786,11 @@ void MainWindow::showPreferences() {
     const bool accepted=dialog.exec()==QDialog::Accepted;
     modalOpen_=false;
     if(accepted) {
-        const bool widthChanged=digits_!=digits->value();
-        digits_=digits->value();
-        quality_=quality->value();
         threshold_=threshold->value();
         if(adaptiveSupported_) adaptiveThreshold_=automatic->isChecked();
         tones_={colorPage->values(),grayPage->values()};
         if(previewDisplayed_ && !rawPreview_.isNull()) showCorrectedPreview();
-        if(widthChanged) outputChanged();
-        else remember();
+        remember();
     }
     finishOrClose();
 }
@@ -808,10 +858,12 @@ void MainWindow::restoreSettings() {
     }
     folder_->setText(settings_.value("folder",QDir::homePath()).toString());
     prefix_->setText(settings_.value("prefix","scan_").toString());
-    digits_=std::clamp(settings_.value("digits",4).toInt(),1,9);
+    numbering_->setChecked(settings_.value("automaticNumbering",true).toBool());
     format_->setCurrentIndex(std::max(0,format_->findData(settings_.value("format","png"))));
     rotation_->setCurrentIndex(std::clamp(settings_.value("rotation",0).toInt(),0,4));
+    updateNumberingControls();
     quality_=std::clamp(settings_.value("quality",95).toInt(),1,100);
+    tiffCompression_=std::clamp(settings_.value("tiffCompression",1).toInt(),0,1);
     crop_=settings_.value("crop").toRectF();
     restoreGeometry(settings_.value("geometry").toByteArray());
     if(settings_.value("portraitLayoutVersion",0).toInt()==2) splitter_->restoreState(settings_.value("splitter").toByteArray());
@@ -835,7 +887,9 @@ void MainWindow::remember() {
     settings_.setValue("tone/version",2);
     settings_.setValue("folder",folder_->text());
     settings_.setValue("prefix",prefix_->text());
-    settings_.setValue("digits",digits_);
+    settings_.remove("digits");
+    settings_.setValue("automaticNumbering",numbering_->isChecked());
+    settings_.setValue("tiffCompression",tiffCompression_);
     settings_.setValue("format",format_->currentData());
     settings_.setValue("rotation",rotation_->currentIndex());
     settings_.setValue("quality",quality_);
@@ -861,6 +915,8 @@ void MainWindow::updateControls() {
         state_==State::Removing || state_==State::Rotating);
     scanSettings_->setEnabled(ready);
     outputSettings_->setEnabled(ready);
+    const auto format=format_->currentData().toString();
+    formatSettings_->setEnabled(ready && (format=="jpg" || format=="tif"));
     previewAction_->setEnabled(ready);
     view_->setCropEditable(ready);
     fullAreaAction_->setEnabled(ready && previewDisplayed_ && crop_!=bounds_);
@@ -945,6 +1001,41 @@ void MainWindow::startScan(Mode mode,bool preview) {
         }
         pendingFormat_ = format_->currentData().toString();
         pendingQuality_ = quality_;
+        pendingTiffCompression_ = tiffCompression_;
+        pendingOverwrite_ = false;
+        // Literal destinations require approval before a scan can start.
+        // Numbered acquisitions retain the existing atomic no-replace policy.
+        if(!numbering_->isChecked()) {
+            QString path;
+            try {
+                path=pagePath(folder_->text(),prefix_->text(),0,pendingFormat_);
+                if(!QFileInfo(folder_->text()).isDir())
+                    throw std::runtime_error("Destination folder does not exist");
+            } catch(const std::exception& e) {
+                showError(QString::fromUtf8(e.what()));
+                return;
+            }
+            const QFileInfo target(path);
+            if(target.exists() || target.isSymLink()) {
+                if(!target.isFile() || target.isSymLink()) {
+                    showError(tr("Destination is not a regular file."));
+                    return;
+                }
+                modalOpen_=true;
+                updateControls();
+                QMessageBox confirm(QMessageBox::Question,tr("Replace file?"),
+                    tr("The file already exists:\n%1\n\nReplace it with the new scan?").arg(path),
+                    QMessageBox::Yes|QMessageBox::Cancel,this);
+                confirm.setObjectName("confirmOverwrite");
+                confirm.setTextFormat(Qt::PlainText);
+                confirm.setDefaultButton(QMessageBox::Cancel);
+                confirm.setEscapeButton(QMessageBox::Cancel);
+                pendingOverwrite_=confirm.exec()==QMessageBox::Yes;
+                modalOpen_=false;
+                finishOrClose();
+                if(!pendingOverwrite_ || closing_) return;
+            }
+        }
         pendingPath_.clear();
     }
     Request request{mode, dpiValues_[int(mode)], threshold_,
@@ -959,7 +1050,7 @@ void MainWindow::startScan(Mode mode,bool preview) {
     activity(preview?tr("Acquiring preview…"):tr("Scanning %1…").arg(modeText(mode)));
     updateControls();
     const auto rotation = Rotation(rotation_->currentIndex());
-    const OutputSettings output{folder_->text(), prefix_->text(), pendingFormat_, digits_};
+    const OutputSettings output{folder_->text(), prefix_->text(), pendingFormat_, numbering_->isChecked(), pendingOverwrite_};
     const ToneSettings tone=mode==Mode::Binary?ToneSettings{}:tones_[int(mode)];
     QMetaObject::invokeMethod(worker_, [worker=worker_, request, rotation, output, tone] {
         worker->scan(request, rotation, output, tone);
@@ -999,8 +1090,9 @@ void MainWindow::savePending() {
     // Retain pixels and the original destination until publication succeeds
     // or the user explicitly discards the page; retries never renumber it.
     QMetaObject::invokeMethod(worker_, [worker=worker_, image=pending_, path=pendingPath_,
-                                       format=pendingFormat_, quality=pendingQuality_] {
-        worker->save(image,path,format,quality);
+                                       format=pendingFormat_, quality=pendingQuality_,
+                                       compression=pendingTiffCompression_, overwrite=pendingOverwrite_] {
+        worker->save(image,path,format,quality,compression,overwrite);
     },Qt::QueuedConnection);
 }
 void MainWindow::onSaved(QString error) {

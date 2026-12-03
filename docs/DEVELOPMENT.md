@@ -26,6 +26,21 @@ style library is used. Integer and decimal spin boxes share the
 QAbstractSpinBox stylesheet rules. Settings pages use titleless panels, with
 the category list serving as the page heading.
 
+## Output settings — 0.1.41 (3 December 2026)
+
+- Test `page_tests`: fixed four-digit naming, literal filenames, no implicit
+  overwrite, approved atomic replacement, invalid/occupied names and TIFF
+  compression round trips.
+- Test `gui_smoke --output-settings` in the isolated simulation suite: optional
+  numbering, rotation policy, overwrite cancellation/approval, modal JPEG/TIFF
+  preferences and no preview when opening encoder settings from page view.
+- Existing Settings navigation and migration tests now expect three image
+  categories and no configurable number width.
+- Legacy `digits` is removed; existing numbered filenames of any width still
+  participate in number discovery. Existing JPEG quality is preserved.
+- Build and GUI validation pending: Qt6 development dependencies are absent
+  from the delivery environment. No physical scanner tests performed.
+
 ## Offline tests
 
 ```sh

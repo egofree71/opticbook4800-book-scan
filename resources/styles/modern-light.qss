@@ -164,7 +164,7 @@ QListWidget#preferenceCategories {
     border: 1px solid #d7dfe7;
     border-radius: 6px;
     padding: 3px;
-    selection-background-color: #d6e9fa;
+    selection-background-color: #B9DCFC;
     selection-color: #173b59;
 }
 QListWidget#preferenceCategories::item {
@@ -172,4 +172,4 @@ QListWidget#preferenceCategories::item {
     border-radius: 4px;
 }
 QListWidget#preferenceCategories::item:hover:!selected { background-color: #e7eff7; }
-QListWidget#preferenceCategories::item:selected { background-color: #d6e9fa; color: #173b59; }
+QListWidget#preferenceCategories::item:selected { background-color: #B9DCFC; color: #173b59; }

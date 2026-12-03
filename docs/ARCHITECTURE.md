@@ -186,7 +186,14 @@ selects the smallest missing number starting at one. Matching directory entries
 are counted regardless of number width or extension case, including JPEG and
 TIFF aliases. Sparse or oversized numbers do not hide lower gaps. No counter
 is persisted; external deletions between acquisitions are discovered automatically.
-Save retries retain the prepared path and orientation.
+Automatic numbering uses a minimum width of four digits; disabling it uses
+the literal name and the format extension. The GUI validates and confirms
+an existing regular destination before queuing a scan. The worker checks
+the destination again; a new destination is still published without replacement.
+An approved replacement uses the existing atomic replacement path and preserves
+permission bits. No inode identity guarantee is added to the dedicated-folder
+policy. Alternating rotation is disabled without a page number. Save retries
+retain the prepared path, approval, orientation and encoding settings.
 
 The writer encodes into a temporary file in the destination directory,
 flushes it, and publishes with Linux `renameat2(RENAME_NOREPLACE)` or a
@@ -197,10 +204,11 @@ publication, not a full power-loss recovery journal. The file and directory
 are synchronized; failure to sync the directory after publication produces
 a warning rather than a retry (the file is already committed). New file mode
 is 0666 masked by the startup umask; rotation preserves existing mode bits.
-TIFF uses LZW compression.
+TIFF uses the persisted Qt compression choice (0 = none, 1 = LZW). The
+modal format settings are independent of the raw preview and staged until OK.
 
 Manual rotation keeps the original page in memory until the rotated image has
-been encoded and published. The worker retains the path, format and quality
+been encoded and published. The worker retains the path, format, JPEG quality and TIFF compression
 of the eligible saved file. The output directory is dedicated to the scanning
 session; deletion and rotation operate on this recorded path without comparing
 inode, timestamp or contents. Missing or non-regular targets are refused.

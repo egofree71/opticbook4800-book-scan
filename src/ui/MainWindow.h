@@ -6,7 +6,7 @@
 #include <QTimer>
 #include <QSettings>
 #include <array>
-class QShortcut; class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
+class QCheckBox; class QShortcut; class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
 namespace book {
 class ActivitySpinner;
 /**
@@ -57,6 +57,10 @@ private:
     void requestPreferences();
     /// Stage preferences in a modal dialog; apply only on acceptance.
     void showPreferences();
+    /// Edit only the current file encoder settings, without acquiring a preview.
+    void showFormatSettings();
+    /// Update the name label and rotation choices for the numbering policy.
+    void updateNumberingControls();
     /// Render the cached raw preview with committed Color adjustments and the current crop.
     void showCorrectedPreview();
     /**
@@ -150,13 +154,15 @@ private:
     QString returnError_; ///< Defer acquisition error until backend activity clears.
     QTimer settingsTimer_; ///< Single-shot 500 ms debounce for text settings.
     QString pendingPath_, pendingFormat_, pageInfo_; ///< Frozen pending destination/encoder; display text.
+    int pendingTiffCompression_=1;
+    bool pendingOverwrite_=false; ///< Approval frozen for this acquisition and its retries.
     int pendingQuality_=95; ///< JPEG quality snapshot retained for save retry.
     ImageView* view_;
     QWidget* scanSettings_; QWidget* outputSettings_;
     std::array<QAction*,4> navigationActions_{};
     std::array<QComboBox*,3> dpi_{};
     std::array<int,3> dpiValues_{300,300,300};
-    int threshold_=129, digits_=4, quality_=95;
+    int threshold_=129, quality_=95, tiffCompression_=1;
     bool adaptiveThreshold_=true; ///< Saved preference, retained with older backends.
     bool adaptiveSupported_=false; ///< Capability reported by the worker at opening.
     std::array<ToneSettings,2> tones_{}; ///< Independent Color and Gray adjustments.
@@ -170,6 +176,9 @@ private:
     QAction* fullAreaAction_; ///< Preview-only context action; does not acquire pixels.
     std::array<QAction*,2> rotationActions_{};
     QLineEdit *folder_, *prefix_;
+    QLabel* prefixLabel_;
+    QCheckBox* numbering_;
+    QPushButton* formatSettings_;
     QComboBox *format_, *rotation_;
     QPushButton *cancel_, *retry_, *discard_;
     QShortcut* cancelShortcut_; ///< Enabled only while an acquisition can be cancelled.

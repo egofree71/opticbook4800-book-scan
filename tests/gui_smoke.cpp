@@ -12,6 +12,8 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QComboBox>
+#include <QCheckBox>
+#include <QStandardItemModel>
 #include <QRadioButton>
 #include <QDir>
 #include <QDialog>
@@ -19,6 +21,8 @@
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
+#include <QAbstractButton>
 #include <QFileDialog>
 #include <QImageReader>
 #include <QLineEdit>
@@ -773,6 +777,73 @@ int main(int argc,char** argv) try {
             require(thresholdSets==(supported?0:1) && (supported || lastThreshold==129),"Physical B&W button did not apply manual fallback");
         }
         std::cout<<"GUI physical-button workflow passed\n";
+    } else if(app.arguments().contains("--output-settings")) {
+        auto* numbering=widget<QCheckBox>(window,"automaticNumbering");
+        auto* gear=widget<QPushButton>(window,"formatSettings");
+        auto* rotation=widget<QComboBox>(window,"rotation");
+        require(numbering->isChecked() && !gear->isEnabled(),"Default output controls");
+        numbering->setChecked(false);
+        require(!QSettings().value("automaticNumbering").toBool() && rotation->currentIndex()==0 &&
+                !qobject_cast<QStandardItemModel*>(rotation->model())->item(4)->isEnabled(),"Literal rotation or persistence");
+        prefix->setText("W1a");
+        const auto path=QDir(output).filePath("W1a.png");
+        color->click(); until([&]{return QFileInfo::exists(path) && color->isEnabled();},"Literal scan failed");
+        require(QDir(output).entryList(QDir::Files)==QStringList{"W1a.png"} && !isPreview(),"Unexpected literal suffix");
+        const auto original=QImage(path);
+        bool confirmed=false;
+        QTimer::singleShot(0,&window,[&]{
+            auto* dialog=window.findChild<QMessageBox*>("confirmOverwrite");
+            if(dialog) { confirmed=true; dialog->button(QMessageBox::Cancel)->click(); }
+        });
+        color->click();
+        require(confirmed && color->isEnabled() && QImage(path)==original,"Overwrite cancellation");
+        const int before=previewRequests;
+        format->setCurrentIndex(format->findData("jpg"));
+        require(gear->isEnabled(),"JPEG settings unavailable");
+        auto editFormat=[&](bool accept,int value,bool jpeg){
+            bool ok=false;
+            QTimer::singleShot(0,&window,[&]{
+                auto* dialog=window.findChild<QDialog*>("formatSettingsDialog");
+                if(!dialog) return;
+                if(jpeg) {
+                    auto* quality=dialog->findChild<QSpinBox*>("preferenceQuality");
+                    if(quality) { quality->setValue(value); ok=true; }
+                } else {
+                    auto* compression=dialog->findChild<QComboBox*>("tiffCompression");
+                    if(compression) { compression->setCurrentIndex(value); ok=true; }
+                }
+                if(accept) dialog->accept(); else dialog->reject();
+            });
+            gear->click();
+            require(ok && previewRequests==before && !isPreview() && color->isEnabled(),"Format popup or preview interlock");
+        };
+        editFormat(false,70,true);
+        require(QSettings().value("quality").toInt()==95,"JPEG cancel persisted");
+        editFormat(true,80,true);
+        require(QSettings().value("quality").toInt()==80,"JPEG setting not persisted");
+        if(format->findData("tif")>=0) {
+            format->setCurrentIndex(format->findData("tif"));
+            require(gear->isEnabled(),"TIFF settings unavailable");
+            editFormat(false,0,false);
+            require(QSettings().value("tiffCompression").toInt()==1,"TIFF cancel persisted");
+            editFormat(true,0,false);
+            require(QSettings().value("tiffCompression").toInt()==0,"TIFF setting not persisted");
+        }
+        format->setCurrentIndex(format->findData("png"));
+        require(!gear->isEnabled(),"PNG settings enabled");
+        confirmed=false;
+        QTimer::singleShot(0,&window,[&]{
+            auto* dialog=window.findChild<QMessageBox*>("confirmOverwrite");
+            if(dialog) { confirmed=true; dialog->button(QMessageBox::Yes)->click(); }
+        });
+        gray->click(); until([&]{return color->isEnabled();},"Approved overwrite failed");
+        require(confirmed && QImage(path).format()==QImage::Format_Grayscale8 &&
+                QDir(output).entryList(QDir::Files)==QStringList{"W1a.png"},"Approved literal replacement");
+        numbering->setChecked(true);
+        require(QSettings().value("automaticNumbering").toBool() &&
+                qobject_cast<QStandardItemModel*>(rotation->model())->item(4)->isEnabled(),"Numbering not restored");
+        color->click(); until([&]{return color->isEnabled() && QFileInfo::exists(QDir(output).filePath("W1a0001.png"));},"Numbering after literal mode");
+        std::cout<<"Output settings and literal names passed\n";
     } else if(app.arguments().contains("--legacy-tone") || app.arguments().contains("--persisted-tone")) {
         const bool legacy=app.arguments().contains("--legacy-tone");
         QSettings settings;
@@ -784,7 +855,7 @@ int main(int argc,char** argv) try {
                 settings.value("gray/brightness").toInt()==(legacy?0:-10) &&
                 settings.value("gray/contrast").toInt()==(legacy?0:20),"Tone migration or persistence");
         require(settings.value("threshold").toInt()==111 && !settings.value("adaptiveThreshold").toBool() &&
-                settings.value("digits").toInt()==6 && settings.value("rotation").toInt()==4 &&
+                !settings.contains("digits") && settings.value("automaticNumbering").toBool() && settings.value("rotation").toInt()==4 &&
                 settings.value("folder").toString()==output && selectedCrop()==QRectF(1,2,30,40),"Migration changed unrelated settings");
         require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Migration or startup preview consumed a page number");
         std::cout<<"Tone migration or versioned preferences passed\n";
@@ -806,7 +877,7 @@ int main(int argc,char** argv) try {
             auto* manualRadio=dialog->findChild<QRadioButton*>("preferenceThresholdManual");
             auto* field=dialog->findChild<QSpinBox*>("preferenceThreshold");
             if(categories && autoRadio && manualRadio && field) {
-                categories->setCurrentRow(3);
+                categories->setCurrentRow(2);
                 adaptiveSupported=autoRadio->isEnabled();
                 const bool automatic=adaptiveSupported && automaticPreference;
                 ok=field->value()==expected && field->isEnabled()!=automatic &&
@@ -841,7 +912,7 @@ int main(int argc,char** argv) try {
         }
         // Preferences acquire a source once; subsequent edits are transactional.
         bool matchingCancelIcon=false, navigationOk=false;
-        auto editPreferences=[&](bool accept,int digits,int quality,int threshold,bool restore=false){
+        auto editPreferences=[&](bool accept,int threshold,bool restore=false){
             matchingCancelIcon=false;
             navigationOk=false;
             openPreferences([&](QDialog* dialog){
@@ -855,27 +926,25 @@ int main(int argc,char** argv) try {
                 }
                 auto* categories=dialog->findChild<QListWidget*>("preferenceCategories");
                 auto* pages=dialog->findChild<QStackedWidget*>("preferencePages");
-                auto* digitsBox=dialog->findChild<QSpinBox*>("preferenceDigits");
-                auto* qualityBox=dialog->findChild<QSpinBox*>("preferenceQuality");
                 auto* thresholdBox=dialog->findChild<QSpinBox*>("preferenceThreshold");
                 auto* autoRadio=dialog->findChild<QRadioButton*>("preferenceThresholdAutomatic");
                 auto* manualRadio=dialog->findChild<QRadioButton*>("preferenceThresholdManual");
                 auto* slider=dialog->findChild<QSlider*>("preferenceThresholdSlider");
-                if(!categories || !pages || !digitsBox || !qualityBox || !thresholdBox || !autoRadio || !manualRadio || !slider || !buttons ||
-                   categories->count()!=4 || pages->count()!=4) {
+                if(!categories || !pages || !thresholdBox || !autoRadio || !manualRadio || !slider || !buttons ||
+                   categories->count()!=3 || pages->count()!=3) {
                     dialog->reject();
                     return;
                 }
                 bool ok=dialog->windowTitle()=="Settings" && categories->currentRow()==0 && pages->currentIndex()==0 &&
-                    categories->item(0)->text()=="General" && categories->item(1)->text()=="Color" &&
-                    categories->item(2)->text()=="Grayscale" && categories->item(3)->text()=="Black and white" &&
+                    categories->item(0)->text()=="Color" && categories->item(1)->text()=="Grayscale" &&
+                    categories->item(2)->text()=="Black and white" &&
                     !categories->item(0)->icon().pixmap(20,20).isNull() &&
                     !categories->item(1)->icon().pixmap(20,20).isNull() &&
-                    digitsBox->isVisible() && qualityBox->isVisible() && !thresholdBox->isVisible();
+                    !dialog->findChild<QSpinBox*>("preferenceDigits") && !dialog->findChild<QSpinBox*>("preferenceQuality") && !thresholdBox->isVisible();
                 for(auto* panel:pages->findChildren<QGroupBox*>())
                     ok=ok && panel->title().isEmpty();
                 // Check the actual layout at its minimum size, not only the
-                // requested spacing: all four pages share the field column.
+                // requested spacing: all three pages share the field column.
                 const QSize normalSize=dialog->size();
                 dialog->resize(dialog->minimumSizeHint());
                 int fieldX=-1;
@@ -902,11 +971,9 @@ int main(int argc,char** argv) try {
                 ok=ok && modeLabel && modeLabel->text()=="Threshold mode";
                 dialog->resize(normalSize);
                 categories->setCurrentRow(0);
-                digitsBox->setValue(digits);
-                qualityBox->setValue(quality);
                 QTest::mouseClick(categories->viewport(),Qt::LeftButton,Qt::NoModifier,
-                                  categories->visualItemRect(categories->item(3)).center());
-                ok=ok && pages->currentIndex()==3 && !digitsBox->isVisible() && thresholdBox->isVisible();
+                                  categories->visualItemRect(categories->item(2)).center());
+                ok=ok && pages->currentIndex()==2 && thresholdBox->isVisible();
                 adaptiveSupported=autoRadio->isEnabled();
                 const bool automatic=adaptiveSupported && QSettings().value("adaptiveThreshold").toBool();
                 ok=ok && (expectedAdaptive.isEmpty() || adaptiveSupported==(expectedAdaptive=="1")) &&
@@ -932,9 +999,9 @@ int main(int argc,char** argv) try {
                     ok=ok && manualRadio->isChecked() && !autoRadio->isChecked() && thresholdBox->isEnabled();
                 }
                 QTest::keyClick(categories,Qt::Key_Home);
-                ok=ok && pages->currentIndex()==0 && digitsBox->value()==digits && qualityBox->value()==quality;
+                ok=ok && pages->currentIndex()==0;
                 QTest::keyClick(categories,Qt::Key_End);
-                ok=ok && pages->currentIndex()==3 && thresholdBox->value()==threshold;
+                ok=ok && pages->currentIndex()==2 && thresholdBox->value()==threshold;
                 auto* colorGamma=dialog->findChild<QDoubleSpinBox*>("colorGamma");
                 auto* grayGamma=dialog->findChild<QDoubleSpinBox*>("grayGamma");
                 auto* saturation=dialog->findChild<QSpinBox*>("colorSaturation");
@@ -945,7 +1012,7 @@ int main(int argc,char** argv) try {
                     auto* adjusted=dialog->findChild<QLabel*>(name+"ToneAdjusted");
                     ok=ok && original && adjusted && !original->pixmap().isNull() && !adjusted->pixmap().isNull();
                 }
-                categories->setCurrentRow(1);
+                categories->setCurrentRow(0);
                 ok=ok && colorGamma->isVisible() && !grayGamma->isVisible();
                 auto* colorBrightness=dialog->findChild<QSpinBox*>("colorBrightness");
                 auto* colorContrast=dialog->findChild<QSpinBox*>("colorContrast");
@@ -963,16 +1030,16 @@ int main(int argc,char** argv) try {
                 }
                 colorGamma->setValue(1.75);
                 saturation->setValue(-25);
-                categories->setCurrentRow(2);
+                categories->setCurrentRow(1);
                 ok=ok && grayGamma->isVisible() && !saturation->isVisible();
                 grayGamma->setValue(2.0);
-                categories->setCurrentRow(1);
+                categories->setCurrentRow(0);
                 ok=ok && colorGamma->value()==1.75 && grayGamma->value()==2.0 && saturation->value()==-25;
                 if(restore) {
                     buttons->button(QDialogButtonBox::RestoreDefaults)->click();
                     ok=ok && colorGamma->value()==1.2 && grayGamma->value()==2.0 && saturation->value()==0 &&
                         colorBrightness->value()==15 && colorContrast->value()==35;
-                    ok=ok && digitsBox->value()==4 && qualityBox->value()==95 && thresholdBox->value()==129 && autoRadio->isChecked()==adaptiveSupported && manualRadio->isChecked()!=adaptiveSupported &&
+                    ok=ok && thresholdBox->value()==129 && autoRadio->isChecked()==adaptiveSupported && manualRadio->isChecked()!=adaptiveSupported &&
                         thresholdBox->isEnabled()!=adaptiveSupported;
                 }
                 navigationOk=ok;
@@ -983,28 +1050,28 @@ int main(int argc,char** argv) try {
         };
         require(QSettings().value("threshold").toInt()==129 && QSettings().value("adaptiveThreshold").toBool(),"New defaults incorrect");
         const auto persistedCrop=selectedCrop();
-        editPreferences(false,5,70,100);
+        editPreferences(false,100);
         require(previewRequests==1 && isPreview() && selectedCrop()==persistedCrop,
                 "Automatic Settings preview did not preserve crop or was not acquired once");
         const auto defaultPreview=imageView->grab().toImage();
         require(QSettings().value("adaptiveThreshold").toBool(),"Cancel changed method");
-        require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95,"Cancelled preferences changed settings");
+        require(!QSettings().contains("digits") && QSettings().value("quality").toInt()==95,"Cancelled preferences changed settings");
         require(QSettings().value("color/gamma").toInt()==120 && QSettings().value("gray/gamma").toInt()==200 && QSettings().value("color/brightness").toInt()==15 && QSettings().value("color/contrast").toInt()==35,"Cancelled tone settings changed");
-        editPreferences(true,5,80,110);
+        editPreferences(true,110);
         require(previewRequests==1 && selectedCrop()==persistedCrop && imageView->grab().toImage()!=defaultPreview,
                 "Accepted settings did not update the existing preview");
         const auto changedPreview=imageView->grab().toImage();
-        require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Preferences not committed");
+        require(!QSettings().contains("digits") && QSettings().value("quality").toInt()==95 && QSettings().value("threshold").toInt()==110,"Preferences not committed");
         require(QSettings().value("color/gamma").toInt()==175 && QSettings().value("gray/gamma").toInt()==200 && QSettings().value("color/saturation").toInt()==-25,"Tone settings not committed");
         require(QSettings().value("adaptiveThreshold").toBool()!=adaptiveSupported,"Manual choice not staged or fallback lost preference");
-        editPreferences(false,6,60,90,true);
+        editPreferences(false,90,true);
         require(previewRequests==1 && imageView->grab().toImage()==changedPreview,
                 "Cancelled settings changed the main preview");
         require(QSettings().value("adaptiveThreshold").toBool()!=adaptiveSupported,"Cancelled reset changed method");
-        require(QSettings().value("digits").toInt()==5 && QSettings().value("quality").toInt()==80 && QSettings().value("threshold").toInt()==110,"Cancelled restore changed settings");
+        require(!QSettings().contains("digits") && QSettings().value("quality").toInt()==95 && QSettings().value("threshold").toInt()==110,"Cancelled restore changed settings");
         require(QSettings().value("color/gamma").toInt()==175 && QSettings().value("gray/gamma").toInt()==200,"Cancelled restore changed tones");
-        editPreferences(true,6,60,90,true);
-        require(QSettings().value("digits").toInt()==4 && QSettings().value("quality").toInt()==95 && QSettings().value("threshold").toInt()==129 && QSettings().value("adaptiveThreshold").toBool(),"Restore defaults not committed");
+        editPreferences(true,90,true);
+        require(!QSettings().contains("digits") && QSettings().value("quality").toInt()==95 && QSettings().value("threshold").toInt()==129 && QSettings().value("adaptiveThreshold").toBool(),"Restore defaults not committed");
         require(QSettings().value("color/gamma").toInt()==120 && QSettings().value("gray/gamma").toInt()==200 && QSettings().value("color/brightness").toInt()==15 && QSettings().value("color/contrast").toInt()==35 && QSettings().value("color/saturation").toInt()==0,"Tone defaults not committed");
         require(previewRequests==1 && imageView->grab().toImage()==defaultPreview && selectedCrop()==persistedCrop &&
                 QDir(output).entryList(QDir::Files).isEmpty() && next()==1,
@@ -1262,9 +1329,9 @@ int main(int argc,char** argv) try {
                 texts.sort();
                 return texts==QStringList{"Adjusted","Original"};
             };
-            categories->setCurrentRow(2);
-            const bool grayComparisonOk=comparisonLabelsOk(grayOriginal) && !grayOriginal->pixmap().isNull() && !grayAdjusted->pixmap().isNull();
             categories->setCurrentRow(1);
+            const bool grayComparisonOk=comparisonLabelsOk(grayOriginal) && !grayOriginal->pixmap().isNull() && !grayAdjusted->pixmap().isNull();
+            categories->setCurrentRow(0);
             const auto source=original->pixmap().toImage();
             comparisonOk=grayComparisonOk && comparisonLabelsOk(original) && !source.isNull() && source==adjusted->pixmap().toImage();
             dialog->findChild<QDoubleSpinBox*>("colorGamma")->setValue(1.6);

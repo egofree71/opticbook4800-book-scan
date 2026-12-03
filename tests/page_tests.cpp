@@ -75,7 +75,7 @@ int main(int argc,char** argv) try {
     try { discoverNextNumber(dir.path(),"book_","bmp"); } catch(const std::invalid_argument&) { invalidFormat=true; }
     require(invalidFormat,"Unsupported format accepted");
     // The prepared destination also determines alternating rotation.
-    OutputSettings output{dir.path(),"book_","png",4};
+    OutputSettings output{dir.path(),"book_","png",true};
     const auto png=preparePage(output);
     output.format="jpg";
     const auto jpeg=preparePage(output);
@@ -98,7 +98,7 @@ int main(int argc,char** argv) try {
     output.format="jpg";
     require(preparePage(output).number==2 && discoverNextNumber(dir.path(),"book_","png")==4,
             "Deletion must affect only the corresponding format");
-    const auto path=pagePath(dir.path(),"scan_",4,43,"png"); require(path.endsWith("scan_0043.png"),"Filename");
+    const auto path=pagePath(dir.path(),"scan_",43,"png"); require(path.endsWith("scan_0043.png"),"Filename");
     QImage image(12,9,QImage::Format_RGB888); image.fill(Qt::red); image.setDotsPerMeterX(11811); image.setDotsPerMeterY(11811);
     savePage(image,path,"png",95); QImage loaded(path); require(!loaded.isNull() && loaded.pixelColor(0,0)==Qt::red,"Saved image incorrect");
     struct stat mode{};
@@ -134,7 +134,7 @@ int main(int argc,char** argv) try {
     rejected=false; try {removePage(path);} catch(const std::exception&) {rejected=true;}
     require(rejected && QFileInfo(path).isDir(),"Non-file target deleted");
     require(QDir().rmdir(path),"Clean non-file fixture");
-    rejected=false; try {pagePath(dir.path(),"../bad",4,1,"png");} catch(const std::exception&) {rejected=true;} require(rejected,"Unsafe prefix accepted");
+    rejected=false; try {pagePath(dir.path(),"../bad",1,"png");} catch(const std::exception&) {rejected=true;} require(rejected,"Unsafe prefix accepted");
     rejected=false; try {savePage(image,dir.path()+"/missing/test.png","png",95);} catch(const std::exception&) {rejected=true;} require(rejected,"Missing directory accepted");
     // Two writers contend for an unreserved name; no-replace publication
     // must commit exactly one complete image.
@@ -143,6 +143,32 @@ int main(int argc,char** argv) try {
     auto writeRace=[&]{try {savePage(image,race,"png",95); ++successes;} catch(const std::exception&) {}};
     std::thread a(writeRace),b(writeRace); a.join(); b.join();
     require(successes==1 && !QImage(race).isNull(),"Concurrent publication must have exactly one winner");
+    // Literal naming neither allocates a number nor applies alternating rotation.
+    OutputSettings literal{dir.path(),"W1a","png",false};
+    const auto named=preparePage(literal);
+    require(named.number==0 && named.path==dir.filePath("W1a.png"),"Literal output name");
+    require(rotationDegrees(Rotation::Even,0)==0 && rotationDegrees(Rotation::Odd,0)==0 &&
+            rotationDegrees(Rotation::Right,0)==90,"Literal rotation policy");
+    require(pagePath(dir.path(),"book_",10000,"png").endsWith("book_10000.png"),"Number width must grow");
+    savePage(gapImage,named.path,"png",95);
+    rejected=false; try {preparePage(literal);} catch(const std::exception&) {rejected=true;}
+    require(rejected && QImage(named.path).pixelColor(0,0)==Qt::red,"Unapproved overwrite accepted");
+    literal.overwrite=true;
+    require(preparePage(literal).path==named.path,"Approved replacement not prepared");
+    gapImage.fill(Qt::green);
+    replacePage(gapImage,named.path,"png",95);
+    require(QImage(named.path).pixelColor(0,0)==Qt::green,"Approved replacement failed");
+    literal.prefix="";
+    rejected=false; try {preparePage(literal);} catch(const std::exception&) {rejected=true;}
+    require(rejected,"Empty literal name accepted");
+    literal.prefix="blocked";
+    require(QDir().mkdir(dir.filePath("blocked.png")),"Literal directory fixture");
+    rejected=false; try {preparePage(literal);} catch(const std::exception&) {rejected=true;}
+    require(rejected,"Directory accepted for replacement");
+    literal.prefix="link";
+    require(::symlink("W1a.png",QFile::encodeName(dir.filePath("link.png")).constData())==0,"Literal symlink fixture");
+    rejected=false; try {preparePage(literal);} catch(const std::exception&) {rejected=true;}
+    require(rejected,"Symlink accepted for replacement");
     const auto formats=QImageWriter::supportedImageFormats();
     for(const auto& format:{QString("jpg"),QString("tif")}) {
         if(!formats.contains(format.toLatin1()) && !(format=="tif" && formats.contains("tiff"))) continue;
@@ -160,6 +186,12 @@ int main(int argc,char** argv) try {
         savePage(uniform, target, "tif", 95);
         require(QFileInfo(target).size() < uniform.sizeInBytes() / 4, "TIFF compression inactive");
         require(QImage(target).pixelColor(0,0) == Qt::white, "Compressed TIFF pixels");
+        const auto plain=dir.filePath("uncompressed.tif");
+        savePage(uniform,plain,"tif",95,0);
+        require(QFileInfo(plain).size()>=uniform.sizeInBytes(),"Uncompressed TIFF size");
+        require(QImage(plain).convertToFormat(uniform.format())==uniform,"Uncompressed TIFF pixels");
+        replacePage(uniform,plain,"tif",95,1);
+        require(QFileInfo(plain).size()<uniform.sizeInBytes()/4,"TIFF replacement compression");
     }
     std::cout<<"Page tests passed\n";
 } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }

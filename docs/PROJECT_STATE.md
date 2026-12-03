@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 3 December 2026 — version 0.1.40.** Read this first;
+**Current as of 3 December 2026 — version 0.1.41.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -68,7 +68,7 @@ until backend release. See the architecture document for thread contracts.
   or separate Full area button. Crop survives scans and restarts.
 - Default 300 dpi per mode; editable integer 100–1200 dpi. Presets: 100,
   200, 300, 400, 600. The Settings dialog uses an icon category list and stacked pages:
-  General (number width and JPEG quality), Color, Grayscale and Black
+  Color, Grayscale and Black
   and white (Automatic and Manual radio buttons, with a linked slider and
   numeric field). All Settings forms use a shared label width based on the
   actual text and font, single-line labels and 16 logical pixels of spacing. Automatic is preferred on supported drivers; older compatible
@@ -92,7 +92,7 @@ until backend release. See the architecture document for thread contracts.
   uses a small sample of the raw preview and current selection, with grayscale
   approximated by the green channel. Only Original and Adjusted captions appear
   with a sample; the acquisition hint remains without one. There is no separate
-  Settings Preview button. Edits and global Restore Defaults remain staged
+  Settings Preview button. Edits and image Restore Defaults remain staged
   until OK, which refreshes a displayed preview from its raw source, not a
   saved page. Settings and geometry persist via QSettings. No acquisition while
   changing settings.
@@ -102,19 +102,29 @@ until backend release. See the architecture document for thread contracts.
   and TIFF have independent sequences (jpg/jpeg and tif/tiff are equivalent).
   Switching back resumes the corresponding sequence. No manual number field;
   fill gaps in ascending order, including external deletions between scans.
-  Never overwrite a file on acquisition. Retry keeps the prepared path.
+  Automatic numbering is enabled by default, with a fixed minimum of four
+  digits. Disable it to use a literal filename (extension supplied by format),
+  with explicit confirmation before replacing an existing regular file.
+  Numbered acquisitions never overwrite a file. Retry keeps the prepared path
+  and replacement approval.
   Rotation parity follows that number, including across restarts; the policy is
-  persisted. Modes are none, ±90°, 180° odd/even.
+  persisted. Modes are none, ±90°, 180° odd/even. Disabling numbering disables
+  odd/even rotation and resets an alternating choice to None.
 - Each successful page is displayed and saved automatically. Manual 90°
   rotation uses cached pixels and atomically replaces only the eligible
   last saved page when that page is displayed. Delete permanently removes
   the last eligible file from this session (including when a preview is
   displayed), clears the display and preserves the crop. It targets the last
   acquisition, not the highest number. The next scan reuses the lowest gap.
-  Output folder/prefix/format/digit changes invalidate the target. External
+  Output folder/prefix/format/numbering changes invalidate the target. External
   deletion between scans is supported; external replacement/editing of the
   eligible last page is unsupported.
-- PNG default, JPEG and optional TIFF (LZW). Atomic no-replace publication
+- PNG default, JPEG and optional TIFF. The gear beside Format opens a modal
+  for JPEG quality (95% default) or TIFF compression (None or LZW, default LZW)
+  independently of preview. PNG has no settings. Accepted encoder settings
+  persist; Cancel and image Restore Defaults leave them unchanged. Save retries
+  and rotation retain the encoding snapshot. Settings navigation uses #B9DCFC.
+  Atomic no-replace publication
   via renameat2 or hard link; directory sync failure after commit is a warning.
   Preserve permission policy. Save failure retains pixels for retry or
   discard; no further scans until resolved. Discard restores the last saved
@@ -132,6 +142,12 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.41: output preferences moved out of the image Settings dialog; literal
+  names and explicit overwrite confirmation added. Tests updated and new
+  isolated output-settings scenario added. CMake configuration attempted,
+  blocked by absent Qt6 development package; build, CTest and visual checks
+  pending on Linux Mint. No backend changes or physical tests.
 
 - 0.1.40 Release build and all six CTest suites passed (43.05 s, current
   isolated simulation). The version adds the startup preview, crop preservation on every preview, and

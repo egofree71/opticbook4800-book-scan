@@ -38,21 +38,23 @@ public:
      */
     void scan(Request request, Rotation rotation, OutputSettings output, ToneSettings tone);
     /**
-     * @brief Publish a complete image without overwriting, then make it eligible.
+     * @brief Publish a complete image, replacing a literal destination only with explicit approval.
      * @param image Acquired and oriented pixels.
      * @param path Previously prepared destination, unchanged on retry.
      * @param format Encoder name (png, jpg or tif).
      * @param quality JPEG quality, 1–100.
+     * @param tiffCompression Original TIFF compression.
+     * @param overwrite Explicit approval for the prepared literal path.
      * Failed publication keeps the preceding eligible target.
      */
-    void save(QImage image, QString path, QString format, int quality);
+    void save(QImage image, QString path, QString format, int quality, int tiffCompression, bool overwrite);
     /** Remove the last eligible published page by its recorded path. */
     void remove();
     /**
      * @brief Atomically update the eligible file from the cached image.
      * @param image Current in-memory pixels, not decoded disk contents.
      * @param degrees Supported values: -90 (left), 90 (right), 180.
-     * Original path, encoder, quality and page number are unchanged.
+     * Original path, encoder, compression, quality and page number are unchanged.
      */
     void rotateSaved(QImage image, int degrees);
     /// Direct cross-thread call before queueing a new acquisition.
@@ -92,7 +94,7 @@ private:
     std::atomic<bool> progressPending_{false}; ///< At most one queued display snapshot.
     struct LastPage {
         QString path, format;
-        int quality;
+        int quality, tiffCompression;
     };
     std::optional<LastPage> lastPage_; ///< Only target of explicit removal or replacement.
 };

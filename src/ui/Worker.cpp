@@ -84,12 +84,14 @@ void Worker::publishProgress(LiveImage& live, QElapsedTimer& refresh,
     QImage snapshot = degrees ? live.image().transformed(QTransform().rotate(degrees)) : live.image();
     emit scanProgress(std::move(snapshot), std::min(99, rows * 100 / frame.height));
 }
-void Worker::save(QImage image, QString path, QString format, int quality) {
+void Worker::save(QImage image, QString path, QString format, int quality, int tiffCompression, bool overwrite) {
     try {
-        const bool directorySynced = savePage(image, path, format, quality);
+        const bool directorySynced = overwrite
+            ? replacePage(image, path, format, quality, tiffCompression)
+            : savePage(image, path, format, quality, tiffCompression);
         // A failed directory sync is post-commit, so keep the new target and
         // warn rather than making the GUI retry an already published page.
-        lastPage_ = LastPage{path, format, quality};
+        lastPage_ = LastPage{path, format, quality, tiffCompression};
         if (!directorySynced)
             emit publicationWarning(tr("Page saved, but the directory could not be synchronized. Check the storage before continuing."));
         emit saved({});
@@ -109,7 +111,7 @@ void Worker::rotateSaved(QImage image, int degrees) {
         // Rotate the in-memory acquisition, not the decoded JPEG on disk.
         rotateImage(image, degrees);
         auto& page = *lastPage_;
-        if (!replacePage(image, page.path, page.format, page.quality))
+        if (!replacePage(image, page.path, page.format, page.quality, page.tiffCompression))
             emit publicationWarning(tr("Page rotated, but the directory could not be synchronized. Check the storage before continuing."));
         emit rotated(std::move(image), {});
     } catch (const std::exception& e) { emit rotated({}, QString::fromUtf8(e.what())); }

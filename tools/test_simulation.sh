@@ -45,7 +45,7 @@ done
 mkdir -m 700 "$work/startup-preview-fault"
 OPTICBOOK4800_SIM_STATE_DIR="$work/startup-preview-fault" OPTICBOOK4800_SIM_BUTTONS='' \
     OPTICBOOK4800_SIM_FAULT=main-disconnect:1 "$build/gui_smoke" --startup-preview-fault
-for scenario in legacy-threshold legacy-default-threshold persisted-manual persisted-automatic legacy-tone persisted-tone minimum-crop; do
+for scenario in legacy-threshold legacy-default-threshold persisted-manual persisted-automatic legacy-tone persisted-tone minimum-crop output-settings; do
     mkdir -m 700 "$work/$scenario"
     OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" "--$scenario"
 done

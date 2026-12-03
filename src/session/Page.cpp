@@ -41,7 +41,7 @@ QImage toImage(Frame frame) {
 int rotationDegrees(Rotation rotation, int number) {
     if (rotation == Rotation::Right) return 90;
     if (rotation == Rotation::Left) return -90;
-    if ((rotation == Rotation::Odd && number % 2) || (rotation == Rotation::Even && number % 2 == 0)) return 180;
+    if (number > 0 && ((rotation == Rotation::Odd && number % 2) || (rotation == Rotation::Even && number % 2 == 0))) return 180;
     return 0;
 }
 void rotatePage(QImage& image, Rotation rotation, int number) {
@@ -86,10 +86,10 @@ void rotate180(QImage& image) {
         }
     }
 }
-QString pagePath(const QString& folder, const QString& prefix, int digits, int number, const QString& format) {
-    if (folder.isEmpty() || prefix.contains('/') || prefix.contains('\\') || prefix.contains(QChar(0)) || digits<1 || digits>9 || number<1 || number>=999999999 ||
+QString pagePath(const QString& folder, const QString& prefix, int number, const QString& format) {
+    if (folder.isEmpty() || prefix.contains('/') || prefix.contains('\\') || prefix.contains(QChar(0)) || (number==0 && prefix.trimmed().isEmpty()) || number<0 || number>=999999999 ||
         (format!="png" && format!="jpg" && format!="tif")) throw std::invalid_argument("Invalid output settings");
-    return QDir(folder).absoluteFilePath(prefix+QString::number(number).rightJustified(digits,'0')+'.'+format);
+    return QDir(folder).absoluteFilePath(prefix+(number ? QString::number(number).rightJustified(4,'0') : QString())+'.'+format);
 }
 int discoverNextNumber(const QString& folder, const QString& prefix, const QString& format) {
     if (format != "png" && format != "jpg" && format != "tif")
@@ -129,10 +129,18 @@ int discoverNextNumber(const QString& folder, const QString& prefix, const QStri
 }
 PageDestination preparePage(const OutputSettings& output) {
     if (!QFileInfo(output.folder).isDir()) throw std::runtime_error("Destination folder does not exist");
-    const int next = discoverNextNumber(output.folder, output.prefix, output.format);
+    const int next = output.numbering ? discoverNextNumber(output.folder, output.prefix, output.format) : 0;
     if (next >= 999999998) throw std::runtime_error("Page number limit reached");
-    const auto path = pagePath(output.folder, output.prefix, output.digits, next, output.format);
-    if (QFileInfo::exists(path)) throw std::runtime_error("Destination file already exists; retry the scan");
+    const auto path = pagePath(output.folder, output.prefix, next, output.format);
+    const QFileInfo target(path);
+    if (target.exists() || target.isSymLink()) {
+        if (output.numbering || !output.overwrite)
+            throw std::runtime_error("Destination file already exists; retry the scan");
+        if (!target.isFile() || target.isSymLink())
+            throw std::runtime_error("Destination is not a regular file");
+    } else if (output.overwrite) {
+        throw std::runtime_error("Approved destination no longer exists; retry the scan");
+    }
     return {path, next};
 }
 namespace {
@@ -147,12 +155,12 @@ bool syncDirectory(const QString& path) {
     ::close(fd);
     return result == 0;
 }
-void encodePage(QTemporaryFile& temp, const QImage& image, const QString& format, int quality, mode_t mode) {
+void encodePage(QTemporaryFile& temp, const QImage& image, const QString& format, int quality, int tiffCompression, mode_t mode) {
     if (!temp.open()) throw std::runtime_error(temp.errorString().toStdString());
     QImageWriter writer(&temp, format.toLatin1());
     if (format == "jpg") writer.setQuality(quality);
     // Qt's TIFF plugin uses compression value 1 for lossless LZW.
-    if (format == "tif") writer.setCompression(1);
+    if (format == "tif") writer.setCompression(tiffCompression);
     if (!writer.write(image)) throw std::runtime_error(writer.errorString().toStdString());
     // QTemporaryFile starts private (0600); apply the intended final mode
     // before publication, while failures can still leave the target untouched.
@@ -183,10 +191,10 @@ void removePage(const QString& path) {
     if (::unlink(target.constData()) != 0)
         throw std::runtime_error(std::string("Cannot delete page: ") + std::strerror(errno));
 }
-bool savePage(const QImage& image, const QString& path, const QString& format, int quality) {
+bool savePage(const QImage& image, const QString& path, const QString& format, int quality, int tiffCompression) {
     if (QFile::exists(path)) throw std::runtime_error("Destination file already exists");
     QTemporaryFile temp(path+".partial.XXXXXX");
-    encodePage(temp, image, format, quality, newPageMode);
+    encodePage(temp, image, format, quality, tiffCompression, newPageMode);
     // Atomic no-replace publication also works on filesystems without hard links
     // when renameat2 is supported. Never fall back to an overwriting rename.
     const auto source = QFile::encodeName(temp.fileName());
@@ -204,17 +212,17 @@ bool savePage(const QImage& image, const QString& path, const QString& format, i
     if (::unlink(source.constData()) == 0) temp.setAutoRemove(false);
     return syncDirectory(path);
 }
-bool replacePage(const QImage& image, const QString& path, const QString& format, int quality) {
+bool replacePage(const QImage& image, const QString& path, const QString& format, int quality, int tiffCompression) {
     const auto target = QFile::encodeName(path);
     const auto mode = regularFileMode(target);
     QTemporaryFile temp(path+".partial.XXXXXX");
-    encodePage(temp, image, format, quality, mode);
-    // The scanning session owns this path. Keep the original readable until
+    encodePage(temp, image, format, quality, tiffCompression, mode);
+    // The caller has authorized this path. Keep the original readable until
     // a complete replacement is ready; do not recreate a missing target.
     regularFileMode(target);
     const auto source=QFile::encodeName(temp.fileName());
     if (::rename(source.constData(),target.constData()) != 0)
-        throw std::runtime_error(std::string("Cannot replace rotated page: ")+std::strerror(errno));
+        throw std::runtime_error(std::string("Cannot replace page: ")+std::strerror(errno));
     temp.setAutoRemove(false);
     return syncDirectory(path);
 }
