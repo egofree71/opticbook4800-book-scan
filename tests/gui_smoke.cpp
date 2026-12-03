@@ -119,6 +119,14 @@ int main(int argc,char** argv) try {
             !args.contains("--progressive") && !args.contains("--progressive-fault") &&
             !args.contains("--progressive-quarter"))
             settings.setValue("crop",QRectF(1,2,30,40));
+        if(args.contains("--progressive")) {
+            // White received pixels make the preview correction observable before EOF.
+            settings.setValue("tone/version",2);
+            settings.setValue("color/gamma",100);
+            settings.setValue("color/brightness",100);
+            settings.setValue("color/contrast",0);
+            settings.setValue("color/saturation",0);
+        }
         if(args.contains("--minimum-crop")) settings.setValue("crop",QRectF(210,290,2,3));
         settings.setValue("rotation",4);
         settings.setValue("next",99);
@@ -504,6 +512,14 @@ int main(int argc,char** argv) try {
         require(QFile::remove(gate),"Reset preview gate");
         preview->click();
         until([&]{return info->text().endsWith('%');},"Preview not progressive");
+        if (!quarter) {
+            const auto live=view->grab().toImage();
+            const double scale=std::min(double(view->width()-8)/850,(view->height()-8)/1170.0);
+            const int y=qRound((view->height()-1170*scale)/2)+2;
+            const int center=view->width()/2;
+            for(int x=center-20;x<=center+20;++x)
+                require(live.pixelColor(x,y)==QColor(Qt::white),"Preview pixels not corrected before EOF");
+        }
         release();
         until([&]{return color->isEnabled();},"Preview did not finish");
         require(spinnerIdle() && isPreview() && next()==2,"Preview consumed a number or lost crop view");
@@ -611,6 +627,29 @@ int main(int argc,char** argv) try {
         color->click();
         until([&]{return next()==2 && color->isEnabled();}, "Immediate restart after cancellation failed");
         std::cout << "In-flight cancellation, interlock and restart passed\n";
+    } else if(app.arguments().contains("--settings-preview-close")) {
+        // Closing during a Settings-triggered preview cancels it, waits for
+        // backend release and shuts down without opening the deferred dialog.
+        const auto cropBefore=selectedCrop();
+        bool dialogSeen=false;
+        QTimer watch;
+        watch.setInterval(5);
+        QObject::connect(&watch,&QTimer::timeout,&window,[&]{
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if(dialog && dialog->windowTitle()=="Settings") { dialogSeen=true; dialog->reject(); }
+        });
+        watch.start();
+        preferences->click();
+        QTest::qWait(150);
+        require(cancel->isEnabled(),"Settings preview finished before close");
+        window.close();
+        until([&]{return !window.isVisible() && !exit.isEmpty();},"Close during Settings preview failed");
+        watch.stop();
+        require(!dialogSeen && exit.size()==1 && exit.at(0).at(0).toInt()==0 && next()==1 &&
+                QSettings().value("crop").toRectF()==cropBefore,
+                "Close during Settings preview opened Settings, failed or changed the crop");
+        std::cout<<"Close during Settings preview passed\n";
+        return 0;
     } else if(app.arguments().contains("--buttons")) {
         until([&]{return QFile::exists(file(1)) && QFile::exists(file(2)) && next()==4;},"Scripted scans not completed");
         // File removal can become visible before the queued GUI completion

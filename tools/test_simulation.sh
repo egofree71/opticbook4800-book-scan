@@ -47,6 +47,9 @@ OPTICBOOK4800_SIM_STATE_DIR="$work/settings-preview-cancel" OPTICBOOK4800_SIM_BU
 printf 'on' > "$work/settings-preview-power.flag"
 OPTICBOOK4800_SIM_STATE_DIR="$work/settings-preview-fault" OPTICBOOK4800_SIM_BUTTONS='' \
     OPTICBOOK4800_SIM_POWER_FILE="$work/settings-preview-power.flag" "$build/gui_smoke" --settings-preview-fault
+mkdir -m 700 "$work/settings-preview-close"
+OPTICBOOK4800_SIM_STATE_DIR="$work/settings-preview-close" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 "$build/gui_smoke" --settings-preview-close
 OPTICBOOK4800_SIM_STATE_DIR="$work/buttons" "$build/gui_smoke" --buttons
 OPTICBOOK4800_SIM_STATE_DIR="$work/cancel" OPTICBOOK4800_SIM_BUTTONS='' \
     OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 "$build/gui_smoke" --cancel-inflight

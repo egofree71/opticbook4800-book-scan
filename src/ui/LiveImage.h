@@ -3,6 +3,7 @@
 #include <QImage>
 
 namespace book {
+class ToneCurve;
 /**
  * @brief Build a bounded display-only image from completed acquisition rows.
  * Worker-thread only; samples pixels without copying the full frame. Unreceived
@@ -11,7 +12,8 @@ namespace book {
 class LiveImage {
 public:
     /// Consume completed rows [0, rows); frame geometry is fixed for this acquisition.
-    void append(const Frame& frame, int rows);
+    /// Optional RGB curve corrects sampled Color pixels without changing the source or placeholder.
+    void append(const Frame& frame, int rows, const ToneCurve* colorCurve=nullptr);
     const QImage& image() const { return image_; }
 private:
     QImage image_;

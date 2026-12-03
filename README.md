@@ -134,9 +134,9 @@ Book Pavilion: Color gamma 1.20, brightness +15, contrast +35, saturation 0;
 Grayscale gamma 2.00, brightness 0, contrast 0. Gamma ranges from 0.01 to 4.00.
 For uncorrected output, select gamma 1.00 and all other adjustments 0. Existing
 pre-0.1.37 tonal preferences are reset silently once; other settings
-are preserved. Automatic levels and smoothing are not applied. During preview
-acquisition the main window displays incoming uncorrected pixels; on completion
-it displays the preview with committed Color adjustments. Settings reuses the
+are preserved. Automatic levels and smoothing are not applied. The main preview
+shows committed Color adjustments progressively, including the completed image.
+Unreceived rows retain the neutral placeholder. Settings reuses the
 uncorrected source and selected area (green-channel approximation for grayscale).
 Only the currently displayed platen preview is reusable. When a saved page
 or an empty view is displayed, opening Settings acquires a fresh full-platen
@@ -147,6 +147,8 @@ and any error acknowledgment. There is no separate Settings Preview button.
 Edits update only the Adjusted comparison; OK commits them and refreshes a
 currently displayed main-window preview without scanning again. Cancel leaves
 committed adjustments unchanged. Previously saved pages are not reprocessed.
+Opening Settings after a saved page replaces its view with a preview on success;
+manual rotation of that page is then unavailable, but Delete remains available.
 See [project state](docs/PROJECT_STATE.md), [requirements](docs/REQUIREMENTS.md),
 [architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md)
 for current behavior, validation and known limits. Git records the release history.

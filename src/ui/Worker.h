@@ -87,7 +87,7 @@ signals:
 private:
     /// Sample complete rows and publish at most one snapshot every 100 ms.
     void publishProgress(LiveImage& live, QElapsedTimer& refresh,
-                         const Frame& frame, int rows, int degrees);
+                         const Frame& frame, int rows, int degrees, const ToneCurve* previewCurve);
     Scanner scanner_;
     std::atomic<bool> progressPending_{false}; ///< At most one queued display snapshot.
     struct LastPage {

@@ -1055,14 +1055,22 @@ void MainWindow::showPage() {
     updateControls();
 }
 void MainWindow::finishOrClose() {
-    updateControls();
     // A close request may arrive during acquisition, file work or a modal
     // event loop. Resume shutdown only after the outstanding operation settles.
     if(!closing_ && !modalOpen_ && state_==State::Ready && settingsAfterPreview_) {
         settingsAfterPreview_=false;
-        showPreferences();
+        // Reserve the modal interlock until the queued opening. Do not run
+        // a nested event loop inside a worker or error-dialog signal handler.
+        modalOpen_=true;
+        updateControls();
+        QTimer::singleShot(0,this,[this]{
+            modalOpen_=false;
+            if(closing_) finishOrClose();
+            else showPreferences();
+        });
         return;
     }
+    updateControls();
     if(!closing_ || shutdownStarted_ || modalOpen_) return;
     settingsAfterPreview_=false;
     if(state_==State::SaveFailed) {

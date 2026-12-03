@@ -2,10 +2,11 @@
  * @brief Incremental, bounded-resolution display sampling, independent of SANE I/O.
  */
 #include "LiveImage.h"
+#include "Tone.h"
 #include <algorithm>
 
 namespace book {
-void LiveImage::append(const Frame& frame, int rows) {
+void LiveImage::append(const Frame& frame, int rows, const ToneCurve* colorCurve) {
     if (!initialized_) {
         initialized_=true;
         // Preserve the aspect ratio; display memory is bounded even at 1200 dpi.
@@ -23,8 +24,11 @@ void LiveImage::append(const Frame& frame, int rows) {
         auto* target=reinterpret_cast<QRgb*>(image_.scanLine(nextRow_));
         for (int x=0; x<image_.width(); ++x) {
             const int sx=x*frame.width/image_.width();
-            if (frame.mode==Mode::Color) target[x]=qRgb(source[3*sx],source[3*sx+1],source[3*sx+2]);
-            else {
+            if (frame.mode==Mode::Color) {
+                unsigned char rgb[]{source[3*sx],source[3*sx+1],source[3*sx+2]};
+                if (colorCurve) colorCurve->applyRow(rgb,1);
+                target[x]=qRgb(rgb[0],rgb[1],rgb[2]);
+            } else {
                 int gray;
                 if (frame.mode == Mode::Gray) {
                     gray = source[sx];

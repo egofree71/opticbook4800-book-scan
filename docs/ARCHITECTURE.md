@@ -156,9 +156,10 @@ Progress is based on delivered rows (0–99% before EOF), not carriage position.
 Alternating 180° rotation swaps pixels in place; 90° rotation can allocate
 another image. ImageView holds the displayed image. MainWindow retains the original RGB8
 full-platen preview while displayed (100 dpi, approximately 3 MB of pixels).
-Progressive preview
-pixels remain raw; a separate corrected image is generated with the committed
-Color ToneCurve on completion. Settings uses the same immutable source,
+For progressive preview, the worker applies the committed Color ToneCurve only
+to sampled display pixels, leaving the raw frame and the unreceived-row placeholder
+unchanged. A separate corrected image is generated from the raw frame on completion.
+Settings uses the same immutable source,
 sampling the current crop at at most 200 × 220 pixels for each comparison;
 for grayscale the green channel approximates the hardware grayscale. These
 small samples and the bounded 100-dpi preview correction run on the GUI thread.

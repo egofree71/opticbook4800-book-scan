@@ -172,8 +172,9 @@ Settings never uses that earlier sample. The modal dialog
 opens only after backend release. Cancel or recoverable failure (after error
 acknowledgment) still permits editing preferences without a comparison sample;
 closing the application takes precedence. The displayed preview source remains immutable
-and is shared by both Color and Grayscale comparisons. The main window shows
-raw progressive pixels and applies committed Color adjustments at completion.
+and is shared by both Color and Grayscale comparisons. In 0.1.38 the main window
+showed raw progressive pixels and applied committed Color adjustments at completion;
+0.1.39 now corrects received display pixels progressively (see below).
 Accepting Settings refreshes only a displayed preview, never a saved page.
 If a fresh automatic preview is interrupted, the saved page remains displayed
 and Settings opens without a stale comparison sample.
@@ -214,12 +215,40 @@ movement and expansion at two fitted viewport sizes. The SANE smoke test
 accepts the minimum and rejects undersized requests on either axis. The GUI
 integration test restores an undersized crop near the far platen edge, saves
 a minimum-size grayscale image and verifies the explicit full-area reset.
+A press in the outer margin of the rectangle resizes the nearest edge and
+never moves the selection, including at minimum size on small previews.
+Closing during a Settings-triggered preview cancels it, waits for backend
+release and exits without opening the deferred dialog or changing the crop.
 No physical scanner or legacy backend was retested for this change.
 
-Targeted GUI validation: resize each edge and a corner to the minimum,
-move the minimum rectangle, enlarge it again and verify a saved 300-dpi
-scan. SANE fixed-point geometry and pixel rounding can yield 149 rather
+The owner confirmed the targeted minimum-crop GUI and scan validation on
+Linux Mint. SANE fixed-point geometry and pixel rounding can yield 149 rather
 than 150 pixels for an exact half-inch crop.
+
+### Follow-up audit (0.1.39)
+
+The independent audit of commit `b7d9938` found no critical or major issues.
+Its Release and ASan/UBSan builds passed all six suites (leak detection disabled
+for Qt). The outer-margin hit test and close-during-Settings-preview regression
+were integrated. Deferred Settings opening now runs through the GUI event queue
+with the modal interlock held until opening; shutdown remains higher priority.
+The worker applies committed Color adjustments to sampled preview pixels only,
+leaving the raw acquisition and neutral unreceived rows untouched. The completed
+preview and Settings comparisons still derive from the raw frame. The tests
+cover corrected partial snapshots, source and placeholder preservation, and the
+progressive GUI display before EOF. Opening Settings after a final page replaces
+its view on successful preview; manual rotation then becomes unavailable, while
+Delete remains available. No driver change.
+
+The follow-up Release build passed all six CTest suites (34.41 s, Debian 13,
+GCC 14.2, Qt 6.8.2, libsane 1.2.1, isolated `adaptive-threshold-exact`
+simulation). A synthetic 850 × 1170 RGB preview sampled row by row took
+about 8 ms with saturation 0 and 49–51 ms with saturation +50/+100 in a
+standalone optimized benchmark; these are total sampling and correction times,
+not physical acquisition timings. No extra full-frame copy is required.
+The original audit's sanitizer results apply to the audited revision; the
+follow-up was not rerun under sanitizers or on hardware. Check the outer
+margin and progressive display on Linux Mint before closing the follow-up.
 
 ## Earlier validation
 

@@ -83,8 +83,8 @@ until backend release. See the architecture document for thread contracts.
   brightness and contrast 0). Gamma spans 0.01–4.00. Neutral values remain
   an exact identity. Legacy tonal preferences reset silently once;
   other preferences are preserved. Binary output is unchanged. The main preview
-  displays raw progressive pixels and applies committed Color corrections on
-  completion. Opening Settings when no platen preview is displayed acquires a
+  displays committed Color corrections progressively and on completion, without
+  modifying its raw source. Opening Settings when no platen preview is displayed acquires a
   fresh preview in the main window (including after a final scan) and opens
   the dialog after backend release; cancellation or a
   recoverable error leaves Settings accessible without a sample. The comparison
@@ -135,7 +135,13 @@ until backend release. See the architecture document for thread contracts.
   isolated simulation). Both crop axes are bounded at 12.7 mm; tests cover
   edge/corner resizing and movement at two viewport sizes, stored-crop
   restoration, undersized request rejection and saving at the minimum.
-  Targeted physical GUI validation remains pending.
+  The owner confirmed the targeted physical GUI and small-crop scan validation.
+  The independent audit of commit `b7d9938` found no critical or major defects;
+  Release and ASan/UBSan passed (leak detection disabled). The follow-up integrates
+  outer-margin resize and close-during-Settings-preview tests, queued Settings
+  opening with modal interlock, and corrected progressive preview samples.
+  Follow-up Release: all six suites passed (34.41 s, current simulation).
+  Targeted GUI validation of the follow-up remains pending.
 
 - 0.1.38 Release build and all six CTest suites passed on 3 December 2026
   (30.59 s, current `adaptive-threshold-exact` simulation). Tests verify
@@ -340,10 +346,16 @@ required for this change.
 The shared preview workflow is complete, including the owner's targeted
 physical confirmation on Linux Mint.
 
-1. **Minimum crop dimensions (next: targeted GUI validation):** 0.1.39
-   enforces 12.7 mm per axis in the frontend. Verify edge/corner resizing,
-   movement of the minimum-size rectangle and a small saved crop on Linux
-   Mint. No backend change.
+1. **Resume a book-scanning session (next frontend feature):** after successful
+   scanner opening, acquire a platen preview automatically and display the
+   persisted crop. Preserve that crop on every new preview, explicit or
+   automatic; review the ergonomics of selecting the full platen. Retain
+   direct access to the three resolution controls. Verify alternating rotation
+   across restarts, including cancellation, save failure, deletion and the
+   actual next output number. Current rotation already follows file-number
+   parity and the selected policy is persisted; do not introduce a separate
+   toggle without evidence of a need. Preserve file publication and numbering
+   invariants. This is planned, not implemented. No backend change.
 2. **Partial acquisition:** study reducing physical carriage travel for a
    selected area in the backend. Validate HOME/return, cancellation and
    recovery as part of this change; preserve conservative motion admission.

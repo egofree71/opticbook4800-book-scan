@@ -65,7 +65,7 @@ void Worker::scan(Request request, Rotation rotation, OutputSettings output, Ton
         auto image = toImage(scanner_.acquire(request, [&](Frame& frame, int rows) {
             if (!request.preview && request.mode!=Mode::Binary)
                 curve.applyRow(frame.pixels.data()+size_t(rows-1)*frame.stride, frame.width);
-            publishProgress(live, refresh, frame, rows, degrees);
+            publishProgress(live, refresh, frame, rows, degrees, request.preview ? &curve : nullptr);
         }));
         rotateImage(image, degrees);
         emit acquired(std::move(image),{},false);
@@ -73,8 +73,9 @@ void Worker::scan(Request request, Rotation rotation, OutputSettings output, Ton
     catch (const std::exception& e) { emit acquired({},QString::fromUtf8(e.what()),false); }
 }
 void Worker::publishProgress(LiveImage& live, QElapsedTimer& refresh,
-                             const Frame& frame, int rows, int degrees) {
-    live.append(frame, rows);
+                             const Frame& frame, int rows, int degrees, const ToneCurve* previewCurve) {
+    // Correct only display samples for previews; Settings needs the raw frame.
+    live.append(frame, rows, previewCurve);
     if (live.image().isNull() || rows < std::min(8, frame.height) ||
         (refresh.isValid() && refresh.elapsed() < 100)) return;
     // Never queue an unbounded number of images or wait for the GUI.

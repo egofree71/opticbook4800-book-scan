@@ -3,6 +3,7 @@
  */
 #include "LiveImage.h"
 #include "Page.h"
+#include "Tone.h"
 #include <QTransform>
 #include <iostream>
 #include <stdexcept>
@@ -33,6 +34,32 @@ int main() try {
                 require(display.size()==oriented.size(),"Display orientation dimensions");
                 for (int y=0;y<display.height();++y) for(int x=0;x<display.width();++x)
                     require(display.pixel(x,y)==oriented.pixel(x,y),"Display and final orientation differ");
+            }
+        }
+    }
+    // Preview corrections affect completed samples only, with no changes to
+    // the raw frame, the neutral placeholder or an already published snapshot.
+    for (auto settings : {defaultToneSettings(true), ToneSettings{160,-20,50,50}}) {
+        Frame raw{2,3,8,100,Mode::Color,{13,42,85,100,150,200,9,9,
+                                         90,120,180,40,200,80,9,9,
+                                         10,30,70,220,120,180,9,9}};
+        const auto original=raw.pixels;
+        const ToneCurve curve(settings,true);
+        LiveImage corrected;
+        corrected.append(raw,1,&curve);
+        const auto snapshot=corrected.image();
+        require(snapshot.pixel(0,1)==qRgb(220,220,220),"Preview curve changed placeholder");
+        corrected.append(raw,3,&curve);
+        require(raw.pixels==original,"Preview curve changed raw frame");
+        require(snapshot.pixel(0,1)==qRgb(220,220,220),"Corrected preview snapshot changed");
+        for(int y=0;y<3;++y) {
+            auto expected=original;
+            curve.applyRow(expected.data()+y*raw.stride,raw.width);
+            for(int x=0;x<2;++x) {
+                const auto* p=expected.data()+y*raw.stride+3*x;
+                const auto pixel=qRgb(p[0],p[1],p[2]);
+                require(corrected.image().pixel(x,y)==pixel,"Progressive preview tone mismatch");
+                if(y==0) require(snapshot.pixel(x,y)==pixel,"First preview snapshot not corrected");
             }
         }
     }

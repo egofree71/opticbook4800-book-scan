@@ -172,11 +172,12 @@ void ImageView::mousePressEvent(QMouseEvent* e) {
     const auto c=screenCrop(); const auto p=e->position();
     if(!c.adjusted(-8,-8,8,8).contains(p)) return;
     // Keep a movable interior even when the fitted minimum rectangle is small.
+    // A press in the outer margin always grabs the nearest edge, never moves.
     const double hitX=std::min(7.0,c.width()/3), hitY=std::min(7.0,c.height()/3);
-    if(std::abs(p.x()-c.left())<=hitX) edges_|=1;
-    else if(std::abs(p.x()-c.right())<=hitX) edges_|=2;
-    if(std::abs(p.y()-c.top())<=hitY) edges_|=4;
-    else if(std::abs(p.y()-c.bottom())<=hitY) edges_|=8;
+    if(p.x()<=c.left()+hitX) edges_|=1;
+    else if(p.x()>=c.right()-hitX) edges_|=2;
+    if(p.y()<=c.top()+hitY) edges_|=4;
+    else if(p.y()>=c.bottom()-hitY) edges_|=8;
     dragging_=true; panning_=false;
 }
 void ImageView::mouseMoveEvent(QMouseEvent* e) {

@@ -171,6 +171,15 @@ int main(int argc,char** argv) try {
         const auto moved=edited;
         dragBetween(moved.bottomRight(),moved.bottomRight()+QPointF(30,30));
         require(edited.width()>40 && edited.height()>40 && edited.topLeft()==moved.topLeft(),"Minimum crop cannot expand");
+        // A press in the outer margin of a small rectangle resizes the nearest
+        // edge; it must never move the selection.
+        const double outside=std::min(6.0,12.7*scale*platen.width()/bounds.width()/3+1.5);
+        view.showImage(platen,true,bounds,minimum); edited=minimum;
+        const QPoint leftEdge=screen(QPointF(minimum.left(),minimum.center().y()));
+        QTest::mousePress(&view,Qt::LeftButton,Qt::NoModifier,leftEdge-QPoint(int(outside),0));
+        QTest::mouseMove(&view,leftEdge-QPoint(int(outside)+20,0));
+        QTest::mouseRelease(&view,Qt::LeftButton,Qt::NoModifier,leftEdge-QPoint(int(outside)+20,0));
+        require(near(edited.right(),minimum.right()) && edited.width()>minimum.width()+5,"Outer margin moved the selection");
     }
     view.showImage({},false,{},{}); visibility(false,false);
     std::cout<<"Image view scroll bars, bounds, acquisition restoration and preview passed\n";

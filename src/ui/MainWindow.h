@@ -17,7 +17,7 @@ class ActivitySpinner;
  * and file mutations are queued to its thread; only arm/cancel/progress acknowledgment are direct calls.
  * A pending unsaved page must be saved or explicitly discarded before reuse
  * of the scanner or shutdown. No operation queue; Settings can request a
- * single preview when no source is cached.
+ * single preview when no platen preview is displayed.
  */
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -139,7 +139,7 @@ private:
     QString previousInfo_; ///< Restore metadata if an operation is interrupted or fails.
     bool cancelRequested_=false; ///< Repeated until the acquisition result arrives.
     bool closing_=false; ///< Deferred close request; never abandons an unsaved page.
-    bool modalOpen_=false; ///< Interlock for dialogs that can process nested GUI events.
+    bool modalOpen_=false; ///< Interlock for active dialogs and deferred Settings opening.
     QString lastPollError_; ///< Suppress repeated identical polling errors until a successful poll.
     bool restoring_=false, shutdownStarted_=false, shutdownComplete_=false;
     QRectF bounds_, crop_; ///< Physical platen and selection in millimeters.

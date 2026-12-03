@@ -86,8 +86,8 @@ first-release requirements. Do not add a separate B&W brightness control.
   preferences silently once because their semantics changed; retain
   subsequent settings. No automatic levels or smoothing.
   Apply adjustments to final acquisitions before progressive display and saving,
-  never to binary output. Display the raw progressive full-platen preview, then
-  apply committed Color adjustments to the completed image. Keep its uncorrected
+  never to binary output. Apply committed Color adjustments to received pixels of
+  the progressive full-platen preview and to the completed image. Keep its uncorrected
   source in memory; Settings uses a small sample of that source and the current
   crop, with grayscale approximated by the green channel. Reuse only the
   currently displayed platen preview. If a saved page or empty view is displayed,
