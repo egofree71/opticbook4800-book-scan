@@ -125,20 +125,28 @@ until backend release. See the architecture document for thread contracts.
   issues, favorable to targeted physical validation. The audit checked 4,624,000
   transfer tables and all RGB colors at ten saturation settings, and passed
   the six suites under ASan/UBSan (leak detection disabled). Follow-up tests
-  address the two coverage findings (m1/m2); the uncorrected platen preview
-  (m3) remains a separate ergonomics decision. The follow-up Release build
+  address the two coverage findings (m1/m2). The uncorrected platen preview
+  (m3) is retained for framing, independently of the planned Settings preview. The follow-up Release build
   passed all six CTest suites (28.98 s) and 23 integration scenarios on
   each simulation backend; four clamping mutants were rejected. Updated
   tonal unit tests also passed ASan/UBSan (leak detection disabled).
-  Physical validation is still pending. See DEVELOPMENT.md.
+  Targeted physical validation on Linux Mint was completed on 3 December.
+  Seven saved images and the owner's confirmation cover the default color
+  and gray rendering, gamma endpoints, saturation at 600 dpi, adaptive B&W,
+  silent migration, retained preferences and responsive Settings previews.
+  The real default scans closely match the Book Pavilion reference cover
+  (median ΔE76 1.18 in color and median absolute ΔL* 0.42 in gray, after
+  registration and local averaging). No physical timing benchmark was recorded.
+  See DEVELOPMENT.md.
 
 - 0.1.37 Release build and all six CTest suites passed on 2 December 2026
   (29.32 s, Debian 13 / Qt 6.8.2). All 23 integration scenarios passed with
   each of the current and legacy simulation backends. The new LUT matched
   69,236 independent reference tables exactly, including selected extreme
   gamma settings. Permanent tests cover full gamma range monotonicity,
-  reference tables, saturation, migration and adjusted output. No physical
-  scanner or native Cinnamon visual validation was performed.
+  reference tables, saturation, migration and adjusted output. This initial
+  offline campaign did not use a physical scanner or native Cinnamon;
+  subsequent physical checks are recorded above.
 
 - 0.1.36 Release build and all six CTest suites passed on 2 December 2026
   (27.27 s, isolated simulation). All 21 integration scenarios also passed
@@ -300,20 +308,33 @@ selects the backend method (since 0.1.35). The backend retains manual as its own
 default; the application prefers automatic. No 1200 dpi physical adaptive test
 was required, and no B&W preview is implemented.
 
-1. **Tonal validation (next):** verify silent tonal preference migration, default
-   values, gamma endpoints and adjusted previews/final color and gray scans
-   on Linux Mint. No new hardware sequence or binary threshold is involved.
-2. **Preview ergonomics:** refine the Settings comparison and decide whether
-   to show a corrected platen preview while preserving the neutral sample.
-3. **Partial acquisition:** study reducing physical carriage travel for a
-   selected area in the backend; retain conservative HOME/return and
-   cancellation guarantees. No direct hardware control in the frontend.
-4. **Standby and wake-up:** study backend support and frontend coordination;
-   validate recovery and safe motion admission before release.
-5. **Release preparation:** review code and documentation, licenses, private
+Targeted tonal validation is complete; no further dedicated acquisitions are
+required for this change.
+
+1. **Independent Settings preview (next):** provide an explicit Preview action
+   in Settings for the Color and Grayscale comparisons, without requiring a
+   main-window preview. Share a dedicated uncorrected sample between the two
+   categories and recompute the adjusted comparison locally. Reuse the existing
+   serialized scanner workflow, with cancellation and error handling. The
+   Settings preview must not change the main-window image, crop, last saved
+   page, numbering or rotation state, nor save a page. Keep the main-window
+   platen preview uncorrected for framing: the final scan mode is not selected
+   until acquisition. This resolves m3 without adding a mode selector or a
+   corrected main-window preview. The dedicated Settings acquisition is not yet
+   implemented.
+2. **Partial acquisition:** study reducing physical carriage travel for a
+   selected area in the backend. Validate HOME/return, cancellation and
+   recovery as part of this change; preserve conservative motion admission.
+   No direct hardware control in the frontend.
+3. **Standby and wake-up:** study backend support and frontend coordination;
+   include targeted mechanical safety, recovery and safe motion admission
+   validation in this change.
+4. **Release preparation:** review code and documentation, licenses, private
    research exclusion, installation, representative distributions, memory
-   and workflow regressions. Mechanical safety remains a release gate.
-   Release need not wait for upstream acceptance.
+   and workflow regressions. Mechanical safety remains a release gate, with
+   validation integrated into the relevant backend changes rather than a
+   separate repetition of the earlier qualification campaign. Release need
+   not wait for upstream acceptance.
 
 Validate tonal adjustments on additional real pages during normal use.
 The default rendering is reference-compatible rather than a calibrated

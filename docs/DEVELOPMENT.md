@@ -93,7 +93,8 @@ mathematical model matched all 17,724,416 entries of 69,236 tables, including
 315 cases outside the previous gamma range. On a synthetic 300 dpi RGB
 page, application of the default LUT took about 10–14 ms and LUT plus
 saturation +50 took 0.27–0.35 s (three runs, shared test environment).
-No physical scanner or native Cinnamon visual validation was performed.
+This initial offline campaign did not use a physical scanner or native
+Cinnamon; subsequent physical validation is described below.
 
 The independent 0.1.37 audit (3 December 2026) found no critical or major
 issues. It compared 4,624,000 tonal tables with a high-precision reference
@@ -108,8 +109,10 @@ at 300 dpi against a neutral simulated acquisition transformed with the
 reference-tested ToneCurve (m2). Color and grayscale use distinct settings;
 format, geometry and non-identity are checked. These checks cover the
 application pipeline, not independent mathematical or physical accuracy.
-The uncorrected platen preview (m3) is intentional for now and remains a
-separate preview ergonomics decision. No production source or driver change.
+The uncorrected platen preview (m3) is retained for framing: the main window
+has no preselected final scan mode. Independent preview acquisition in Settings
+is a separate planned feature (see PROJECT_STATE.md).
+No production source or driver change.
 
 The follow-up Release build on 3 December 2026 (Debian 13, GCC 14.2,
 Qt 6.8.2, libsane 1.2.1) passed all six CTest suites (28.98 s) and all
@@ -118,7 +121,47 @@ The grayscale comparison checks 8,950,500 pixels per backend. Four
 independent mutations (upper gamma, saturation, lower brightness and lower
 contrast clamping) were rejected by the updated tonal tests. The updated
 tonal unit suite also passed ASan/UBSan with leak detection disabled.
-No new full sanitizer campaign or physical validation was performed.
+No new full sanitizer campaign was performed during this test-only follow-up.
+
+### Targeted physical validation — 3 December 2026
+
+The owner completed the 0.1.37 checks on Linux Mint using the real OpticBook
+4800. Seven original PNGs were supplied and inspected:
+
+| Acquisition | Resolution | Saved dimensions | Result |
+|---|---|---|---|
+| Color defaults | 300 dpi | 2550 × 3510 | 8-bit RGB, close to reference |
+| Grayscale defaults | 300 dpi | 2550 × 3510 | 8-bit gray, close to reference |
+| Gray gamma 0.01 | 300 dpi | 2550 × 3510 | Very dark, range 0–255 |
+| Gray gamma 4.00 | 300 dpi | 2550 × 3510 | Brightened, range 64–255 |
+| Color saturation 0 | 600 dpi | 5100 × 7020 | Complete RGB output |
+| Color saturation +50 | 600 dpi | 5100 × 7020 | Increased saturation, no evident artifacts |
+| Adaptive B&W | 300 dpi | 1696 × 2419 | Cropped, 1-bit black/white PNG, legible text |
+
+The default color and grayscale acquisitions were compared with the earlier
+Book Pavilion scans of the same cover. The scanner and cover had been moved
+between sessions. The recorded comparison used geometric registration, a
+5 × 5 local average within the cover and an assumed sRGB interpretation:
+
+| Metric | Color (ΔE76) | Grayscale (absolute ΔL*) |
+|---|---:|---:|
+| Median | 1.18 | 0.42 |
+| 95th percentile | 2.92 | 1.14 |
+
+This real-output comparison supports the expected reference-compatible
+rendering on the test cover, rather than exact pixel or colorimetric identity
+on all documents. The earlier simulated color result was ΔE76 median 0.99;
+the old tonal formula gave 13.1 on the reference cover. The physical
+comparison uses a separate acquisition and registration, so these are
+indicative comparisons, not identical-input error measurements.
+
+The owner also confirmed silent migration, the new defaults and preservation
+of unrelated preferences, responsive Settings comparisons, successful gamma
+endpoint acquisitions and no noticeable performance problem with saturation
++50 at 600 dpi. No instrumented physical timing or memory benchmark was
+recorded. The binary control scan showed no visible regression. The targeted
+physical validation of the tonal change is complete; no driver sequence was
+changed or mechanically requalified for this frontend-only work.
 
 ## Earlier validation
 
