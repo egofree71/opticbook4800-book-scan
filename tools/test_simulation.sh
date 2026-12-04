@@ -25,6 +25,7 @@ printf 'opticbook4800\n' > "$work/dll.conf"
 export SANE_CONFIG_DIR="$work"
 export LD_LIBRARY_PATH="$(dirname "$lib")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export QT_QPA_PLATFORM=offscreen
+export OPTICBOOK_TEST_STANDBY=1
 export OPTICBOOK4800_SIM_BUTTONS='8=color,16=gray,24=bw,32=delete'
 mkdir -m 700 "$work/scanner" "$work/gui" "$work/buttons" "$work/cancel" "$work/fault" "$work/power" "$work/close-scan" "$work/close-save"
 mkdir -m 700 "$work/startup-off" "$work/startup-no-backend" "$work/empty-config"
@@ -32,11 +33,15 @@ printf 'off' > "$work/startup-power.flag"
 OPTICBOOK4800_SIM_STATE_DIR="$work/startup-off" OPTICBOOK4800_SIM_BUTTONS='' \
     OPTICBOOK4800_SIM_POWER_FILE="$work/startup-power.flag" "$build/gui_smoke" --startup-failure
 mkdir -m 700 "$work/startup-wake" "$work/standby"
-OPTICBOOK4800_SIM_STATE_DIR="$work/startup-wake" OPTICBOOK4800_SIM_BUTTONS='' \
+OPTICBOOK4800_SIM_STATE_DIR="$work/startup-wake" OPTICBOOK4800_SIM_BUTTONS='1=color' \
     OPTICBOOK4800_SIM_POWER_FILE="$work/startup-power.flag" "$build/gui_smoke" --startup-wake
 printf 'on' > "$work/standby-power.flag"
 OPTICBOOK4800_SIM_STATE_DIR="$work/standby" OPTICBOOK4800_SIM_BUTTONS='' \
     OPTICBOOK4800_SIM_POWER_FILE="$work/standby-power.flag" "$build/gui_smoke" --standby-lifecycle
+for scenario in cold-direct standby-disarm-fault standby-legacy-cold; do
+    mkdir -m 700 "$work/$scenario"
+    OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" "--$scenario"
+done
 # No registered backend: use a separate configuration with an empty dll.conf.
 : > "$work/empty-config/dll.conf"
 SANE_CONFIG_DIR="$work/empty-config" OPTICBOOK4800_SIM_STATE_DIR="$work/startup-no-backend" \
@@ -44,14 +49,14 @@ SANE_CONFIG_DIR="$work/empty-config" OPTICBOOK4800_SIM_STATE_DIR="$work/startup-
 printf 'on 0' > "$work/scanner-power.flag"
 OPTICBOOK4800_SIM_STATE_DIR="$work/scanner" OPTICBOOK4800_SIM_POWER_FILE="$work/scanner-power.flag" "$build/scanner_smoke"
 OPTICBOOK4800_SIM_STATE_DIR="$work/gui" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke"
-for scenario in startup-cancel startup-close resume-session; do
+for scenario in manual-preview-cancel manual-preview-close resume-session; do
     mkdir -m 700 "$work/$scenario"
     OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' \
         OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 "$build/gui_smoke" "--$scenario"
 done
-mkdir -m 700 "$work/startup-preview-fault"
-OPTICBOOK4800_SIM_STATE_DIR="$work/startup-preview-fault" OPTICBOOK4800_SIM_BUTTONS='' \
-    OPTICBOOK4800_SIM_FAULT=main-disconnect:1 "$build/gui_smoke" --startup-preview-fault
+mkdir -m 700 "$work/manual-preview-fault"
+OPTICBOOK4800_SIM_STATE_DIR="$work/manual-preview-fault" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_FAULT=main-disconnect:1 "$build/gui_smoke" --manual-preview-fault
 for scenario in legacy-threshold legacy-default-threshold persisted-manual persisted-automatic legacy-tone persisted-tone minimum-crop output-settings; do
     mkdir -m 700 "$work/$scenario"
     OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" "--$scenario"

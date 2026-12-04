@@ -139,8 +139,6 @@ QToolBar#mainToolbar {
     border: none;
     border-bottom: 1px solid #cbd5df;
     spacing: 3px;
-    /* The icon itself has transparent artwork margins and button padding. */
-    padding: 3px 5px 3px 8px;
 }
 QToolBar#mainToolbar QToolButton {
     background: transparent;

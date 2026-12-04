@@ -28,6 +28,38 @@ the category list serving as the page heading.
 
 ## Firmware standby — 0.1.46 (4 December 2026)
 
+### Startup and standby — 0.1.48
+
+Opening displays a black 100-dpi-proportioned synthetic QImage, via the
+same ImageView selection/fit code. The raw preview is populated only by
+actual acquisition. Direct scans, manual preview, full-area selection
+and automatic real preview on Settings opening use existing paths.
+Crop edits and restoration are unchanged. Opening and changed attachment
+request explicit best-effort disarm before processing idle work; COLD
+arm is now supported by the matching backend. The old UNSUPPORTED notice
+remains for standby-audit and older backends without options are unchanged.
+The footer's left margin is 9 instead of 12 (4 + 9 = 13 logical pixels).
+The old toolbar padding compensation did not affect Fusion layout in the
+independent offscreen measurements; it is removed.
+
+Updated GUI simulation coverage: zero sane_start/preview at open, black
+platen geometry, edit/reopen/direct scan, cold close and wake/idle arm,
+stale wake event, explicit attachment disarm, nonmodal disarm failure and
+legacy COLD refusal. Former startup-preview fault and cancellation/close
+fixtures explicitly request a preview; no synthetic startup cancellation
+is needed to protect other first-acquisition fixtures. Settings failure,
+retry, tonal comparison and progressive failure restore the correct
+committed view. The matching backend's DEVELOPMENT.md contains a combined
+P1–P6 physical campaign; do not repeat the previous physical standby
+qualification. Qt6/CMake unavailable in this environment: compile and run
+all seven CTest suites on Mint before physical testing.
+The standalone C++17 Scanner adapter smoke passes with current,
+previous standby-audit (COLD arm refused) and legacy no-standby simulation
+backends. The fake-clock standby-policy test also passes. Check
+`./build/opticbook4800-scanner --version` reports 0.1.48 before testing.
+
+### Previous policy and tests (0.1.46)
+
 - Automatic with the matching backend; no preference or General page.
   Worker serializes standby actions with the existing scan, status and
   file work. `StandbyPolicy` uses a monotonic clock, no timer thread.
@@ -45,7 +77,8 @@ the category list serving as the page heading.
   no acquisition on reconnect, removal of the obsolete opt-out, no General
   page, and close arming. A test-only constructor timing (3 s idle, 350 ms
   retry) exercises the actual worker-timed arm and the backend's COLD refusal
-  with no modal dialog. The fixture simulates USB presence, not firmware
+  with no modal dialog (0.1.48 instead tests successful COLD arm and
+  a separate simulated legacy refusal). The fixture simulates USB presence, not firmware
   expiry. No standby action GET; normal execution uses a null SET buffer.
 - Run CMake and CTest with `OPTICBOOK4800_SIMULATION_DRIVER` pointing to
   the matching backend, or run `tools/test_simulation.sh /path/to/opticbook4800-linux build`.
@@ -107,9 +140,9 @@ no change to the worker, SANE adapter or firmware policy.
 - The GUI smoke test checks the shared form column, including the automatic
   numbering checkbox, and TIFF checkbox persistence and cancellation.
 - Category focus is drawn on the list border, rather than the selected label.
-  The main window's footer starts at 16 logical pixels; toolbar padding
-  accounts for the zoom artwork's transparent margin. Visual confirmation
-  of the actual icon inset remains a Mint check.
+  The earlier footer starts at 16 logical pixels; the proposed toolbar
+  padding compensation was ineffective (see 0.1.48 above). Visual
+  confirmation of the corrected inset remains a Mint check.
 - Layout version 3 widens a version-2 restored window once by up to 50
   logical pixels (screen permitting); new layouts retain portrait fitting.
 - Qt6 development packages unavailable here: compilation and GUI tests pending.
@@ -268,7 +301,7 @@ changed or mechanically requalified for this frontend-only work.
 
 ### Shared preview workflow (0.1.38)
 
-Opening Settings when no platen preview is displayed starts a fresh 100-dpi
+Opening Settings when no real platen preview is displayed starts a fresh 100-dpi
 Color preview in the main window and preserves the existing crop. A final
 scan replaces the preview with a saved page and releases the old raw preview;
 Settings never uses that earlier sample. The modal dialog
@@ -355,8 +388,8 @@ and progressive-display GUI checks on Linux Mint.
 
 ### Session resumption (0.1.40)
 
-Successful scanner opening now shows the main window and starts the existing
-cancellable preview workflow. Every preview preserves the restored or edited
+In 0.1.40 successful scanner opening showed the main window and started the
+cancellable preview workflow (replaced by the black platen in 0.1.48). Every preview preserves the restored or edited
 crop. Right-click the ready preview and choose **Select entire platen** to
 reset the crop without acquiring pixels. The action is disabled for a full
 selection and unavailable during acquisition or in page view. The raw preview
@@ -378,14 +411,16 @@ process with the same settings store and output folder. It verifies restoration
 of the crop and odd-page rotation, the next numbered page after restart,
 cancellation, failed save and retry, and deletion/rescan using pixel-exact
 comparisons. Earlier gated/fault scenarios that require an empty initial view
-use a test-only SANE admission cancellation for the startup preview. Separate
-startup tests exercise the actual backend. No driver or tonal algorithm changes.
+used a test-only SANE admission cancellation for the startup preview.
+0.1.48 removes this test hook: startup itself has no acquisition. The old
+preview cancellation and fault cases now explicitly request Preview.
+No driver or tonal algorithm changes in 0.1.40.
 
 Targeted physical validation: select a rectangle, save a page in alternating
 rotation, close and reopen the application with the same output settings. The
-startup preview and a manual refresh must preserve the rectangle; scan the next
+startup platen and a manual refresh must preserve the rectangle; scan the next
 page and verify the correct orientation and number. Delete and rescan, then test
-the full-area context action and startup cancellation. No mechanical
+the full-area context action and manual preview cancellation. No mechanical
 requalification is needed for this frontend change.
 
 ## Earlier validation

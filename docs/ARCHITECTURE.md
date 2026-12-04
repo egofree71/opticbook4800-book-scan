@@ -21,7 +21,8 @@ all hardware operations and scanner recovery.
   `standby-arm` and `standby-disarm` (SET with a null value), with no GET, and
   read-only `scanner-connection` (zero means absent). Older backends fall
   back to the previous open-handle behavior (no periodic SANE discovery)
-  and do not arm automatically.
+  and do not arm automatically. On open and new attachment Worker requests
+  explicit disarm when supported, logging failures without blocking the UI.
 - `src/session/Tone`: pure C++17 tonal curve (brightness, contrast, gamma
   composed into a single 256-entry LUT, then optional RGB saturation).
   Brightness uses the full 8-bit scale; contrast pivots at 128 and saturates
@@ -42,14 +43,17 @@ all hardware operations and scanner recovery.
   saving, manual rotation and deletion off the graphical thread. `MainWindow` serializes
   work, coordinates user commands and physical buttons, and owns QSettings.
   `ImageView` paints a QImage directly and maps the selection between
-  display coordinates and millimeters. The window uses the platen portrait
+  display coordinates and millimeters. At startup MainWindow supplies a
+  black synthetic QImage with the 100-dpi geometry to the same ImageView
+  selection path; rawPreview_ remains null until a real scan, and
+  platenDisplayed_ indicates either kind of platen. The window uses the platen portrait
   ratio for its initial viewport, and stores subsequent user geometry and
   splitter position. The two main forms share a font-dependent label width;
   layout version 3 widens the output panel and migrates the saved window once.
   The Settings dialog uses a QListWidget category selector and
   QStackedWidget pages, keeping all edits local until OK. Switching pages
   preserves pending edits; global Restore Defaults is also staged. A Settings
-  request without a currently displayed platen preview starts the existing
+  request without a currently displayed real platen preview starts the existing
   serialized preview workflow, even after a final scan, then opens the modal
   dialog after backend release. A recoverable
   failure, cancellation or detected scanner absence opens Settings without a sample (after acknowledgment

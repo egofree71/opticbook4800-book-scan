@@ -16,6 +16,10 @@ int main() try {
     Scanner scanner;
     scanner.open();
     require(scanner.connection()!=0,"Open attachment, including legacy backend fallback");
+    const bool standbySupported=scanner.supportsStandby();
+    if (const auto* expected=std::getenv("OPTICBOOK_TEST_STANDBY"))
+        require(standbySupported == (std::string(expected)=="1"), "Unexpected standby capability");
+    if (standbySupported) scanner.setStandby(false);
     const bool supported=scanner.supportsAdaptiveThreshold();
     if (const auto* expected=std::getenv("OPTICBOOK_TEST_ADAPTIVE"))
         require(supported == (std::string(expected)=="1"), "Unexpected adaptive capability");
@@ -99,7 +103,7 @@ int main() try {
     }
     require(received.size()==4,"Not all scripted buttons received");
     std::cout << "Four physical button events: OK\n";
-    if (scanner.supportsStandby()) {
+    if (standbySupported) {
         const auto waitIdle=[&]{
             const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(20);
             while(scanner.busy()) {
@@ -118,12 +122,16 @@ int main() try {
             require(scanner.connection()==0,"Missing USB attachment");
             { std::ofstream file(power); file << "on 2\n"; }
             require(scanner.connection()!=0 && scanner.connection()!=initial,"Wake identity");
-            try {
-                scanner.setStandby(true);
-                throw std::runtime_error("Cold arm unexpectedly succeeded");
-            } catch (const ScanError& e) {
-                require(e.status()==SANE_STATUS_UNSUPPORTED,"Cold arm is non-operable");
-            }
+            scanner.setStandby(false);
+            const char* coldArm=std::getenv("OPTICBOOK_TEST_COLD_ARM");
+            if (coldArm && std::string(coldArm)=="0") {
+                try {
+                    scanner.setStandby(true);
+                    throw std::runtime_error("Legacy cold arm unexpectedly succeeded");
+                } catch (const ScanError& e) {
+                    require(e.status()==SANE_STATUS_UNSUPPORTED,"Legacy cold arm refusal");
+                }
+            } else scanner.setStandby(true);
             scanner.setStandby(false);
         }
         std::cout << "Standby SANE adapter: OK\n";

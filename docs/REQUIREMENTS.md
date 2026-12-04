@@ -17,8 +17,9 @@ first-release requirements. Do not add a separate B&W brightness control.
 ## Workflow
 
 - Discover and open the OpticBook 4800 automatically before showing the main
-  window. After successful opening, show the window and acquire a cancellable
-  full-platen preview automatically. If discovery, opening or compatibility
+  window. After successful opening, show the black full-platen surface in its
+  physical proportions with the restored editable crop; no acquisition.
+  Direct scan and manual preview are immediately available. If discovery, opening or compatibility
   validation fails, display an actionable error and exit after acknowledgment.
   There is no manual connection or reconnection control.
 - Keep the session open after a recoverable acquisition error, including a
@@ -30,15 +31,16 @@ first-release requirements. Do not add a separate B&W brightness control.
   black-and-white, plus the backend's automatic/manual binary threshold. Provide
   presets of 100, 200, 300, 400 and 600 dpi and allow entering any integer
   within the full supported range.
-- Preview automatically on startup, on explicit request or when Settings needs
-  a preview: color, 100 dpi, full platen, no file and no number consumed. All
+- Preview on explicit request or automatically when Settings needs a real
+  preview: color, 100 dpi, full platen, no file and no number consumed. All
   previews preserve the single movable/resizable rectangle. Each dimension is at least 12.7 mm (half an
   inch), independent of preview size or scan resolution. Enlarge an undersized
   stored rectangle just enough to meet the minimum, shifting it inside the
   platen if needed. Preserve the selection in scanner coordinates
   between final scans and restarts; an interrupted preview preserves the old
   selection and display. Acquire a new preview to edit the crop after a final scan.
-  No cached-view switches. Provide a preview-only context action to select the
+  No cached-view switches. Provide a platen context action (including the
+  initial black surface) to select the
   entire platen without acquiring a new image.
 - Each manual or physical mode button acquires the selected area using its
   own resolution. Display incoming pixels during acquisition, for both preview
@@ -60,7 +62,7 @@ first-release requirements. Do not add a separate B&W brightness control.
   three resolution controls Color, Grayscale and Black and white under a
   shared Scan resolution (dpi) heading. Align both main forms, widen the
   panel without sacrificing preview space where possible, and align the
-  footer and first toolbar drawing near a 16-pixel left inset. Match the footer
+  footer and first toolbar drawing (13-logical-pixel text contents inset). Match the footer
   typography and colour to the right-panel labels. Use a recognizable scanner icon for
   the application window and desktop launcher.
 - Zoom and pan only in page view. Disable all four zoom actions in preview
@@ -174,13 +176,15 @@ first-release requirements. Do not add a separate B&W brightness control.
   after five minutes of material inactivity and immediately on normal
   close, without restarting an existing arm or attempting to wake an absent scanner.
   Firmware owns the final five minutes. No host wake, daemon, or direct USB.
-  The backend disarms before acquisition.
+  The backend disarms before acquisition. The frontend also explicitly
+  disarms on open and a new attachment if supported. Exact cold HOME can
+  arm without an acquisition with the standby-cold-init backend.
   Retry only busy refusals within bounded limits; automatic failures
   must not block the GUI with a modal dialog. With USB absent keep image/file
   operations available, show a truthful standby/missing indication on the
   right of the single-line footer (metadata on the left), and wait for return
   without starting an acquisition. Startup absence opens
-  a cancellable wait and uses the normal opening and preview on return.
+  a cancellable wait and uses the normal black platen opening on return.
 
 The interface is initially in English. Localization, automatic image
 adjustments and multi-level undo are not

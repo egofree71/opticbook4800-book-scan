@@ -14,6 +14,7 @@ sudo apt install build-essential cmake pkg-config qt6-base-dev libsane-dev qt6-i
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure
+./build/opticbook4800-scanner --version
 ./build/opticbook4800-scanner
 ```
 
@@ -30,7 +31,8 @@ revision `frontend-busy-status` or a compatible newer revision exposing
 only at the end. Update the driver before starting the application. Do not run this application as
 root. Close other SANE frontends and button pollers before starting it.
 The main window opens after successful automatic SANE discovery and opening,
-then acquires a full-platen preview. If the scanner is not detected, the
+showing the full platen as a black surface with the stored editable
+selection. No acquisition occurs until requested. If the scanner is not detected, the
 application waits with a cancellable prompt; press a physical scanner button
 if it is asleep, or check power, connections and driver installation.
 Other startup failures show a diagnostic and close after acknowledgment.
@@ -44,7 +46,7 @@ Other startup failures show a diagnostic and close after acknowledgment.
    manager between scans makes its number available again. PNG, JPEG and TIFF have independent sequences; switching
    back to a format resumes its sequence. JPEG and TIFF extension aliases
    are recognized, regardless of case.
-2. The startup preview shows the stored selection. Use **Acquire preview** (the eye icon in the toolbar) to refresh the entire platen in color at 100 dpi.
+2. The black startup platen shows the stored selection; scan directly or use **Acquire preview** (the eye icon in the toolbar) to acquire the entire platen in color at 100 dpi.
    All previews preserve the selection. Move or resize the single rectangle as needed (at least 12.7 mm wide and high); right-click the preview and choose **Select entire platen** to reset it without scanning.
    Its dimensions in millimeters appear in the footer. The selection is reused across scans and restarts.
 3. Press Color, Gray or B/W on the scanner (or in the application). A page
@@ -103,7 +105,7 @@ values other than 128 also retain manual mode. Legacy 128 was saved even
 without an explicit choice, so it is retained as the manual value but the
 method defaults to automatic when available.
 Settings are retained across launches. No acquisition occurs on launch or
-while editing settings. Opening Settings when no platen preview is displayed acquires one
+while editing settings. Opening Settings when no real platen preview is displayed acquires one
 in the main window first, preserving the selected rectangle. PNG is the default; JPEG and optional TIFF are
 available. Numbered acquisitions never overwrite existing files. Unnumbered
 acquisitions require confirmation before replacing an existing regular file;
@@ -135,11 +137,11 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.47**. All three editable resolution lists offer
+The current version is **0.1.48**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.
-With the `standby-audit` backend revision, automatic standby is always
+With the `standby-cold-init` backend revision, automatic standby is always
 active: the application asks the firmware to arm its timer after approximately
 five minutes at rest; deep standby occurs roughly five more minutes later.
 Pre-standby does not prevent scanning. When deep standby removes USB, press
@@ -148,13 +150,17 @@ a scan. When closing before pre-standby, the timer is armed immediately so
 the scanner can sleep after approximately five minutes without a background
 service. Closing during pre-standby leaves its original countdown intact.
 A busy arm has a limited retry policy; other refusals are shown without a
-modal dialog. Older backends do not provide this feature. A cold controller
-cannot be armed before a normal acquisition initializes its GPIOs.
+modal dialog. Opening or reconnecting explicitly disarms a prior timer.
+The matching backend can arm from recognized cold HOME without movement,
+lamp or acquisition. Older standby-audit versions still refuse cold arm
+until a scan; legacy backends without the standby options remain compatible.
 The main standby workflow was physically validated on Linux Mint with 0.1.46 (4 December): timer cancellation and rearm, acquisition during
 pre-standby, ten-minute automatic expiry, wake/reconnect and recalibration,
 and five-minute expiry after closing. The startup wait was observed while
 asleep. Version 0.1.47 places image metadata and scanner notices on one
-full-width footer row; clipped text remains available on hover. See
+full-width footer row; clipped text remains available on hover. Version 0.1.48
+removes the automatic startup acquisition and aligns the footer inset;
+its new cold-init workflow awaits targeted physical validation. See
 [development](docs/DEVELOPMENT.md#firmware-standby--physical-results) for scope.
 Settings forms share a single-line label column and consistent field spacing.
 Color and Grayscale offer independent gamma, brightness and contrast; Color
@@ -167,8 +173,8 @@ are preserved. Automatic levels and smoothing are not applied. The main preview
 shows committed Color adjustments progressively, including the completed image.
 Unreceived rows retain the neutral placeholder. Settings reuses the
 uncorrected source and selected area (green-channel approximation for grayscale).
-Only the currently displayed platen preview is reusable. When a saved page
-or an empty view is displayed, opening Settings acquires a fresh full-platen
+Only the currently displayed real platen preview is reusable. When a saved page,
+empty view or synthetic black platen is displayed, opening Settings acquires a fresh full-platen
 preview before opening the dialog, preserving the existing crop. The old raw
 preview is discarded when the page view replaces it. If acquisition is cancelled
 or fails recoverably, Settings opens without a sample after backend release

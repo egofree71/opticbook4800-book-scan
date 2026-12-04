@@ -11,19 +11,19 @@ class QCheckBox; class QShortcut; class QAction; class QSplitter; class QSpinBox
 namespace book {
 class ActivitySpinner;
 /**
- * @brief Coordinates one scanning session and displays its current preview or page.
+ * @brief Coordinates one scanning session and displays its current platen or page.
  *
  * GUI-thread controller: owns widgets, persistent settings and the operation
  * state machine. Worker owns SANE and the eligible file record. Blocking scan
  * and file mutations are queued to its thread; only arm/cancel/progress acknowledgment are direct calls.
  * A pending unsaved page must be saved or explicitly discarded before reuse
  * of the scanner or shutdown. No operation queue; Settings can request a
- * single preview when no platen preview is displayed.
+ * single preview when no real platen preview is displayed.
  */
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    /// Open the scanner asynchronously; show the window and acquire a preview on success.
+    /// Open the scanner asynchronously; show the selectable black platen on success.
     explicit MainWindow(StandbyTiming timing = {});
     ~MainWindow() override;
 signals:
@@ -62,8 +62,8 @@ private:
     void showFormatSettings();
     /// Update the name label and rotation choices for the numbering policy.
     void updateNumberingControls();
-    /// Render the cached raw preview with committed Color adjustments and the current crop.
-    void showCorrectedPreview();
+    /// Render a black platen or the corrected real preview with the current crop.
+    void showPlaten();
     /**
      * @brief Queue an explicit rotation of the eligible last page.
      * @param degrees -90 (left) or 90 (right) from the toolbar; the rotation
@@ -81,7 +81,7 @@ private:
     void rememberCrop();
     /// Derive command availability from state, dialog, shutdown and page eligibility.
     void updateControls();
-    /// Show live selection dimensions in the footer of a completed preview.
+    /// Show live selection dimensions in the footer of the platen view.
     void updateCropInfo();
     /**
      * @brief Service cancellation, backend activity or physical button polling.
@@ -145,7 +145,7 @@ private:
     QElapsedTimer startupRetry_;
     bool settingsAfterPreview_=false; ///< Open Settings once the automatic preview settles.
     bool previewRequest_=false; ///< True for the current acquisition request.
-    bool previewDisplayed_=false; ///< Last committed view is a full-platen preview.
+    bool platenDisplayed_=false; ///< Last committed view is a selectable platen, synthetic or acquired.
     QString previousInfo_; ///< Restore metadata if an operation is interrupted or fails.
     bool cancelRequested_=false; ///< Repeated until the acquisition result arrives.
     bool closing_=false; ///< Deferred close request; never abandons an unsaved page.
@@ -172,14 +172,14 @@ private:
     bool adaptiveThreshold_=true; ///< Saved preference, retained with older backends.
     bool adaptiveSupported_=false; ///< Capability reported by the worker at opening.
     std::array<ToneSettings,2> tones_{}; ///< Independent Color and Gray adjustments.
-    QImage rawPreview_; ///< Immutable 100-dpi Color source of the displayed platen preview.
+    QImage rawPreview_; ///< Real, immutable 100-dpi Color source; null for synthetic platen.
     ActivitySpinner* spinner_;
     QString activityText_; ///< Current operation name, used for row-progress text.
     QSplitter* splitter_;
     QAction* settingsAction_;
     QAction* deleteAction_;
     QAction* previewAction_;
-    QAction* fullAreaAction_; ///< Preview-only context action; does not acquire pixels.
+    QAction* fullAreaAction_; ///< Platen-only context action; does not acquire pixels.
     std::array<QAction*,2> rotationActions_{};
     QLineEdit *folder_, *prefix_;
     QLabel* prefixLabel_;

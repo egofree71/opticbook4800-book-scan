@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 4 December 2026 — version 0.1.47.** Read this first;
+**Current as of 4 December 2026 — version 0.1.48.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -32,11 +32,14 @@ until backend release. See the architecture document for thread contracts.
 - Automatic discovery/opening before the main window appears; missing
   scanner opens a cancellable wait and retries discovery approximately every
   2.5 seconds. Other startup failures show an error and exit after acknowledgment. Successful opening
-  starts a cancellable full-platen preview with the restored crop.
+  displays a black synthetic full-platen image with the restored editable
+  crop, without acquiring. Direct scan, manual preview and Select entire
+  platen are available immediately. Only a real preview populates rawPreview_;
+  Settings still acquires a real preview when needed.
   Recoverable acquisition errors keep the session open. Failure to verify
   backend activity closes the application after error acknowledgment.
 - Automatic firmware standby with the matching backend revision
-  `opticbook4800-scan 2026-12-04 standby-audit`. There is no user setting;
+  `opticbook4800-scan 2026-12-04 standby-cold-init`. There is no user setting;
   obsolete `automaticStandby` values are removed. Older backends retain
   the previous open-handle behavior without automatic arm. Worker uses
   a monotonic five-minute idle policy after observed backend release,
@@ -44,18 +47,23 @@ until backend release. See the architecture document for thread contracts.
   present and at rest; an existing arm is not restarted. USB absence
   disables scan/preview only; the old page and file commands remain usable.
   Reconnection resets the timer and does not auto-acquire in an existing
-  session. A possible-standby prompt is distinct from generic absence or
+  session. Opening and new USB attachments explicitly disarm on compatible
+  backends, best effort. The backend now supports stationary cold HOME arm.
+  A possible-standby prompt is distinct from generic absence or
   unknown status. The backend owns all GPIO, admission disarm and button
   safety. Explicit size-zero SANE buttons have no timer inspection; only
   DEVICE_BUSY is retried (one arm retry). Refusals remain nonmodal, including
-  the expected COLD limitation. On 4 December the owner confirmed the
+  COLD refusal on older standby-audit backends. On 4 December the owner confirmed the
   0.1.46 Qt build and all seven CTest suites, including simulation integration.
   The main physical standby workflow passed on Linux Mint (see
   [results](DEVELOPMENT.md#firmware-standby--physical-results)). Startup wait
   was observed while asleep; completing startup after wake was not reported
-  separately. 0.1.47 changes only the footer presentation: one full-width
+  separately. Since 0.1.47 the footer presentation uses one full-width
   row, metadata left, scanner notice right, elision with full-text hover.
-  GUI regression/build of this presentation change remain to be run.
+  Version 0.1.48 aligns its left inset at 13 logical pixels and removes
+  the startup preview, preserving the manual and Settings preview paths.
+  The owner confirmed all seven CTest suites for 0.1.47. New GUI
+  regression/build and physical confirmation remain to be run for 0.1.48.
 - Fixed top toolbar, 40-logical-pixel icons with SVG/96-pixel PNG fallbacks:
   zoom in/out, Fit, actual size; two quarter-turns; Preview and three scan
   modes; Delete; Settings. Preview and empty views disable all four zoom
@@ -109,7 +117,7 @@ until backend release. See the architecture document for thread contracts.
   an exact identity. Legacy tonal preferences reset silently once;
   other preferences are preserved. Binary output is unchanged. The main preview
   displays committed Color corrections progressively and on completion, without
-  modifying its raw source. Opening Settings when no platen preview is displayed acquires a
+  modifying its raw source. Opening Settings when no real platen preview is displayed acquires a
   fresh preview in the main window (including after a final scan) and opens
   the dialog after backend release; cancellation or a
   recoverable error leaves Settings accessible without a sample. The comparison
@@ -159,7 +167,7 @@ until backend release. See the architecture document for thread contracts.
   retain full resolution. A 64-logical-pixel translucent spinner remains
   active through preparation, receipt, saving and backend release. Idle
   footer shows selection dimensions in preview or saved-page metadata,
-  with a 16-logical-pixel inset from the window edge, visually aligned
+  with a 13-logical-pixel text-contents inset from the window edge, aligned
   with the first toolbar icon and the same typography and colour as the right-panel labels; during acquisition it shows the
   operation and row progress. Successful return has no extra warning.
 - Scan/file actions and physical buttons remain disabled until `scan-busy`
@@ -168,6 +176,18 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.48: no acquisition at opening; synthetic black platen using ImageView,
+  editable restored crop, direct scanning, attachment disarm and cold
+  automatic/close arm with the matching backend. Updated simulation GUI
+  scenarios check startup, direct scan/persistence, manual and Settings
+  preview failures/cancellation, wake-button drain, legacy arm refusal
+  and nonmodal disarm failure. The strict standalone Scanner smoke test
+  passes against the new simulation, previous standby-audit simulation
+  and a legacy backend without standby actions. The fake-clock
+  standby policy tests pass. Qt6 build and CTest remain pending in this
+  environment (CMake/CTest and Qt6 development files absent); see
+  DEVELOPMENT for the targeted Mint validation.
 
 - 0.1.43: JPEG quality uses the same linked slider/spin-box row as the
   tonal controls; the footer shares the form-label typography and colour.
@@ -410,7 +430,7 @@ The shared preview workflow is complete, including the owner's targeted
 physical confirmation on Linux Mint.
 
 1. **Resume a book-scanning session:** implemented in 0.1.40. All previews
-   preserve the crop; startup acquires one automatically. Alternating rotation
+   preserve the crop; startup displays it without acquisition since 0.1.48. Alternating rotation
    uses the persisted policy and actual available number, without a separate
    toggle. Targeted physical workflow validation remains pending.
 2. **Partial acquisition:** study reducing physical carriage travel for a
@@ -418,7 +438,7 @@ physical confirmation on Linux Mint.
    recovery as part of this change; preserve conservative motion admission.
    No direct hardware control in the frontend.
 3. **Standby and wake-up:** main workflow physically validated in 0.1.46;
-   complete 0.1.47 footer build/integration and visual check. Remaining
+   complete 0.1.48 build/integration and cold-init physical/visual check. Remaining
    standby edge cases are listed in DEVELOPMENT; do not repeat completed tests.
 4. **Release preparation:** review code and documentation, licenses, private
    research exclusion, installation, representative distributions, memory

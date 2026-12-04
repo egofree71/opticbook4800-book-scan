@@ -128,6 +128,14 @@ QImage adjustedPreview(const QImage& source, ToneSettings settings, bool color) 
     for(int y=0;y<adjusted.height();++y) curve.applyRow(adjusted.scanLine(y),adjusted.width());
     return adjusted;
 }
+QImage emptyPlaten(const QRectF& bounds) {
+    // Match the real 100-dpi preview's physical proportions without
+    // manufacturing any raw scanner pixels for tonal adjustments.
+    QImage image(qMax(1,qRound(bounds.width()*100/25.4)),
+                 qMax(1,qRound(bounds.height()*100/25.4)),QImage::Format_RGB32);
+    image.fill(Qt::black);
+    return image;
+}
 // Settings operate on a small immutable source; the same curve is used
 // by the acquisition worker on full-resolution rows.
 class TonePage final : public QWidget {
@@ -312,7 +320,7 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
                 show();
                 if(settings_.value("portraitLayoutVersion",0).toInt()<3)
                     QTimer::singleShot(0,this,&MainWindow::compactInitialLayout);
-                startScan(Mode::Color,true);
+                showPlaten();
             }
         } else {
             state_=State::Stopping;
@@ -458,8 +466,8 @@ void MainWindow::buildUi() {
     footerRow->setSpacing(16);
     info_=new FooterLabel(footer);
     info_->setObjectName("imageInfo");
-    // Preserve the existing 16-pixel left inset; metadata yields to notices.
-    info_->setContentsMargins(12,0,0,0);
+    // Align metadata with the rendered magnifier artwork, not its button.
+    info_->setContentsMargins(9,0,0,0);
     info_->setMinimumWidth(100);
     info_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     footerRow->addWidget(info_,1);
@@ -473,7 +481,7 @@ void MainWindow::buildUi() {
     fullAreaAction_->setObjectName("selectEntirePlaten");
     view_->addAction(fullAreaAction_);
     connect(fullAreaAction_,&QAction::triggered,this,[this]{
-        if(state_!=State::Ready || closing_ || modalOpen_ || !previewDisplayed_) return;
+        if(state_!=State::Ready || closing_ || modalOpen_ || !platenDisplayed_) return;
         crop_=bounds_;
         view_->setCrop(crop_);
         rememberCrop();
@@ -483,7 +491,7 @@ void MainWindow::buildUi() {
     connect(view_,&ImageView::cropChanged,this,[this](QRectF crop){
         crop_=crop;
         updateCropInfo();
-        fullAreaAction_->setEnabled(state_==State::Ready && !closing_ && !modalOpen_ && previewDisplayed_ && crop_!=bounds_);
+        fullAreaAction_->setEnabled(state_==State::Ready && !closing_ && !modalOpen_ && platenDisplayed_ && crop_!=bounds_);
     });
     // Live crop changes above stay in memory. Persist only the committed
     // mouse gesture to avoid QSettings disk writes on every mouse move.
@@ -738,13 +746,15 @@ void MainWindow::compactInitialLayout() {
 }
 void MainWindow::requestPreferences() {
     if(modalOpen_ || closing_ || state_!=State::Ready) return;
-    if(scannerAvailable_ && (!previewDisplayed_ || rawPreview_.isNull())) {
+    if(scannerAvailable_ && (!platenDisplayed_ || rawPreview_.isNull())) {
         settingsAfterPreview_=true;
         startScan(Mode::Color,true);
     } else showPreferences();
 }
-void MainWindow::showCorrectedPreview() {
-    view_->showImage(adjustedPreview(rawPreview_,tones_[0],true),true,bounds_,crop_);
+void MainWindow::showPlaten() {
+    platenDisplayed_=true;
+    view_->showImage(rawPreview_.isNull() ? emptyPlaten(bounds_) :
+                     adjustedPreview(rawPreview_,tones_[0],true),true,bounds_,crop_);
     updateCropInfo();
 }
 void MainWindow::updateNumberingControls() {
@@ -829,7 +839,7 @@ void MainWindow::showPreferences() {
     layout->addLayout(content,1);
 
     QImage sample;
-    if(previewDisplayed_ && !rawPreview_.isNull() && !bounds_.isEmpty()) {
+    if(platenDisplayed_ && !rawPreview_.isNull() && !bounds_.isEmpty()) {
         const double sx=rawPreview_.width()/bounds_.width(), sy=rawPreview_.height()/bounds_.height();
         const QRectF rect((crop_.left()-bounds_.left())*sx,(crop_.top()-bounds_.top())*sy,
                           crop_.width()*sx,crop_.height()*sy);
@@ -940,7 +950,7 @@ void MainWindow::showPreferences() {
         threshold_=threshold->value();
         if(adaptiveSupported_) adaptiveThreshold_=automatic->isChecked();
         tones_={colorPage->values(),grayPage->values()};
-        if(previewDisplayed_ && !rawPreview_.isNull()) showCorrectedPreview();
+        if(platenDisplayed_ && !rawPreview_.isNull()) showPlaten();
         remember();
     }
     finishOrClose();
@@ -954,7 +964,7 @@ void MainWindow::updatePageInfo(const QString& path) {
              QString::number(file.size() / 1024));
 }
 void MainWindow::rotateLast(int degrees) {
-    if(state_!=State::Ready || closing_ || modalOpen_ || previewDisplayed_ || page_.isNull() || !lastPageEligible_) return;
+    if(state_!=State::Ready || closing_ || modalOpen_ || platenDisplayed_ || page_.isNull() || !lastPageEligible_) return;
     previousInfo_=info_->text();
     state_=State::Rotating;
     activity(tr("Rotating last page…"));
@@ -1071,8 +1081,8 @@ void MainWindow::updateControls() {
     formatSettings_->setEnabled(ready && (format=="jpg" || format=="tif"));
     previewAction_->setEnabled(ready && scannerAvailable_);
     view_->setCropEditable(ready);
-    fullAreaAction_->setEnabled(ready && previewDisplayed_ && crop_!=bounds_);
-    view_->setContextMenuPolicy(ready && previewDisplayed_ ? Qt::ActionsContextMenu : Qt::NoContextMenu);
+    fullAreaAction_->setEnabled(ready && platenDisplayed_ && crop_!=bounds_);
+    view_->setContextMenuPolicy(ready && platenDisplayed_ ? Qt::ActionsContextMenu : Qt::NoContextMenu);
     for(auto* action:scanActions_) action->setEnabled(ready && scannerAvailable_);
     deleteAction_->setEnabled(ready && lastPageEligible_);
     const bool acquiring = state_==State::Scanning;
@@ -1084,17 +1094,17 @@ void MainWindow::updateControls() {
     retry_->setVisible(state_==State::SaveFailed);
     discard_->setVisible(state_==State::SaveFailed);
     settingsAction_->setEnabled(ready);
-    for(auto* action:rotationActions_) action->setEnabled(ready && !previewDisplayed_ && !page_.isNull() && lastPageEligible_);
+    for(auto* action:rotationActions_) action->setEnabled(ready && !platenDisplayed_ && !page_.isNull() && lastPageEligible_);
     const bool canInteract=state_!=State::Scanning && state_!=State::Saving &&
         !(state_==State::Returning && interruptedReturn_);
     // A Ready controller does not imply that the view contains an image.
     const bool hasInteractiveImage = canInteract && view_->hasCachedImage();
-    const bool canZoom = hasInteractiveImage && !previewDisplayed_;
+    const bool canZoom = hasInteractiveImage && !platenDisplayed_;
     for(auto* action:navigationActions_) action->setEnabled(canZoom);
     view_->setInteractionEnabled(hasInteractiveImage);
 }
 void MainWindow::updateCropInfo() {
-    if (previewDisplayed_)
+    if (platenDisplayed_)
         info_->setText(tr("Scan area: %1 × %2 mm").arg(crop_.width(),0,'f',1).arg(crop_.height(),0,'f',1));
 }
 void MainWindow::activity(QString text) {
@@ -1231,9 +1241,8 @@ void MainWindow::onAcquired(QImage image,QString error,bool cancelled) {
     if(previewRequest_) {
         view_->clearAcquisition();
         // Refresh pixels without changing the selection used to resume a book.
-        previewDisplayed_=true;
         rawPreview_=std::move(image);
-        showCorrectedPreview();
+        showPlaten();
         waitForRelease(false);
         return;
     }
@@ -1306,7 +1315,7 @@ void MainWindow::onRemoved(QString error) {
     finishOrClose();
 }
 void MainWindow::showPage() {
-    previewDisplayed_=false;
+    platenDisplayed_=false;
     rawPreview_={};
     if(state_==State::SaveFailed) {
         view_->showImage(pending_,false,{},{});

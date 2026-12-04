@@ -61,6 +61,15 @@ void Worker::shutdown(bool safeToArm) {
     scanner_.close();
     emit shutDown();
 }
+void Worker::disarmOnAttachment() {
+    if (!standbySupported_) return;
+    try {
+        scanner_.setStandby(false);
+    } catch (const std::exception& e) {
+        qWarning() << "Standby on attachment:" << e.what();
+        standbyNotice_ = tr("Automatic standby may still be armed. See scanner log.");
+    }
+}
 void Worker::openScanner() {
     try {
         scanner_.open();
@@ -68,6 +77,7 @@ void Worker::openScanner() {
         standbySupported_ = scanner_.supportsStandby();
         const auto connection = scanner_.connection();
         if (!connection) throw ScannerNotFound();
+        disarmOnAttachment();
         standby_.observe(connection, std::chrono::steady_clock::now());
         emit opened(QRectF(QPointF(b.left,b.top),QPointF(b.right,b.bottom)),
                     scanner_.supportsAdaptiveThreshold(), {});
@@ -90,7 +100,10 @@ void Worker::pollIdle(bool listen) {
             awaitingRest_ = false;
         }
         const bool changed = standby_.observe(scanner_.connection(), now);
-        if (changed) standbyNotice_.clear();
+        if (changed) {
+            standbyNotice_.clear();
+            if (standby_.available()) disarmOnAttachment();
+        }
         if (!standby_.available()) {
             availability = standby_.armed() ? Availability::PossibleStandby : Availability::Missing;
             emit polled(int(Button::None), int(availability), {}, {});

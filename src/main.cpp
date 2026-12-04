@@ -6,12 +6,17 @@
 #include "ui/Appearance.h"
 #include "ui/UnixSignals.h"
 #include <iostream>
+#include <string_view>
 #include <QApplication>
 #include <QDir>
 #include <QLockFile>
 #include <QMessageBox>
 #include <QStandardPaths>
 int main(int argc,char** argv) try {
+    if(argc==2 && std::string_view(argv[1])=="--version") {
+        std::cout<<"OpticBook 4800 Scanner "<<OPTICBOOK_SCANNER_VERSION<<'\n';
+        return 0;
+    }
     book::UnixSignals termination;
     // umask is process-wide; capture it before Qt can start any threads.
     book::initializePagePermissions();
@@ -19,6 +24,7 @@ int main(int argc,char** argv) try {
     book::applyDefaultAppearance(app);
     QCoreApplication::setOrganizationName("OpticBook4800");
     QCoreApplication::setApplicationName("OpticBook4800Scanner");
+    QCoreApplication::setApplicationVersion(QStringLiteral(OPTICBOOK_SCANNER_VERSION));
     app.setDesktopFileName(QStringLiteral("opticbook4800-scanner"));
     const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     if (config.isEmpty() || !QDir().mkpath(config)) {

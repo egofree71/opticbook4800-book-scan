@@ -91,6 +91,8 @@ signals:
     /// New cached orientation on success; null image and error on failure.
     void rotated(QImage image, QString error);
 private:
+    /// Best-effort cancellation of a previous firmware countdown on attachment.
+    void disarmOnAttachment();
     /// Sample complete rows and publish at most one snapshot every 100 ms.
     void publishProgress(LiveImage& live, QElapsedTimer& refresh,
                          const Frame& frame, int rows, int degrees, const ToneCurve* previewCurve);
