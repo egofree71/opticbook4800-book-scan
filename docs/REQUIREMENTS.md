@@ -53,7 +53,7 @@ first-release requirements. Do not add a separate B&W brightness control.
   Keep manual window resizing and remember the window and splitter geometry.
 - Keep the twelve primary actions in a top icon toolbar: zoom in/out, fit,
   actual size, two manual quarter-turns, preview, three scan modes, deletion
-  and Settings.
+  and Image settings.
   Use tooltips and preserve the existing command interlocks. Keep scan/output
   settings, cancellation and save recovery in the right panel. Show Cancel scan
   only during acquisition, including preview and preparation. Esc invokes the

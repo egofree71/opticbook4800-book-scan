@@ -638,6 +638,10 @@ int main(int argc,char** argv) try {
         names << action->objectName();
         require(!action->toolTip().isEmpty() && !action->icon().pixmap(40,40).isNull() &&
                 !action->icon().pixmap(40,40,QIcon::Disabled).isNull(), "Missing toolbar artwork or tooltip");
+        if (action->objectName()=="acquirePreview")
+            require(action->toolTip()=="Preview", "Incorrect preview tooltip");
+        if (action->objectName()=="preferences")
+            require(action->toolTip()=="Image settings", "Incorrect image settings tooltip");
         require(!window.findChild<QPushButton*>(action->objectName()), "Duplicate legacy action button");
     }
     require(names==expected, "Incorrect toolbar order or grouping");

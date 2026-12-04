@@ -48,7 +48,7 @@ or compatibility errors still show a diagnostic and close after acknowledgment.
    manager between scans makes its number available again. PNG, JPEG and TIFF have independent sequences; switching
    back to a format resumes its sequence. JPEG and TIFF extension aliases
    are recognized, regardless of case.
-2. The black startup platen shows the stored selection; scan directly or use **Acquire preview** (the eye icon in the toolbar) to acquire the entire platen in color at 100 dpi.
+2. The black startup platen shows the stored selection; scan directly or use **Preview** (the eye icon in the toolbar) to acquire the entire platen in color at 100 dpi.
    All previews preserve the selection. Move or resize the single rectangle as needed (at least 12.7 mm wide and high); right-click the preview and choose **Select entire platen** to reset it without scanning.
    Its dimensions in millimeters appear in the footer. The selection is reused across scans and restarts.
 3. Press Color, Gray or B/W on the scanner (or in the application). A page
@@ -60,7 +60,7 @@ or compatibility errors still show a diagnostic and close after acknowledgment.
    remains available for the next scan.
 
 The top icon toolbar groups zoom, two manual quarter-turns, preview and three scan modes, Delete
-and Settings, with 40-logical-pixel icons. Hover over an icon for its action name. The right panel keeps
+and Image settings, with 40-logical-pixel icons. Hover over an icon for its action name. The right panel keeps
 the **Scan resolution (dpi)** and output settings, conditional cancellation and
 save recovery commands. Both groups share an aligned field column; the wider
 right panel preserves space for output fields. Cancel scan is visible only during acquisition (including

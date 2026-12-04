@@ -675,7 +675,7 @@ void MainWindow::buildToolbar() {
     }
 
     toolbar->addSeparator();
-    previewAction_ = addAction("acquirePreview", "preview", tr("Acquire preview"));
+    previewAction_ = addAction("acquirePreview", "preview", tr("Preview"));
     connect(previewAction_, &QAction::triggered, this, [this]{ startScan(Mode::Color, true); });
     const std::array<const char*, 3> scanIcons{"scan-color", "scan-grayscale", "scan-black-white"};
     const std::array<QString, 3> scanLabels{tr("Scan in color"), tr("Scan in grayscale"), tr("Scan in black and white")};
@@ -690,7 +690,7 @@ void MainWindow::buildToolbar() {
     deleteAction_ = addAction("deleteLast", "delete", tr("Delete last page"));
     connect(deleteAction_, &QAction::triggered, this, &MainWindow::deleteLast);
     toolbar->addSeparator();
-    settingsAction_ = addAction("preferences", "settings", tr("Settings"));
+    settingsAction_ = addAction("preferences", "settings", tr("Image settings"));
     connect(settingsAction_, &QAction::triggered, this, &MainWindow::requestPreferences);
 }
 void MainWindow::compactInitialLayout() {

@@ -75,7 +75,8 @@ until backend release. See the architecture document for thread contracts.
   confirmation of the exact footer alignment remains open.
 - Fixed top toolbar, 40-logical-pixel icons with SVG/96-pixel PNG fallbacks:
   zoom in/out, Fit, actual size; two quarter-turns; Preview and three scan
-  modes; Delete; Settings. Preview and empty views disable all four zoom
+  modes; Delete; Image settings. The toolbar tooltips are “Preview” and
+  “Image settings”; the Settings dialog title is unchanged. Preview and empty views disable all four zoom
   actions. No manual half-turn button (two quarter-turns remain available); automatic half-turn unchanged.
 - Default light appearance: Qt Fusion and the owner-approved modern-light
   stylesheet, with five embedded PNG arrow resources. The theme is applied
