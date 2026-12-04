@@ -29,10 +29,10 @@ comparison panels use the remaining page height instead of a trailing spacer.
 GUI smoke checks verify that their bottom edges align with the category list
 at the normal dialog size and after vertical resizing.
 
-## Offline startup — 0.1.49
+## Offline startup — 0.1.49 / 0.1.50
 
-The main window is shown before discovery completes, using the existing
-synthetic platen and selection controls. A failed discovery due to absence
+The main window is shown before opening completes, using the existing
+synthetic platen and selection controls. A failed opening due to absence
 leaves the window usable; acquisition actions and toolbar Settings are
 unavailable. The
 same worker retries initial SANE opening about every 2.5 seconds. Actual
@@ -42,24 +42,64 @@ are unchanged. Toolbar Settings is disabled while absent (including standby)
 and re-enabled on connection; it still acquires a real preview when needed. The previous terminal handling
 of real opening errors is retained (deferred if a dialog is active).
 
-`gui_smoke --startup-offline-close` covers powered-off and no-backend startup,
+`gui_smoke --startup-offline-close` and `--startup-no-backend` cover
+powered-off and simulated missing-backend startup,
 editable crop/resolution, disabled toolbar Settings, no acquisition/arm and
 ordinary close with persisted settings. `--startup-wake` additionally checks
 first connection with edits preserved, Settings re-enabled and no wake-triggered
 scan, then the existing cold close arm. The standby lifecycle also checks
 Settings disablement and re-enable on wake.
 `--startup-open-error` checks an injected opening access error. All are run
-by the existing simulation integration suite. The fake-clock standby test
-passes locally; Qt6 and SANE development dependencies are unavailable here,
-so Qt compilation and all seven CTest suites must be run on Mint.
+by the existing simulation integration suite.
+
+### Targeted audit corrections — 0.1.50
+
+The independent 0.1.49 audit identified a needless global SANE enumeration
+on each offline retry (F1). SANE 1.4.0 `backend/dll.c` confirms that
+`sane_get_devices` initializes every configured backend, whereas named
+`sane_open("opticbook4800", ...)` initializes only the requested backend.
+The OpticBook backend accepts the resulting empty device name and returns
+`INVAL` for absence; the dll loader also returns `INVAL` for a missing library.
+Direct opening can load an installed backend omitted from `dll.conf`; this
+is intentional for the dedicated frontend. There is no change to the retry
+interval, SANE session cleanup, backend operations or standby policy.
+
+The GUI test wraps `sane_get_devices` to reject global enumeration, counts
+completed direct attempts and checks zero enumerations both offline and after
+wake. The missing-library result is injected at `sane_open` rather than relying
+on an empty `dll.conf` (which would allow fallback to an installed backend).
+F2 removes the inaccessible pre-session adaptive threshold editing branch.
+F3 adds `--startup-dialog-error`: a bounded gate holds an in-flight opening
+error until the offline JPEG dialog is active, then verifies deferred reporting,
+quality persistence, exit status 1 and no acquisition or standby arm.
+The optional audit suggestion to enable Image settings without a scanner
+is not implemented.
+
+Local verification: the strict C++17 adapter build and fake-clock standby
+policy test passed. Built SANE 1.4.0's dll loader and the matching simulation
+backend from their sources; the unchanged `scanner_smoke` passed all checks
+(three modes, preview, cancellation, buttons and standby). A temporary adapter
+probe using the actual dll loader passed two attempts without the library,
+two attempts with simulated power off, direct opening after simulated wake
+with an empty `dll.conf`, and cleanup. Link wrapping rejects any global
+`get_devices` call; the compiled adapter has no such reference. The shell
+integration harness passes `bash -n`. Qt6 development dependencies are
+unavailable in the correction environment; the new GUI tests and all seven
+CTest suites remain to be run on Mint.
+
 
 Targeted physical check after successful CTest: start the application with
 scanner off at rest, edit the crop and resolution, verify scan, preview and
 toolbar Settings are disabled, then switch on. Check automatic enablement within the
-initial discovery interval, no spontaneous scan, preserved settings and one
+initial opening retry interval, no spontaneous scan, preserved settings and one
 normal acquisition or Settings preview. Separately close while still offline
-and confirm normal exit. No new hardware sequence or repeat of the full
-standby campaign is required.
+and confirm normal exit. Repeat initial opening from actual firmware standby
+and verify that the physical wake press does not acquire a page. Compare
+idle CPU usage over two minutes before and after the update if a 0.1.49
+binary is available (e.g. `top -b -d 10 -n 12 -p PID` with the app PID).
+The cost depends on the installed SANE backends and has not been measured
+on Mint. No new hardware sequence or repeat of the full standby campaign
+is required.
 
 ## Firmware standby — 0.1.46 (4 December 2026)
 

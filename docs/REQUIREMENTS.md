@@ -17,8 +17,9 @@ first-release requirements. Do not add a separate B&W brightness control.
 ## Workflow
 
 - Show the black full-platen surface with the restored editable crop immediately,
-  even if the scanner is absent. Discover and open the scanner automatically
-  in the worker; retry absence without a modal prompt. Disable acquisition
+  even if the scanner is absent. Open the dedicated SANE backend directly
+  in the worker, without enumerating unrelated backends; retry absence without
+  a modal prompt. Disable acquisition
   and toolbar Settings until opening succeeds, while keeping selection, scan
   resolution and output controls available. Use nominal platen bounds until the actual SANE bounds are known.
   Genuine opening or compatibility errors remain terminal after acknowledgment.

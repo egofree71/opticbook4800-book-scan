@@ -28,7 +28,7 @@ export QT_QPA_PLATFORM=offscreen
 export OPTICBOOK_TEST_STANDBY=1
 export OPTICBOOK4800_SIM_BUTTONS='8=color,16=gray,24=bw,32=delete'
 mkdir -m 700 "$work/scanner" "$work/gui" "$work/buttons" "$work/cancel" "$work/fault" "$work/power" "$work/close-scan" "$work/close-save"
-mkdir -m 700 "$work/startup-off" "$work/startup-no-backend" "$work/empty-config"
+mkdir -m 700 "$work/startup-off" "$work/startup-no-backend"
 printf 'off' > "$work/startup-power.flag"
 OPTICBOOK4800_SIM_STATE_DIR="$work/startup-off" OPTICBOOK4800_SIM_BUTTONS='' \
     OPTICBOOK4800_SIM_POWER_FILE="$work/startup-power.flag" "$build/gui_smoke" --startup-offline-close
@@ -42,10 +42,14 @@ for scenario in cold-direct standby-disarm-fault standby-legacy-cold startup-ope
     mkdir -m 700 "$work/$scenario"
     OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" "--$scenario"
 done
-# No registered backend: use a separate configuration with an empty dll.conf.
-: > "$work/empty-config/dll.conf"
-SANE_CONFIG_DIR="$work/empty-config" OPTICBOOK4800_SIM_STATE_DIR="$work/startup-no-backend" \
-    OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" --startup-offline-close
+# Direct sane_open can load even an unregistered installed backend. Inject
+# its missing-library status in the GUI fixture instead of changing dll.conf.
+OPTICBOOK4800_SIM_STATE_DIR="$work/startup-no-backend" \
+    OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" --startup-no-backend
+mkdir -m 700 "$work/startup-dialog-error"
+printf 'off' > "$work/startup-dialog-power.flag"
+OPTICBOOK4800_SIM_STATE_DIR="$work/startup-dialog-error" OPTICBOOK4800_SIM_BUTTONS='' \
+    OPTICBOOK4800_SIM_POWER_FILE="$work/startup-dialog-power.flag" "$build/gui_smoke" --startup-dialog-error
 printf 'on 0' > "$work/scanner-power.flag"
 OPTICBOOK4800_SIM_STATE_DIR="$work/scanner" OPTICBOOK4800_SIM_POWER_FILE="$work/scanner-power.flag" "$build/scanner_smoke"
 OPTICBOOK4800_SIM_STATE_DIR="$work/gui" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke"

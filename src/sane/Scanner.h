@@ -42,7 +42,7 @@ public:
 private:
     SANE_Status status_;
 };
-/** No enumerated OpticBook; discovery can be retried without opening USB. */
+/** OpticBook backend or device unavailable; opening may be retried. */
 class ScannerNotFound : public std::runtime_error {
 public:
     ScannerNotFound() : std::runtime_error("OpticBook 4800 not detected") {}
@@ -61,7 +61,7 @@ public:
      *
      * Requires a compatible SANE major version and read-only scan-busy option.
      * On failure, releases any resources acquired during opening.
-     * @throws std::exception If discovery, opening or compatibility checks fail.
+     * @throws std::exception If initialization, opening or compatibility checks fail.
      */
     void open();
     /// Release the handle and SANE session; safe to call repeatedly on the owner thread.

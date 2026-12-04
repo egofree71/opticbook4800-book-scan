@@ -6,8 +6,13 @@ all hardware operations and scanner recovery.
 
 ## Components
 
-- `src/sane/Scanner`: a single SANE session. Device discovery restricted to
-  `opticbook4800`, options resolved by name, typed access, single-frame RGB8,
+- `src/sane/Scanner`: a single SANE session, opened directly with
+  `sane_open("opticbook4800", ...)`. The SANE dll loader initializes only that
+  backend instead of enumerating all configured backends. This dedicated
+  application can open the installed backend even if omitted from `dll.conf`.
+  `INVAL` from opening means unavailable (including a missing library); other
+  statuses and compatibility failures remain errors. Options resolved by name,
+  typed access, single-frame RGB8,
   Gray8 and packed MSB-first mono1 decoding. The platen bounds come from
   the option descriptors. Preview is a full-platen Color 100 dpi request;
   each scan reapplies its explicit mode, geometry and resolution. The worker
@@ -90,7 +95,7 @@ opens immediately with the selectable synthetic black platen at nominal
 OpticBook 4800 bounds (215.9 × 297.18 mm rounded to SANE fixed point).
 The worker opens SANE asynchronously. Until first successful opening,
 `sessionOpened_` is false, `scannerAvailable_` is false and scan, preview
-and toolbar Settings are disabled. Missing-device discovery is retried approximately every
+and toolbar Settings are disabled. Direct backend opening is retried approximately every
 2.5 seconds, outside modal dialogs; there is no startup wait dialog. On
 success actual SANE bounds replace the nominal display bounds if different,
 and the latest selection is constrained to them. Scan resolution, crop and

@@ -7,6 +7,8 @@
 #include <array>
 #include <csignal>
 #include <cstring>
+#include <chrono>
+#include <thread>
 #include <unistd.h>
 #include <QApplication>
 #include <QAction>
@@ -52,11 +54,33 @@ namespace {
 // Test-only extension of the simulated busy status. Keep the real SANE calls,
 // but hold the GUI interlock past simulated HOME (which takes no wall time).
 std::atomic<bool> holdBusy{false}, failDisarm{false}, legacyColdArm{false}, failOpening{false};
-std::atomic<int> scanStarts{0};
+std::atomic<int> scanStarts{0}, discoveryCalls{0}, openAttempts{0}, saneExits{0};
+std::atomic<bool> missingBackend{false}, deferOpeningFailure{false},
+    openingFailureWaiting{false}, releaseOpeningFailure{false};
 std::atomic<int> busyReads{0}, buttonReads{0}, previewRequests{0};
 std::atomic<int> adaptiveSets{0}, thresholdSets{0}, lastAdaptive{-1}, lastThreshold{-1};
 std::atomic<int> armAttempts{0}, disarmAttempts{0}, armSuccess{0}, coldArmFailures{0};
 std::atomic<int> busyArmRemaining{0}, standbyGets{0};
+}
+// Global enumeration is never needed by this dedicated frontend. Refuse it
+// even in a regression, rather than accidentally probing installed backends.
+extern "C" SANE_Status __wrap_sane_get_devices(const SANE_Device***, SANE_Bool) {
+    ++discoveryCalls;
+    return SANE_STATUS_INVAL;
+}
+extern "C" SANE_Status __real_sane_open(SANE_String_Const, SANE_Handle*);
+extern "C" SANE_Status __wrap_sane_open(SANE_String_Const name, SANE_Handle* handle) {
+    ++openAttempts;
+    // Inject the dll loader's missing-library result without allowing fallback
+    // to an installed hardware backend on a developer's machine.
+    if (missingBackend || !name || std::strcmp(name,"opticbook4800")!=0)
+        return SANE_STATUS_INVAL;
+    return __real_sane_open(name,handle);
+}
+extern "C" void __real_sane_exit();
+extern "C" void __wrap_sane_exit() {
+    __real_sane_exit();
+    ++saneExits;
 }
 extern "C" SANE_Status __real_sane_start(SANE_Handle);
 extern "C" SANE_Status __wrap_sane_start(SANE_Handle handle) {
@@ -66,12 +90,21 @@ extern "C" SANE_Status __wrap_sane_start(SANE_Handle handle) {
 extern "C" SANE_Status __real_sane_control_option(SANE_Handle, SANE_Int, SANE_Action, void*, SANE_Int*);
 extern "C" SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int index,
                                                 SANE_Action action, void* value, SANE_Int* info) {
-    // Inject only a pre-I/O busy refusal; successful attempts still exercise
-    // the real scanner adapter and the simulated controller.
+    // Inject opening/standby failures before I/O; successful attempts still
+    // exercise the real scanner adapter and simulated controller.
     const auto* d=index>0 ? sane_get_option_descriptor(handle,index) : nullptr;
     if(d && d->name && std::strcmp(d->name,"scan-busy")==0 &&
-       action==SANE_ACTION_GET_VALUE && failOpening.exchange(false))
+       action==SANE_ACTION_GET_VALUE && failOpening.exchange(false)) {
+        if (deferOpeningFailure) {
+            // Hold an already queued opening until the offline JPEG dialog is
+            // active. A bounded wait also permits cleanup if the test fails.
+            openingFailureWaiting=true;
+            const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+            while (!releaseOpeningFailure && std::chrono::steady_clock::now()<deadline)
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
         return SANE_STATUS_ACCESS_DENIED;
+    }
     const bool arming=d && d->name && std::strcmp(d->name,"standby-arm")==0;
     const bool disarming=d && d->name && std::strcmp(d->name,"standby-disarm")==0;
     if (arming || disarming) {
@@ -265,7 +298,9 @@ int main(int argc,char** argv) try {
         return 0;
     }
     failDisarm.store(args.contains("--standby-disarm-fault"));
-    failOpening.store(args.contains("--startup-open-error"));
+    missingBackend.store(args.contains("--startup-no-backend"));
+    deferOpeningFailure.store(args.contains("--startup-dialog-error"));
+    failOpening.store(args.contains("--startup-open-error") || deferOpeningFailure);
     legacyColdArm.store(args.contains("--standby-legacy-cold"));
     const book::StandbyTiming timing = (args.contains("--standby-lifecycle") || args.contains("--standby-legacy-cold")) ?
         book::StandbyTiming{std::chrono::seconds(3),std::chrono::milliseconds(350)} :
@@ -273,7 +308,7 @@ int main(int argc,char** argv) try {
     book::MainWindow window(timing);
     termination.watch(window);
     QSignalSpy exit(&window, &book::MainWindow::exitRequested);
-    require(window.isVisible(), "Main window should be visible before discovery completes");
+    require(window.isVisible(), "Main window should be visible before opening completes");
     for (auto* button : window.findChildren<QPushButton*>())
         require(button->text() != "Connect scanner", "Connection button still present");
     auto* color=toolbarButton(window,"scan0"); auto* gray=toolbarButton(window,"scan1"); auto* bw=toolbarButton(window,"scan2");
@@ -326,6 +361,49 @@ int main(int argc,char** argv) try {
         until([&]{return handled && color->isEnabled();},"Settings did not open or release controls");
     };
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
+    if(args.contains("--startup-dialog-error")) {
+        until([&]{return saneExits>=1;},"Initial powered-off opening did not finish");
+        require(!color->isEnabled() && !preferences->isEnabled(),"Offline acquisition enabled");
+        QFile flag(qEnvironmentVariable("OPTICBOOK4800_SIM_POWER_FILE"));
+        require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write("on 1")==4,
+                "Deferred opening error power fixture");
+        flag.close();
+        until([&]{return openingFailureWaiting.load();},"Opening error fixture did not reach gate");
+        const int exitsBefore=saneExits.load();
+        format->setCurrentIndex(format->findData("jpg"));
+        auto* gear=widget<QPushButton>(window,"formatSettings");
+        require(gear->isEnabled(),"Offline JPEG settings unavailable");
+        bool deferred=false;
+        QTimer::singleShot(0,&window,[&]{
+            auto* dialog=window.findChild<QDialog*>("formatSettingsDialog");
+            if(!dialog) { releaseOpeningFailure=true; return; }
+            auto* quality=dialog->findChild<QSpinBox*>("preferenceQuality");
+            if(quality) quality->setValue(73);
+            releaseOpeningFailure=true;
+            QElapsedTimer wait; wait.start();
+            while(saneExits<=exitsBefore && wait.elapsed()<3000) QTest::qWait(20);
+            // Allow delivery of the queued opening-error signal after cleanup.
+            QTest::qWait(200);
+            deferred=quality && saneExits>exitsBefore && exit.isEmpty() &&
+                QApplication::activeModalWidget()==dialog &&
+                !window.findChild<QMessageBox*>("operationError") && !color->isEnabled();
+            dialog->accept();
+        });
+        gear->click();
+        require(deferred,"Opening error was not deferred while JPEG dialog was active");
+        until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},
+              "Deferred opening error was lost");
+        auto* message=window.findChild<QMessageBox*>("operationError");
+        require(message->text().contains("Cannot open OpticBook 4800") &&
+                QSettings().value("quality").toInt()==73 && !color->isEnabled(),
+                "Deferred error diagnostic, settings or interlock");
+        message->accept();
+        until([&]{return !exit.isEmpty();},"Deferred opening failure did not close");
+        require(exit.size()==1 && exit.at(0).at(0).toInt()==1 && scanStarts==0 && armAttempts==0 &&
+                discoveryCalls==0 && QSettings().value("quality").toInt()==73 && !window.isVisible(),
+                "Deferred opening failure shutdown");
+        return 0;
+    }
     if(args.contains("--startup-open-error")) {
         until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},
               "Genuine opening error not reported");
@@ -338,11 +416,12 @@ int main(int argc,char** argv) try {
                 "Opening failure did not stop cleanly");
         return 0;
     }
-    if (args.contains("--startup-offline-close") || args.contains("--startup-wake")) {
+    if (args.contains("--startup-offline-close") || args.contains("--startup-wake") || missingBackend) {
         auto* status=widget<QLabel>(window,"scannerStatus");
         auto* fullArea=widget<QAction>(window,"selectEntirePlaten");
-        // Exercise at least one failed discovery and its ordinary retry.
-        QTest::qWait(2800);
+        // Require two completed direct opening attempts, not just a delay.
+        until([&]{return saneExits>=2;},"Offline retry did not complete");
+        require(openAttempts>=2 && discoveryCalls==0,"Offline retries must not enumerate SANE backends");
         require(window.isVisible() && exit.isEmpty() && !QApplication::activeModalWidget() &&
                 window.findChildren<QMessageBox*>().isEmpty() && spinnerIdle() &&
                 status->isVisible() && status->text().contains("Scanner not detected") &&
@@ -366,11 +445,11 @@ int main(int argc,char** argv) try {
                 QSettings().value("adaptiveThreshold")==thresholdBefore,"Offline Settings must remain disabled");
         require(scanStarts==0 && previewRequests==0 && disarmAttempts==0 && armAttempts==0 &&
                 next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Offline startup attempted acquisition or standby");
-        if(args.contains("--startup-offline-close")) {
+        if(args.contains("--startup-offline-close") || missingBackend) {
             window.close();
             until([&]{return !exit.isEmpty();},"Offline close did not exit");
             require(exit.size()==1 && exit.at(0).at(0).toInt()==0 && !window.isVisible() &&
-                    QSettings().contains("geometry") && selectedCrop()==edited && armAttempts==0,
+                    QSettings().contains("geometry") && selectedCrop()==edited && armAttempts==0 && discoveryCalls==0,
                     "Offline close did not preserve settings or was not clean");
             std::cout<<"Offline startup, editing and clean close passed\n";
             return 0;
@@ -390,7 +469,7 @@ int main(int argc,char** argv) try {
         require(scanStarts==0 && previewRequests==0 && next()==1, "Wake button triggered an acquisition");
         window.close();
         until([&]{return !exit.isEmpty();},"Startup wake did not close");
-        require(armSuccess==1,"Closing cold session did not arm standby");
+        require(armSuccess==1 && discoveryCalls==0,"Closing cold session did not arm standby or discovery occurred");
         return 0;
     }
     until([&]{return color->isEnabled();},"Scanner did not open without an informational dialog");

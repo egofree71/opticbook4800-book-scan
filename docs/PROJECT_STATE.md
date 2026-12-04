@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 4 December 2026 — version 0.1.49.** Read this first;
+**Current as of 4 December 2026 — version 0.1.50.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -30,9 +30,10 @@ until backend release. See the architecture document for thread contracts.
 ## Current workflow and settings
 
 - Main window opens immediately with a black synthetic full-platen image
-  and the restored editable crop, without acquiring. Automatic discovery
-  and first opening run on the worker; absence retries approximately every
-  2.5 seconds with a footer notice, not a modal wait. Scan, preview and
+  and the restored editable crop, without acquiring. Direct opening of
+  `opticbook4800` runs on the worker; absence retries approximately every
+  2.5 seconds with a footer notice, not a modal wait. Other SANE backends
+  are not enumerated or initialized by the frontend. Scan, preview and
   toolbar Settings actions are disabled until the first SANE session opens.
   Selection, scan resolution and output controls are editable offline.
   Nominal display bounds are replaced by the actual SANE bounds on opening.
@@ -188,6 +189,22 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.50: the independent 0.1.49 audit found no blocking defect or hardware
+  regression by code inspection. F1 is addressed by direct SANE backend
+  opening; F2 removes the obsolete pre-session adaptive-editing branch.
+  F3 adds an offline JPEG-dialog opening-error regression. The GUI fixture
+  rejects global enumeration, counts completed retries, and injects the
+  missing-backend status without risking fallback to an installed hardware
+  library. The standby policy and backend are unchanged; the optional
+  Image settings availability change (S1) is intentionally not implemented.
+  The strict C++17 adapter build, fake-clock standby tests and existing
+  Scanner smoke test pass with a locally built SANE 1.4.0 dll loader and the
+  matching synthetic backend. A separate local adapter probe confirms two
+  retries with the library absent, two powered-off retries, opening after
+  simulated wake even with an empty `dll.conf`, clean closure and zero
+  `sane_get_devices` calls. Qt6 is unavailable here; GUI build/CTest and
+  targeted physical startup checks remain pending on Mint.
 
 - 0.1.49: frontend-only offline startup; no SANE or Worker changes.
   Updated GUI scenarios exercise powered-off and no-backend startup,

@@ -20,16 +20,6 @@ const char* modeName(Mode mode) {
     }
     throw std::invalid_argument("Invalid scan mode");
 }
-std::string discover() {
-    const SANE_Device** devices = nullptr;
-    check(sane_get_devices(&devices, SANE_TRUE), "Discover scanners");
-    for (auto p = devices; p && *p; ++p) {
-        const std::string candidate = (*p)->name;
-        if (candidate.rfind("opticbook4800:", 0) == 0 || candidate == "opticbook4800")
-            return candidate;
-    }
-    return {};
-}
 }
 ScanError::ScanError(const std::string& operation, SANE_Status status)
     : std::runtime_error(operation + ": " + sane_strstatus(status)), status_(status) {}
@@ -52,11 +42,11 @@ void Scanner::open() {
     try {
         if (SANE_VERSION_MAJOR(version) != SANE_CURRENT_MAJOR)
             throw std::runtime_error("Unsupported SANE API version");
-        const auto name = discover();
-        if (name.empty()) throw ScannerNotFound();
         std::lock_guard<std::mutex> lock(handleMutex_);
-        const auto status = sane_open(name.c_str(), &handle_);
-        if (status == SANE_STATUS_INVAL && discover().empty()) throw ScannerNotFound();
+        // A dedicated frontend needs only this backend; global SANE discovery
+        // would initialize unrelated backends on every offline retry.
+        const auto status = sane_open("opticbook4800", &handle_);
+        if (status == SANE_STATUS_INVAL) throw ScannerNotFound();
         check(status, "Open OpticBook 4800");
         busy(); // Require the matching driver before allowing acquisitions.
     } catch (...) { close(); throw; }

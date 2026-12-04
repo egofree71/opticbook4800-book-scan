@@ -33,9 +33,9 @@ root. Close other SANE frontends and button pollers before starting it.
 The main window opens immediately, even with the scanner powered off, asleep
 or disconnected, showing the black full platen with the stored editable
 selection. No acquisition occurs until requested. Scan, preview and toolbar
-Settings actions remain disabled until automatic discovery and opening succeed. The footer
-explains how to wake or connect the scanner; discovery retries approximately
-every 2.5 seconds. Selection, scan resolution and output controls remain
+Settings actions remain disabled until automatic opening succeeds. The footer
+explains how to wake or connect the scanner; opening the dedicated backend
+is retried approximately every 2.5 seconds without enumerating other SANE backends. Selection, scan resolution and output controls remain
 editable offline; toolbar Settings requires a connected scanner. Genuine opening
 or compatibility errors still show a diagnostic and close after acknowledgment.
 
@@ -139,7 +139,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.49**. All three editable resolution lists offer
+The current version is **0.1.50**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.
@@ -167,8 +167,10 @@ the new cold-init workflow was physically exercised on Mint on 4 December
 arm, reopen disarm and automatic preview for Settings. All seven CTest
 suites passed after a test-only footer assertion fix. See
 [development](docs/DEVELOPMENT.md#startup-and-standby--0148) for scope.
-Version 0.1.49 removes the startup waiting dialog; its Qt integration and
-physical startup checks are pending on Mint. The backend is unchanged.
+Version 0.1.49 removes the startup waiting dialog. Version 0.1.50 opens
+the dedicated backend directly, avoiding repeated initialization of unrelated
+SANE backends during offline startup. Qt integration and targeted physical
+startup checks for 0.1.50 are pending on Mint. The backend is unchanged.
 Settings forms share a single-line label column and consistent field spacing.
 Color and Grayscale offer independent gamma, brightness and contrast; Color
 also offers saturation. Adjustment scales and defaults are compatible with

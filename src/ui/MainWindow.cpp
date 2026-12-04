@@ -304,7 +304,7 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
             state_=State::Stopping;
             exitCode_=1;
             closing_=true;
-            // Discovery can complete while an offline output dialog is open.
+            // Opening can complete while an offline output dialog is open.
             // Report a genuine opening failure before closing, after that dialog.
             openingError_=tr("Cannot open OpticBook 4800.\n\n%1\n\n"
                              "Check the scanner and compatible driver, then restart the application.").arg(error);
@@ -858,9 +858,7 @@ void MainWindow::showPreferences() {
     methods->addButton(manual);
     methodLayout->addWidget(automatic);
     methodLayout->addWidget(manual);
-    // Before discovery the stored choice is still editable; the adapter
-    // checks actual support before sending any adaptive-threshold option.
-    const bool adaptiveEditable=!sessionOpened_ || adaptiveSupported_;
+    const bool adaptiveEditable=adaptiveSupported_;
     automatic->setEnabled(adaptiveEditable);
     if(adaptiveEditable && adaptiveThreshold_) automatic->setChecked(true);
     else manual->setChecked(true);
