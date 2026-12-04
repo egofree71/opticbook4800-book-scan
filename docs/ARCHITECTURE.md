@@ -134,8 +134,10 @@ changes) is retried: one arm retry after 30 s. Backend release and attachment
 changes cancel stale retries. Non-busy refusals are terminal for that episode.
 Automatic failures use a nonmodal footer notice and a warning log, not a
 scan-error dialog. Software interactions and panel polling do not
-reset the timestamp. A cold uninitialized controller may refuse arming
-until an actual scan establishes the configured rested baseline.
+reset the timestamp. Opening and a changed USB attachment request
+explicit best-effort disarm. With standby-cold-init, exact cold HOME
+can arm through stationary E1 without acquiring; the earlier
+standby-audit backend may refuse cold arm until a scan.
 
 While absent, the GUI shows a right-aligned notice in the same full-width
 footer row as the left-aligned image metadata. Text remains single-line,
@@ -149,16 +151,17 @@ events on reattachment. No preview or scan is triggered by a wake during
 an existing session. When closing normally, the worker checks presence and
 software release before requesting idempotent arm;
 it does not repeat a permanent arm refusal or accelerate an arm retry,
-then closes SANE regardless of operation failure. A cold or unsafe
-controller remains subject to the backend's refusal. No host wake
+then closes SANE regardless of operation failure. Unsafe or unknown
+controller states remain subject to the backend's refusal. No host wake
 operation is attempted.
 Crop coordinates are persisted on mouse release, independently of other
 settings. The frontend shares a 12.7 mm minimum for both crop dimensions
 across mouse editing, preference restoration and SANE request validation.
 An intersecting undersized stored crop is expanded in place where possible,
 then shifted inside the platen; an empty intersection defaults to full area.
-Startup, explicit and Settings-triggered full-platen previews all preserve the
-selection. The preview-only context action selects the entire platen and
+Startup shows the synthetic black platen without acquiring; explicit and
+Settings-triggered full-platen previews preserve the selection. Only
+real acquired pixels populate rawPreview_. The platen context action selects the entire platen and
 persists the crop without acquiring pixels. Failed or cancelled previews
 leave the previous selection and source intact. The preview footer shows
 live selection dimensions; final pages show file metadata. Preview always

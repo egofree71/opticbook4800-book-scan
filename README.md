@@ -160,8 +160,11 @@ and five-minute expiry after closing. The startup wait was observed while
 asleep. Version 0.1.47 places image metadata and scanner notices on one
 full-width footer row; clipped text remains available on hover. Version 0.1.48
 removes the automatic startup acquisition and aligns the footer inset;
-its new cold-init workflow awaits targeted physical validation. See
-[development](docs/DEVELOPMENT.md#firmware-standby--physical-results) for scope.
+the new cold-init workflow was physically exercised on Mint on 4 December
+2026, including direct scanning without preview, wake, cold idle/close
+arm, reopen disarm and automatic preview for Settings. All seven CTest
+suites passed after a test-only footer assertion fix. See
+[development](docs/DEVELOPMENT.md#startup-and-standby--0148) for scope.
 Settings forms share a single-line label column and consistent field spacing.
 Color and Grayscale offer independent gamma, brightness and contrast; Color
 also offers saturation. Adjustment scales and defaults are compatible with

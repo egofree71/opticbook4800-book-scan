@@ -65,8 +65,11 @@ until backend release. See the architecture document for thread contracts.
   The owner confirmed all seven CTest suites for 0.1.47. For 0.1.48,
   Mint compilation and the six non-integration CTest suites passed. The
   integration test stopped at a stale 12-pixel footer margin assertion,
-  now corrected to 9 pixels. Full integration and physical confirmation
-  remain pending.
+  now corrected to 9 pixels. The owner subsequently reported all seven CTest suites passing and
+  confirmed the main physical workflow on Mint: cold close/expiry,
+  wake without startup scan, direct scan after cold idle arm, reopen
+  disarm/new arm and Settings preview with crop preserved. Visual
+  confirmation of the exact footer alignment remains open.
 - Fixed top toolbar, 40-logical-pixel icons with SVG/96-pixel PNG fallbacks:
   zoom in/out, Fit, actual size; two quarter-turns; Preview and three scan
   modes; Delete; Settings. Preview and empty views disable all four zoom
@@ -188,9 +191,12 @@ until backend release. See the architecture document for thread contracts.
   and nonmodal disarm failure. The strict standalone Scanner smoke test
   passes against the new simulation, previous standby-audit simulation
   and a legacy backend without standby actions. The fake-clock
-  standby policy tests pass. Qt6 build and CTest remain pending in this
-  environment (CMake/CTest and Qt6 development files absent); see
-  DEVELOPMENT for the targeted Mint validation.
+  standby policy tests pass. The delivery environment lacked Qt6/CMake;
+  the subsequent Mint build and all seven CTest suites passed (owner
+  report, after a test-only correction of the footer margin assertion).
+  The main cold-init physical workflow passed; see
+  [DEVELOPMENT](DEVELOPMENT.md#startup-and-standby--0148) for evidence
+  and limits.
 
 - 0.1.43: JPEG quality uses the same linked slider/spin-box row as the
   tonal controls; the footer shares the form-label typography and colour.
@@ -440,9 +446,10 @@ physical confirmation on Linux Mint.
    selected area in the backend. Validate HOME/return, cancellation and
    recovery as part of this change; preserve conservative motion admission.
    No direct hardware control in the frontend.
-3. **Standby and wake-up:** main workflow physically validated in 0.1.46;
-   complete 0.1.48 build/integration and cold-init physical/visual check. Remaining
-   standby edge cases are listed in DEVELOPMENT; do not repeat completed tests.
+3. **Standby and wake-up:** main workflows physically validated in 0.1.46
+   and 0.1.48; all seven CTest suites passed. Check exact footer alignment
+   during normal use. Remaining standby edge cases are listed in
+   DEVELOPMENT; do not repeat completed tests.
 4. **Release preparation:** review code and documentation, licenses, private
    research exclusion, installation, representative distributions, memory
    and workflow regressions. Mechanical safety remains a release gate, with

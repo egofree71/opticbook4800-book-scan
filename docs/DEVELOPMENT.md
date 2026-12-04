@@ -43,7 +43,9 @@ The old toolbar padding compensation did not affect Fusion layout in the
 independent offscreen measurements; it is removed. The GUI smoke test
 checks the new 9-pixel label margin. The first Mint run of 0.1.48
 compiled successfully and passed the six non-integration suites, but
-stopped at the old margin assertion; rerun integration after its correction.
+stopped at the old margin assertion. After the test-only correction
+(12 to 9), the owner reported successful execution of all seven CTest
+suites on Mint. No production code changed.
 
 Updated GUI simulation coverage: zero sane_start/preview at open, black
 platen geometry, edit/reopen/direct scan, cold close and wake/idle arm,
@@ -54,8 +56,29 @@ is needed to protect other first-acquisition fixtures. Settings failure,
 retry, tonal comparison and progressive failure restore the correct
 committed view. The matching backend's DEVELOPMENT.md contains a combined
 P1–P6 physical campaign; do not repeat the previous physical standby
-qualification. Run all seven CTest suites successfully on Mint before
-physical testing.
+qualification. The owner completed the targeted Mint workflow on
+4 December 2026 with the installed standby-cold-init backend and frontend
+0.1.48 (versions verified). Results:
+
+- Startup and cold close: black platen without automatic acquisition;
+  the cold E1/arm debug trace contains no motion or lamp-on command,
+  and the owner confirmed no carriage movement and yellow LED after
+  about five minutes.
+- Start asleep: waiting dialog, wake and no reported automatic scan;
+  after six minutes a direct Color 300-dpi acquisition succeeded from
+  the E1-initialized pre-standby state. Verified disarm preceded BEGIN_SCAN,
+  E1_KEPT and fresh LockPosition/calibration; HOME/GOOD (10.044 s).
+- Close after scan and reopen: verified disarm A6=0x1C followed by a
+  fresh idle arm A6=0x10. Settings opened successfully from the black
+  platen with the crop unchanged and the tonal sample workflow working.
+  Exact USB/deadline timestamps were not independently recorded.
+
+The main physical workflow is validated; exact footer pixel alignment
+remains a visual check on Mint. Manual power-off/on in an existing session
+followed by idle rearm is covered by GUI simulation and the existing
+attachment policy, not separately physically tested on 0.1.48. Other
+previously listed edge cases remain available for targeted regression.
+No new production changes or repeat of B0 are needed.
 The standalone C++17 Scanner adapter smoke passes with current,
 previous standby-audit (COLD arm refused) and legacy no-standby simulation
 backends. The fake-clock standby-policy test also passes. Check
