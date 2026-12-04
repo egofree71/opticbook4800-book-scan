@@ -86,23 +86,31 @@ poll interval to cover the start boundary; no cancelled image is committed.
 After EOF (or failure) the frontend calls `sane_cancel` as required by
 SANE 1.06 §4.4. Shutdown waits asynchronously for work to finish and closes
 the handle on the worker thread before the window exits. The main window
-remains hidden while the worker opens SANE and validates the required options.
-On success it is shown and starts the ordinary cancellable preview workflow
-with the restored crop. Commands remain interlocked until release. If no
-scanner is enumerated, a cancellable waiting dialog is shown instead, and
-the existing worker retries opening approximately every 2.5 seconds. Other
-opening failures remain terminal after acknowledgment. The controller emits
-an exit request only after SANE shutdown (nonzero for terminal errors). The
-application does not rely on Qt's automatic last-window exit, because the
-startup wait/error dialog may be the only visible window. Before Qt starts any
+opens immediately with the selectable synthetic black platen at nominal
+OpticBook 4800 bounds (215.9 × 297.18 mm rounded to SANE fixed point).
+The worker opens SANE asynchronously. Until first successful opening,
+`sessionOpened_` is false, `scannerAvailable_` is false and scan, preview
+and toolbar Settings are disabled. Missing-device discovery is retried approximately every
+2.5 seconds, outside modal dialogs; there is no startup wait dialog. On
+success actual SANE bounds replace the nominal display bounds if different,
+and the latest selection is constrained to them. Scan resolution, crop and
+output controls remain editable offline; toolbar Settings requires scanner
+availability. Actual option support is checked before acquisition.
+After opening, the existing attachment polling, disarm and idle policy
+are unchanged. Other opening failures remain terminal after acknowledgment;
+an error arriving during an offline dialog is deferred until it closes.
+The controller emits an exit request only after SANE shutdown (nonzero for
+terminal errors). The application does not rely on Qt's automatic last-window
+exit. Before Qt starts any
 threads, SIGINT, SIGTERM and SIGHUP are blocked and routed through a Linux
 `signalfd` and `QSocketNotifier` to the existing deferred close path. This
 keeps SANE cleanup on its owner thread and preserves the unsaved-page policy.
 Forced termination (SIGKILL) and power loss cannot be intercepted.
 
-The controller has connecting, stopping, ready, scanning, returning, saving,
+The controller has stopping, ready, scanning, returning, saving,
 save-failed, removing and rotating states. Stopping is terminal, not a
-reconnectable offline state. No scan queue. Physical button sensors are
+reconnectable offline state. Ready permits offline editing, independently of
+scanner availability. No scan queue. Physical button sensors are
 polled approximately every 220 ms while ready, with at most one queued poll.
 The backend owns its endpoint caching, stale-event draining and HOME return.
 After a cancelled or failed acquisition, a completed preview, successful save,
@@ -144,8 +152,9 @@ footer row as the left-aligned image metadata. Text remains single-line,
 with elision and a full-text tooltip if space is limited. Probable standby
 is indicated only when an arm was confirmed; USB absence alone does not
 prove the cause, so the notice remains conditional.
-Only scan/preview require availability. Settings, crop, page navigation,
-rotation and removal retain the existing operation and eligibility checks.
+Scan, preview and toolbar Settings require availability. Crop, output
+controls, page navigation, rotation and removal retain the existing operation
+and eligibility checks.
 Button polling is suspended while absent and the backend handles residual
 events on reattachment. No preview or scan is triggered by a wake during
 an existing session. When closing normally, the worker checks presence and

@@ -31,21 +31,21 @@ mkdir -m 700 "$work/scanner" "$work/gui" "$work/buttons" "$work/cancel" "$work/f
 mkdir -m 700 "$work/startup-off" "$work/startup-no-backend" "$work/empty-config"
 printf 'off' > "$work/startup-power.flag"
 OPTICBOOK4800_SIM_STATE_DIR="$work/startup-off" OPTICBOOK4800_SIM_BUTTONS='' \
-    OPTICBOOK4800_SIM_POWER_FILE="$work/startup-power.flag" "$build/gui_smoke" --startup-failure
+    OPTICBOOK4800_SIM_POWER_FILE="$work/startup-power.flag" "$build/gui_smoke" --startup-offline-close
 mkdir -m 700 "$work/startup-wake" "$work/standby"
 OPTICBOOK4800_SIM_STATE_DIR="$work/startup-wake" OPTICBOOK4800_SIM_BUTTONS='1=color' \
     OPTICBOOK4800_SIM_POWER_FILE="$work/startup-power.flag" "$build/gui_smoke" --startup-wake
 printf 'on' > "$work/standby-power.flag"
 OPTICBOOK4800_SIM_STATE_DIR="$work/standby" OPTICBOOK4800_SIM_BUTTONS='' \
     OPTICBOOK4800_SIM_POWER_FILE="$work/standby-power.flag" "$build/gui_smoke" --standby-lifecycle
-for scenario in cold-direct standby-disarm-fault standby-legacy-cold; do
+for scenario in cold-direct standby-disarm-fault standby-legacy-cold startup-open-error; do
     mkdir -m 700 "$work/$scenario"
     OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" "--$scenario"
 done
 # No registered backend: use a separate configuration with an empty dll.conf.
 : > "$work/empty-config/dll.conf"
 SANE_CONFIG_DIR="$work/empty-config" OPTICBOOK4800_SIM_STATE_DIR="$work/startup-no-backend" \
-    OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" --startup-failure
+    OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" --startup-offline-close
 printf 'on 0' > "$work/scanner-power.flag"
 OPTICBOOK4800_SIM_STATE_DIR="$work/scanner" OPTICBOOK4800_SIM_POWER_FILE="$work/scanner-power.flag" "$build/scanner_smoke"
 OPTICBOOK4800_SIM_STATE_DIR="$work/gui" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke"

@@ -7,7 +7,7 @@
 #include <QSettings>
 #include <QElapsedTimer>
 #include <array>
-class QCheckBox; class QShortcut; class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget; class QMessageBox;
+class QCheckBox; class QShortcut; class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
 namespace book {
 class ActivitySpinner;
 /**
@@ -23,7 +23,7 @@ class ActivitySpinner;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    /// Open the scanner asynchronously; show the selectable black platen on success.
+    /// Show the selectable black platen immediately; discover the scanner asynchronously.
     explicit MainWindow(StandbyTiming timing = {});
     ~MainWindow() override;
 signals:
@@ -36,7 +36,8 @@ private:
     /**
      * @brief Exclusive operation state, owned by the GUI thread.
      *
-     * Connecting -> Ready (retry if absent, Stopping on cancellation or error).
+     * Ready also permits offline editing before the first SANE session.
+     * Missing scanner retries discovery; genuine opening failures enter Stopping.
      * Ready -> Scanning (includes destination preparation) -> Returning for a
      * preview, or Saving for a final page. All acquisitions enter Returning until
      * backend activity clears; a status read failure -> Stopping.
@@ -46,7 +47,7 @@ private:
      * and panel events, and neither does so during a dialog or shutdown.
      * Closing is orthogonal: defer until Ready/Stopping, then shut down.
      */
-    enum class State { Connecting, Stopping, Ready, Scanning, Returning, Saving, SaveFailed, Removing, Rotating };
+    enum class State { Stopping, Ready, Scanning, Returning, Saving, SaveFailed, Removing, Rotating };
     void buildUi();
     /// Install the fixed toolbar after constructing the image view.
     void buildToolbar();
@@ -54,7 +55,7 @@ private:
     void restoreSettings();
     /// Apply the initial portrait layout or widen a legacy window once; skip maximized/fullscreen.
     void compactInitialLayout();
-    /// Acquire a preview if needed, then open Settings after backend release.
+    /// Require scanner availability; acquire a preview if needed before opening Settings.
     void requestPreferences();
     /// Stage preferences in a modal dialog; apply only on acceptance.
     void showPreferences();
@@ -62,6 +63,8 @@ private:
     void showFormatSettings();
     /// Update the name label and rotation choices for the numbering policy.
     void updateNumberingControls();
+    /// Set display bounds and constrain the stored crop; actual SANE bounds replace nominal ones.
+    void setPlatenBounds(QRectF bounds);
     /// Render a black platen or the corrected real preview with the current crop.
     void showPlaten();
     /**
@@ -79,7 +82,7 @@ private:
     void remember();
     /// Persist physical selection after a completed edit, reset or shutdown.
     void rememberCrop();
-    /// Derive command availability from state, dialog, shutdown and page eligibility.
+    /// Derive command availability from state, scanner presence, dialog, shutdown and page eligibility.
     void updateControls();
     /// Show live selection dimensions in the footer of the platen view.
     void updateCropInfo();
@@ -92,7 +95,6 @@ private:
      * Presence and standby policy are independent of image/file controls.
      */
     void tick();
-    void dismissStartupWait();
     /**
      * @brief Snapshot settings and queue one acquisition from Ready.
      * @param mode Requested final-page mode.
@@ -137,11 +139,12 @@ private:
     QThread thread_;
     Worker* worker_; ///< Thread-affine object; deleted via QThread::finished.
     QTimer timer_;
-    State state_=State::Connecting;
+    State state_=State::Ready;
     int exitCode_=0; ///< Nonzero for terminal startup or activity-status failures.
     bool pollPending_=false; ///< At most one queued button or busy-status poll.
     bool scannerAvailable_=false; ///< Independent of image/file operations.
-    QMessageBox* startupWait_=nullptr;
+    bool sessionOpened_=false; ///< First SANE opening succeeded; use attachment polling thereafter.
+    QString openingError_; ///< Defer a terminal opening error until any offline dialog closes.
     QElapsedTimer startupRetry_;
     bool settingsAfterPreview_=false; ///< Open Settings once the automatic preview settles.
     bool previewRequest_=false; ///< True for the current acquisition request.

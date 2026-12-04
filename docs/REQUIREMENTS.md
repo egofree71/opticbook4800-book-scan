@@ -16,11 +16,12 @@ first-release requirements. Do not add a separate B&W brightness control.
 
 ## Workflow
 
-- Discover and open the OpticBook 4800 automatically before showing the main
-  window. After successful opening, show the black full-platen surface in its
-  physical proportions with the restored editable crop; no acquisition.
-  Direct scan and manual preview are immediately available. If discovery, opening or compatibility
-  validation fails, display an actionable error and exit after acknowledgment.
+- Show the black full-platen surface with the restored editable crop immediately,
+  even if the scanner is absent. Discover and open the scanner automatically
+  in the worker; retry absence without a modal prompt. Disable acquisition
+  and toolbar Settings until opening succeeds, while keeping selection, scan
+  resolution and output controls available. Use nominal platen bounds until the actual SANE bounds are known.
+  Genuine opening or compatibility errors remain terminal after acknowledgment.
   There is no manual connection or reconnection control.
 - Keep the session open after a recoverable acquisition error, including a
   scanner switched off at rest. Allow scanning after power-on without losing
@@ -99,7 +100,8 @@ first-release requirements. Do not add a separate B&W brightness control.
   the progressive full-platen preview and to the completed image. Keep its uncorrected
   source in memory; Settings uses a small sample of that source and the current
   crop, with grayscale approximated by the green channel. Reuse only the
-  currently displayed platen preview. If a saved page or empty view is displayed,
+  currently displayed platen preview. Toolbar Settings is available only
+  while the scanner is available. If a saved page or empty view is displayed,
   opening Settings requests a fresh full-platen Color preview through the main
   window, preserving the existing crop, and opens the dialog only after backend
   release. On cancellation or recoverable failure (after error acknowledgment),
@@ -180,11 +182,13 @@ first-release requirements. Do not add a separate B&W brightness control.
   disarms on open and a new attachment if supported. Exact cold HOME can
   arm without an acquisition with the standby-cold-init backend.
   Retry only busy refusals within bounded limits; automatic failures
-  must not block the GUI with a modal dialog. With USB absent keep image/file
+  must not block the GUI with a modal dialog. With USB absent disable scan,
+  preview and toolbar Settings while keeping image/file
   operations available, show a truthful standby/missing indication on the
   right of the single-line footer (metadata on the left), and wait for return
-  without starting an acquisition. Startup absence opens
-  a cancellable wait and uses the normal black platen opening on return.
+  without starting an acquisition. Startup absence uses
+  the same main window and footer; first connection enables acquisition without
+  changing the crop or starting a preview.
 
 The interface is initially in English. Localization, automatic image
 adjustments and multi-level undo are not

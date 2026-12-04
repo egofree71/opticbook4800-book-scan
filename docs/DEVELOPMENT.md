@@ -26,6 +26,38 @@ style library is used. Integer and decimal spin boxes share the
 QAbstractSpinBox stylesheet rules. Settings pages use titleless panels, with
 the category list serving as the page heading.
 
+## Offline startup — 0.1.49
+
+The main window is shown before discovery completes, using the existing
+synthetic platen and selection controls. A failed discovery due to absence
+leaves the window usable; acquisition actions and toolbar Settings are
+unavailable. The
+same worker retries initial SANE opening about every 2.5 seconds. Actual
+bounds and capabilities supersede the nominal view on first opening, without
+losing offline edits. Existing open-session USB polling and standby actions
+are unchanged. Toolbar Settings is disabled while absent (including standby)
+and re-enabled on connection; it still acquires a real preview when needed. The previous terminal handling
+of real opening errors is retained (deferred if a dialog is active).
+
+`gui_smoke --startup-offline-close` covers powered-off and no-backend startup,
+editable crop/resolution, disabled toolbar Settings, no acquisition/arm and
+ordinary close with persisted settings. `--startup-wake` additionally checks
+first connection with edits preserved, Settings re-enabled and no wake-triggered
+scan, then the existing cold close arm. The standby lifecycle also checks
+Settings disablement and re-enable on wake.
+`--startup-open-error` checks an injected opening access error. All are run
+by the existing simulation integration suite. The fake-clock standby test
+passes locally; Qt6 and SANE development dependencies are unavailable here,
+so Qt compilation and all seven CTest suites must be run on Mint.
+
+Targeted physical check after successful CTest: start the application with
+scanner off at rest, edit the crop and resolution, verify scan, preview and
+toolbar Settings are disabled, then switch on. Check automatic enablement within the
+initial discovery interval, no spontaneous scan, preserved settings and one
+normal acquisition or Settings preview. Separately close while still offline
+and confirm normal exit. No new hardware sequence or repeat of the full
+standby campaign is required.
+
 ## Firmware standby — 0.1.46 (4 December 2026)
 
 ### Startup and standby — 0.1.48
@@ -99,7 +131,7 @@ backends. The fake-clock standby-policy test also passes. Check
   /tmp/standby_policy_tests
   ```
 
-- Simulation GUI integration checks startup wait, wake, offline controls,
+- Simulation GUI integration checks startup absence, wake, offline controls,
   no acquisition on reconnect, removal of the obsolete opt-out, no General
   page, and close arming. A test-only constructor timing (3 s idle, 350 ms
   retry) exercises the actual worker-timed arm and the backend's COLD refusal
@@ -626,10 +658,9 @@ and checks that no partial file or transient display survives.
 
 Use the already validated installed backend, as an ordinary user. Exit
 other frontends. Build and run the application on the target Linux system.
-For startup changes, first launch with the scanner off at rest: only an error
-dialog should appear; acknowledge it and confirm that the application exits.
-Power on the scanner, launch again and confirm that the main window appears
-without a connection button and starts a cancellable full-platen preview. For a broader workflow
+For startup changes, first launch with the scanner off at rest: the main
+window and black platen should appear, with acquisition disabled. Switch on
+and check automatic connection without an acquisition. For a broader workflow
 check, select a new empty output directory.
 Acquire a preview; adjust the rectangle; test a few pages in each mode,
 using physical buttons and GUI controls. Check the saved images, crop,

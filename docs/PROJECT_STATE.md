@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 4 December 2026 — version 0.1.48.** Read this first;
+**Current as of 4 December 2026 — version 0.1.49.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -29,13 +29,15 @@ until backend release. See the architecture document for thread contracts.
 
 ## Current workflow and settings
 
-- Automatic discovery/opening before the main window appears; missing
-  scanner opens a cancellable wait and retries discovery approximately every
-  2.5 seconds. Other startup failures show an error and exit after acknowledgment. Successful opening
-  displays a black synthetic full-platen image with the restored editable
-  crop, without acquiring. Direct scan, manual preview and Select entire
-  platen are available immediately. Only a real preview populates rawPreview_;
-  Settings still acquires a real preview when needed.
+- Main window opens immediately with a black synthetic full-platen image
+  and the restored editable crop, without acquiring. Automatic discovery
+  and first opening run on the worker; absence retries approximately every
+  2.5 seconds with a footer notice, not a modal wait. Scan, preview and
+  toolbar Settings actions are disabled until the first SANE session opens.
+  Selection, scan resolution and output controls are editable offline.
+  Nominal display bounds are replaced by the actual SANE bounds on opening.
+  Genuine opening failures remain terminal after acknowledgment. Once open,
+  the existing attachment polling and standby policy are unchanged.
   Recoverable acquisition errors keep the session open. Failure to verify
   backend activity closes the application after error acknowledgment.
 - Automatic firmware standby with the matching backend revision
@@ -45,7 +47,8 @@ until backend release. See the architecture document for thread contracts.
   a monotonic five-minute idle policy after observed backend release,
   availability or new attachment. Explicit close arms immediately if
   present and at rest; an existing arm is not restarted. USB absence
-  disables scan/preview only; the old page and file commands remain usable.
+  disables scan, preview and toolbar Settings; the old page and file
+  commands remain usable.
   Reconnection resets the timer and does not auto-acquire in an existing
   session. Opening and new USB attachments explicitly disarm on compatible
   backends, best effort. The backend now supports stationary cold HOME arm.
@@ -182,6 +185,16 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.49: frontend-only offline startup; no SANE or Worker changes.
+  Updated GUI scenarios exercise powered-off and no-backend startup,
+  offline crop/resolution, disabled toolbar Settings, clean offline close,
+  wake and preservation of edits on first connection, and terminal opening
+  error. Settings is also checked for disablement in standby and restoration
+  after wake. Standalone
+  fake-clock standby policy tests pass; Qt6 development dependencies are
+  unavailable in the delivery environment, so full build/CTest and targeted
+  physical startup validation remain pending on Mint.
 
 - 0.1.48: no acquisition at opening; synthetic black platen using ImageView,
   editable restored crop, direct scanning, attachment disarm and cold

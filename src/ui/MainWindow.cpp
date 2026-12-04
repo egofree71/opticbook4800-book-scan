@@ -271,64 +271,43 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
     connect(&settingsTimer_, &QTimer::timeout, this, &MainWindow::remember);
     buildUi();
     restoreSettings();
+    // Nominal OpticBook 4800 platen, rounded like the backend SANE ranges.
+    // These dimensions are only used for the editable view until opening.
+    setPlatenBounds(QRectF(0,0,qRound(215.9*65536)/65536.0,qRound(297.18*65536)/65536.0));
+    showPlaten();
+    scannerStatus_->setText(tr("Scanner not detected — check power, connections and driver installation, or press a scanner button."));
+    scannerStatus_->show();
     // Restore widgets before starting the worker. Thereafter queued
     // operations serialize scanner and file work outside the GUI thread.
     worker_->moveToThread(&thread_);
     connect(&thread_,&QThread::finished,worker_,&QObject::deleteLater);
     connect(worker_,&Worker::waitingForScanner,this,[this]{
         pollPending_=false;
-        if (closing_ || state_!=State::Connecting) { finishOrClose(); return; }
-        if (!startupWait_) {
-            startupWait_=new QMessageBox(QMessageBox::Information,tr("OpticBook 4800 Scanner"),
-                tr("Waiting for scanner. It may be in standby, powered off or disconnected. "
-                   "Press a physical scanner button to wake it, or check power, connections and driver installation."),
-                QMessageBox::Cancel,this);
-            startupWait_->setObjectName("startupWait");
-            connect(startupWait_, &QDialog::finished, this, [this]{
-                dismissStartupWait();
-                state_=State::Stopping;
-                closing_=true;
-                finishOrClose();
-            });
-            startupWait_->open();
-        }
+        finishOrClose();
     });
     connect(worker_,&Worker::opened,this,[this](QRectF bounds,bool adaptiveSupported,QString error){
         pollPending_=false;
-        dismissStartupWait();
         if (closing_ || state_==State::Stopping) { finishOrClose(); return; }
         if(error.isEmpty()) {
-            bounds_=bounds;
+            sessionOpened_=true;
             adaptiveSupported_=adaptiveSupported;
             scannerAvailable_=true;
-            crop_=crop_.intersected(bounds_);
-            if (crop_.isEmpty()) {
-                crop_ = bounds_;
-            } else {
-                // Enlarge an older, undersized selection only as much as needed;
-                // shift it inward if the far edge would exceed the platen.
-                crop_.setWidth(std::max(crop_.width(), MinimumScanExtentMm));
-                crop_.setHeight(std::max(crop_.height(), MinimumScanExtentMm));
-                if (crop_.right() > bounds_.right()) crop_.moveRight(bounds_.right());
-                if (crop_.bottom() > bounds_.bottom()) crop_.moveBottom(bounds_.bottom());
-            }
-            view_->setCrop(crop_);
-            state_=State::Ready;
-            rememberCrop();
-            remember();
-            if (!closing_) {
-                show();
-                if(settings_.value("portraitLayoutVersion",0).toInt()<3)
-                    QTimer::singleShot(0,this,&MainWindow::compactInitialLayout);
+            // Do not disturb an in-progress crop gesture when the actual
+            // geometry agrees with the nominal offline platen.
+            if(bounds_!=bounds) {
+                setPlatenBounds(bounds);
                 showPlaten();
             }
+            scannerStatus_->clear();
+            scannerStatus_->hide();
         } else {
             state_=State::Stopping;
             exitCode_=1;
             closing_=true;
-            showError(tr("Cannot open OpticBook 4800.\n\n%1\n\n"
-                         "Make sure the scanner is powered on and connected and the compatible driver is installed, "
-                         "then restart the application.").arg(error));
+            // Discovery can complete while an offline output dialog is open.
+            // Report a genuine opening failure before closing, after that dialog.
+            openingError_=tr("Cannot open OpticBook 4800.\n\n%1\n\n"
+                             "Check the scanner and compatible driver, then restart the application.").arg(error);
         }
         finishOrClose();
     });
@@ -414,17 +393,12 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
     connect(&timer_,&QTimer::timeout,this,&MainWindow::tick);
     timer_.start(220);
     updateControls();
+    show();
+    if(settings_.value("portraitLayoutVersion",0).toInt()<3)
+        QTimer::singleShot(0,this,&MainWindow::compactInitialLayout);
     pollPending_=true;
     startupRetry_.start();
     QMetaObject::invokeMethod(worker_,&Worker::openScanner,Qt::QueuedConnection);
-}
-void MainWindow::dismissStartupWait() {
-    if (!startupWait_) return;
-    auto* dialog=startupWait_;
-    startupWait_=nullptr;
-    disconnect(dialog,nullptr,this,nullptr);
-    dialog->hide();
-    dialog->deleteLater();
 }
 MainWindow::~MainWindow() {
     timer_.stop();
@@ -745,11 +719,25 @@ void MainWindow::compactInitialLayout() {
     splitter_->setSizes({leftWidth,rightWidth});
 }
 void MainWindow::requestPreferences() {
-    if(modalOpen_ || closing_ || state_!=State::Ready) return;
-    if(scannerAvailable_ && (!platenDisplayed_ || rawPreview_.isNull())) {
+    if(modalOpen_ || closing_ || state_!=State::Ready || !scannerAvailable_) return;
+    if(!platenDisplayed_ || rawPreview_.isNull()) {
         settingsAfterPreview_=true;
         startScan(Mode::Color,true);
     } else showPreferences();
+}
+void MainWindow::setPlatenBounds(QRectF bounds) {
+    const bool fullPlaten=!bounds_.isEmpty() && crop_==bounds_;
+    bounds_=bounds;
+    crop_=fullPlaten ? bounds_ : crop_.intersected(bounds_);
+    if(crop_.isEmpty()) crop_=bounds_;
+    else {
+        // Enlarge older undersized selections and shift them inside the platen.
+        crop_.setWidth(std::max(crop_.width(), MinimumScanExtentMm));
+        crop_.setHeight(std::max(crop_.height(), MinimumScanExtentMm));
+        if(crop_.right()>bounds_.right()) crop_.moveRight(bounds_.right());
+        if(crop_.bottom()>bounds_.bottom()) crop_.moveBottom(bounds_.bottom());
+    }
+    rememberCrop();
 }
 void MainWindow::showPlaten() {
     platenDisplayed_=true;
@@ -870,8 +858,11 @@ void MainWindow::showPreferences() {
     methods->addButton(manual);
     methodLayout->addWidget(automatic);
     methodLayout->addWidget(manual);
-    automatic->setEnabled(adaptiveSupported_);
-    if(adaptiveSupported_ && adaptiveThreshold_) automatic->setChecked(true);
+    // Before discovery the stored choice is still editable; the adapter
+    // checks actual support before sending any adaptive-threshold option.
+    const bool adaptiveEditable=!sessionOpened_ || adaptiveSupported_;
+    automatic->setEnabled(adaptiveEditable);
+    if(adaptiveEditable && adaptiveThreshold_) automatic->setChecked(true);
     else manual->setChecked(true);
     scanForm->addRow(tr("Threshold mode"),methodRow);
     scanForm->labelForField(methodRow)->setObjectName("preferenceThresholdModeLabel");
@@ -893,7 +884,7 @@ void MainWindow::showPreferences() {
     };
     connect(manual,&QRadioButton::toggled,&dialog,updateThreshold);
     updateThreshold();
-    if(!adaptiveSupported_) {
+    if(!adaptiveEditable) {
         auto* hint=new QLabel(tr("Automatic threshold requires a newer scanner driver."),scan);
         hint->setWordWrap(true);
         scanForm->addRow(hint);
@@ -940,7 +931,7 @@ void MainWindow::showPreferences() {
     connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     connect(buttons->button(QDialogButtonBox::RestoreDefaults),&QPushButton::clicked,&dialog,[=]{
         threshold->setValue(129);
-        if(adaptiveSupported_) automatic->setChecked(true);
+        if(adaptiveEditable) automatic->setChecked(true);
         colorPage->reset();
         grayPage->reset();
     });
@@ -948,7 +939,7 @@ void MainWindow::showPreferences() {
     modalOpen_=false;
     if(accepted) {
         threshold_=threshold->value();
-        if(adaptiveSupported_) adaptiveThreshold_=automatic->isChecked();
+        if(adaptiveEditable) adaptiveThreshold_=automatic->isChecked();
         tones_={colorPage->values(),grayPage->values()};
         if(platenDisplayed_ && !rawPreview_.isNull()) showPlaten();
         remember();
@@ -1072,7 +1063,7 @@ void MainWindow::outputChanged(bool persist) {
 }
 void MainWindow::updateControls() {
     const bool ready = state_ == State::Ready && !closing_ && !modalOpen_;
-    spinner_->setVisible(shutdownStarted_ || state_==State::Connecting ||
+    spinner_->setVisible(shutdownStarted_ ||
         state_==State::Scanning || state_==State::Returning || state_==State::Saving ||
         state_==State::Removing || state_==State::Rotating);
     scanSettings_->setEnabled(ready);
@@ -1093,7 +1084,7 @@ void MainWindow::updateControls() {
     cancelShortcut_->setEnabled(canCancel);
     retry_->setVisible(state_==State::SaveFailed);
     discard_->setVisible(state_==State::SaveFailed);
-    settingsAction_->setEnabled(ready);
+    settingsAction_->setEnabled(ready && scannerAvailable_);
     for(auto* action:rotationActions_) action->setEnabled(ready && !platenDisplayed_ && !page_.isNull() && lastPageEligible_);
     const bool canInteract=state_!=State::Scanning && state_!=State::Saving &&
         !(state_==State::Returning && interruptedReturn_);
@@ -1133,8 +1124,8 @@ void MainWindow::chooseFolder() {
     finishOrClose();
 }
 void MainWindow::tick() {
-    if(state_==State::Connecting) {
-        if(!closing_ && !pollPending_ && startupRetry_.elapsed()>=2500) {
+    if(!sessionOpened_) {
+        if(state_==State::Ready && !closing_ && !modalOpen_ && !pollPending_ && startupRetry_.elapsed()>=2500) {
             pollPending_=true;
             startupRetry_.restart();
             QMetaObject::invokeMethod(worker_,&Worker::openScanner,Qt::QueuedConnection);
@@ -1344,6 +1335,12 @@ void MainWindow::finishOrClose() {
     }
     updateControls();
     if(!closing_ || shutdownStarted_ || modalOpen_) return;
+    if(!openingError_.isEmpty()) {
+        const auto error=openingError_;
+        openingError_.clear();
+        showError(error);
+        return;
+    }
     settingsAfterPreview_=false;
     if(state_==State::SaveFailed) {
         closing_=false;
@@ -1382,10 +1379,6 @@ void MainWindow::closeEvent(QCloseEvent* e) {
         return;
     }
     closing_=true;
-    if(state_==State::Connecting) {
-        dismissStartupWait();
-        state_=State::Stopping;
-    }
     if(state_==State::Scanning) {
         cancelRequested_=true;
         worker_->cancel();

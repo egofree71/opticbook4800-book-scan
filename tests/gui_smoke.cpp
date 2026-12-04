@@ -51,7 +51,7 @@
 namespace {
 // Test-only extension of the simulated busy status. Keep the real SANE calls,
 // but hold the GUI interlock past simulated HOME (which takes no wall time).
-std::atomic<bool> holdBusy{false}, failDisarm{false}, legacyColdArm{false};
+std::atomic<bool> holdBusy{false}, failDisarm{false}, legacyColdArm{false}, failOpening{false};
 std::atomic<int> scanStarts{0};
 std::atomic<int> busyReads{0}, buttonReads{0}, previewRequests{0};
 std::atomic<int> adaptiveSets{0}, thresholdSets{0}, lastAdaptive{-1}, lastThreshold{-1};
@@ -69,6 +69,9 @@ extern "C" SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int i
     // Inject only a pre-I/O busy refusal; successful attempts still exercise
     // the real scanner adapter and the simulated controller.
     const auto* d=index>0 ? sane_get_option_descriptor(handle,index) : nullptr;
+    if(d && d->name && std::strcmp(d->name,"scan-busy")==0 &&
+       action==SANE_ACTION_GET_VALUE && failOpening.exchange(false))
+        return SANE_STATUS_ACCESS_DENIED;
     const bool arming=d && d->name && std::strcmp(d->name,"standby-arm")==0;
     const bool disarming=d && d->name && std::strcmp(d->name,"standby-disarm")==0;
     if (arming || disarming) {
@@ -262,6 +265,7 @@ int main(int argc,char** argv) try {
         return 0;
     }
     failDisarm.store(args.contains("--standby-disarm-fault"));
+    failOpening.store(args.contains("--startup-open-error"));
     legacyColdArm.store(args.contains("--standby-legacy-cold"));
     const book::StandbyTiming timing = (args.contains("--standby-lifecycle") || args.contains("--standby-legacy-cold")) ?
         book::StandbyTiming{std::chrono::seconds(3),std::chrono::milliseconds(350)} :
@@ -269,32 +273,9 @@ int main(int argc,char** argv) try {
     book::MainWindow window(timing);
     termination.watch(window);
     QSignalSpy exit(&window, &book::MainWindow::exitRequested);
-    require(!window.isVisible(), "Main window shown before scanner open");
+    require(window.isVisible(), "Main window should be visible before discovery completes");
     for (auto* button : window.findChildren<QPushButton*>())
         require(button->text() != "Connect scanner", "Connection button still present");
-    if (args.contains("--startup-failure") || args.contains("--startup-wake")) {
-        until([&]{return window.findChild<QMessageBox*>("startupWait") != nullptr;},
-              "Startup wait not shown");
-        auto* message = window.findChild<QMessageBox*>("startupWait");
-        require(message->isVisible() && !window.isVisible() && exit.isEmpty(),
-                "Startup wait must remain cancellable while window is hidden");
-        require(message->text().contains("standby") && message->text().contains("physical scanner button"),
-                "Missing wake guidance");
-        if (args.contains("--startup-failure")) {
-            message->reject();
-            until([&]{return !exit.isEmpty();}, "Cancelled startup did not exit");
-            require(exit.size() == 1 && exit.at(0).at(0).toInt() == 0 && !window.isVisible(),
-                    "Cancelled startup did not request a clean exit");
-            require(QDir(output).entryList(QDir::Files).isEmpty(), "Cancelled startup published a page");
-            require(!QSettings().contains("geometry"), "Cancelled startup saved hidden window geometry");
-            std::cout << "Startup wait and clean cancellation passed\n";
-            return 0;
-        }
-        QFile flag(qEnvironmentVariable("OPTICBOOK4800_SIM_POWER_FILE"));
-        require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write("on 1")==4,
-                "Startup wake fixture");
-        flag.close();
-    }
     auto* color=toolbarButton(window,"scan0"); auto* gray=toolbarButton(window,"scan1"); auto* bw=toolbarButton(window,"scan2");
     auto* preview=toolbarButton(window,"acquirePreview"); auto* remove=toolbarButton(window,"deleteLast");
     auto* cancel=widget<QPushButton>(window,"cancelScan"); auto* retry=widget<QPushButton>(window,"retrySave");
@@ -345,6 +326,73 @@ int main(int argc,char** argv) try {
         until([&]{return handled && color->isEnabled();},"Settings did not open or release controls");
     };
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
+    if(args.contains("--startup-open-error")) {
+        until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},
+              "Genuine opening error not reported");
+        auto* message=window.findChild<QMessageBox*>("operationError");
+        require(window.isVisible() && !color->isEnabled() && !preview->isEnabled() &&
+                message->text().contains("Cannot open OpticBook 4800"),"Opening failure interlock or diagnostic");
+        message->accept();
+        until([&]{return !exit.isEmpty();},"Opening failure did not close");
+        require(exit.at(0).at(0).toInt()==1 && scanStarts==0 && armAttempts==0 && !window.isVisible(),
+                "Opening failure did not stop cleanly");
+        return 0;
+    }
+    if (args.contains("--startup-offline-close") || args.contains("--startup-wake")) {
+        auto* status=widget<QLabel>(window,"scannerStatus");
+        auto* fullArea=widget<QAction>(window,"selectEntirePlaten");
+        // Exercise at least one failed discovery and its ordinary retry.
+        QTest::qWait(2800);
+        require(window.isVisible() && exit.isEmpty() && !QApplication::activeModalWidget() &&
+                window.findChildren<QMessageBox*>().isEmpty() && spinnerIdle() &&
+                status->isVisible() && status->text().contains("Scanner not detected") &&
+                status->text().contains("press a scanner button"), "Offline startup status");
+        require(!color->isEnabled() && !gray->isEnabled() && !bw->isEnabled() &&
+                !preview->isEnabled() && !preferences->isEnabled() && colorDpi->isEnabled() &&
+                prefix->isEnabled() && fullArea->isEnabled() && imageView->hasCachedImage() &&
+                isPreview() && selectedCrop()==QRectF(1,2,30,40) &&
+                imageView->grab().toImage().pixelColor(imageView->rect().center())==QColor(Qt::black),
+                "Offline startup controls or stored crop");
+        fullArea->trigger();
+        const auto edited=selectedCrop();
+        require(edited.width()>215 && edited.height()>297,"Offline full-platen selection");
+        colorDpi->setCurrentIndex(colorDpi->findText("200"));
+        const auto gammaBefore=QSettings().value("color/gamma");
+        const auto thresholdBefore=QSettings().value("adaptiveThreshold");
+        preferences->click();
+        QCoreApplication::processEvents();
+        require(!QApplication::activeModalWidget() && !preferences->isEnabled() && !color->isEnabled() &&
+                QSettings().value("color/gamma")==gammaBefore &&
+                QSettings().value("adaptiveThreshold")==thresholdBefore,"Offline Settings must remain disabled");
+        require(scanStarts==0 && previewRequests==0 && disarmAttempts==0 && armAttempts==0 &&
+                next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Offline startup attempted acquisition or standby");
+        if(args.contains("--startup-offline-close")) {
+            window.close();
+            until([&]{return !exit.isEmpty();},"Offline close did not exit");
+            require(exit.size()==1 && exit.at(0).at(0).toInt()==0 && !window.isVisible() &&
+                    QSettings().contains("geometry") && selectedCrop()==edited && armAttempts==0,
+                    "Offline close did not preserve settings or was not clean");
+            std::cout<<"Offline startup, editing and clean close passed\n";
+            return 0;
+        }
+        QFile flag(qEnvironmentVariable("OPTICBOOK4800_SIM_POWER_FILE"));
+        require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write("on 1")==4,
+                "Startup wake fixture");
+        flag.close();
+        until([&]{return color->isEnabled();},"Offline startup did not reconnect");
+        require(selectedCrop()==edited && colorDpi->currentText()=="200" &&
+                preferences->isEnabled() && preview->isEnabled() &&
+                QSettings().value("color/gamma")==gammaBefore &&
+                QSettings().value("adaptiveThreshold")==thresholdBefore && !status->isVisible() &&
+                disarmAttempts==1 && !QApplication::activeModalWidget(),
+                "Initial connection lost offline edits or status");
+        QTest::qWait(1000);
+        require(scanStarts==0 && previewRequests==0 && next()==1, "Wake button triggered an acquisition");
+        window.close();
+        until([&]{return !exit.isEmpty();},"Startup wake did not close");
+        require(armSuccess==1,"Closing cold session did not arm standby");
+        return 0;
+    }
     until([&]{return color->isEnabled();},"Scanner did not open without an informational dialog");
     require(!QApplication::activeModalWidget() && window.findChildren<QMessageBox*>().isEmpty(),
             "Unexpected startup dialog");
@@ -404,15 +452,6 @@ int main(int argc,char** argv) try {
         require(isPreview() && selectedCrop()==QRectF(1,2,30,40) && next()==1,"Manual preview retry changed crop or number");
         window.close(); until([&]{return !exit.isEmpty();},"Manual preview cancellation test did not close");
         std::cout<<"Manual preview cancellation and retry passed\n";
-        return 0;
-    }
-    if(args.contains("--startup-wake")) {
-        require(!window.findChild<QMessageBox*>("startupWait"),"Startup wait not dismissed after wake");
-        QTest::qWait(1000);
-        require(scanStarts==0 && previewRequests==0 && next()==1, "Wake button triggered an acquisition");
-        window.close();
-        until([&]{return !exit.isEmpty();},"Startup wake did not close");
-        require(armSuccess==1,"Closing cold session did not arm standby");
         return 0;
     }
     if(args.contains("--standby-disarm-fault")) {
@@ -517,12 +556,13 @@ int main(int argc,char** argv) try {
         window.resize(previousSize);
         QCoreApplication::processEvents();
         require(!preview->isEnabled() && remove->isEnabled() && rotateRight->isEnabled() &&
-                preferences->isEnabled() && imageView->hasCachedImage(),"Offline image controls");
+                !preferences->isEnabled() && imageView->hasCachedImage(),"Offline image controls");
         rotateRight->click();
         until([&]{return rotateRight->isEnabled();},"Offline rotation failed");
         power("on 1");
         until([&]{return color->isEnabled() && !status->isVisible();},"No reactivation on wake");
-        require(previewRequests==previews && next()==2,"Wake initiated an unwanted acquisition");
+        require(preferences->isEnabled() && preview->isEnabled() &&
+                previewRequests==previews && next()==2,"Wake did not restore controls or initiated an unwanted acquisition");
         const int wakeArms=armSuccess.load();
         until([&]{return armSuccess.load()>wakeArms;}, "COLD timed arm after wake");
         const int coldAttempts=armAttempts.load();
