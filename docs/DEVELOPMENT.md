@@ -51,9 +51,12 @@ the category list serving as the page heading.
   the matching backend, or run `tools/test_simulation.sh /path/to/opticbook4800-linux build`.
   Rebuild the simulation backend first if an old simulated library exists.
   The 0.1.45 frontend compiled on Linux Mint and six CTest suites passed;
-  simulation integration was skipped. Strict fake-clock tests pass on
-  0.1.46; Qt6/SANE development headers are unavailable in the current
-  editing environment, so full build and GUI integration remain pending.
+  simulation integration was skipped. On 0.1.46 the owner confirmed the
+  Qt build and all six standalone suites pass on Linux Mint. The simulation
+  run passed standby and SANE adapter checks but failed the Settings End-key
+  assertion, which still expected the old fourth category. The test now
+  checks the last page and visible threshold field; rerun integration to
+  confirm the correction.
 - Physical validation uses the backend campaign. Keep the dedicated GUI
   closed for the mandatory initial B0 arm/disarm/rearm verification, then
   use the ordinary GUI for the subsequent tests. No physical verification

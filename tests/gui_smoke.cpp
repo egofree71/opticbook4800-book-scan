@@ -1139,7 +1139,8 @@ int main(int argc,char** argv) try {
                 QTest::keyClick(categories,Qt::Key_Home);
                 ok=ok && pages->currentIndex()==0;
                 QTest::keyClick(categories,Qt::Key_End);
-                ok=ok && pages->currentIndex()==3 && thresholdBox->value()==threshold;
+                ok=ok && pages->currentIndex()==pages->count()-1 && thresholdBox->isVisible() &&
+                    thresholdBox->value()==threshold;
                 auto* colorGamma=dialog->findChild<QDoubleSpinBox*>("colorGamma");
                 auto* grayGamma=dialog->findChild<QDoubleSpinBox*>("grayGamma");
                 auto* saturation=dialog->findChild<QSpinBox*>("colorSaturation");

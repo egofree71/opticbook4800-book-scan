@@ -50,8 +50,11 @@ until backend release. See the architecture document for thread contracts.
   DEVICE_BUSY is retried (one arm retry). Refusals remain nonmodal, including
   the expected COLD limitation. The frontend 0.1.45 compiled on Linux Mint
   with six CTest suites passing, simulation integration skipped. In 0.1.46,
-  strict fake-clock tests pass; updated Qt compilation and simulation GUI
-  integration remain to be executed. Linux physical standby validation is
+  the owner confirmed the Qt build and six standalone CTest suites pass on
+  Linux Mint. Simulation integration reached the Settings navigation test,
+  which still expected the removed fourth category on End. The assertion
+  now checks the last page and visible threshold field; the full simulation
+  rerun remains pending. Linux physical standby validation is
   pending: run B0 with the dedicated frontend closed before ordinary use.
 - Fixed top toolbar, 40-logical-pixel icons with SVG/96-pixel PNG fallbacks:
   zoom in/out, Fit, actual size; two quarter-turns; Preview and three scan
