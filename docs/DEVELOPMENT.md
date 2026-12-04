@@ -29,6 +29,19 @@ comparison panels use the remaining page height instead of a trailing spacer.
 GUI smoke checks verify that their bottom edges align with the category list
 at the normal dialog size and after vertical resizing.
 
+## Footer text and file sizes — 0.1.51
+
+The owner reported missing visible underscores in both scan progress and saved
+page metadata, but correct filenames on disk. `FooterLabel` previously used
+exact nominal font height; it now reserves two logical pixels above and below
+and requests unclipped single-line text within the widget. Horizontal elision,
+full-text hover and literal filename handling are unchanged. File sizes use
+1 KB = 1000 bytes (integer, truncated below 1 MB) and 1 MB = 1000000 bytes
+(one decimal). GUI smoke compares painted underscore pixels with a blank label
+and checks saved-page metadata against the actual file size. Qt6 is unavailable
+in the delivery environment; the rendering fix and tests need Mint confirmation.
+No physical scanner qualification is needed for this display-only change.
+
 ## Offline startup — 0.1.49 / 0.1.50
 
 The main window is shown before opening completes, using the existing

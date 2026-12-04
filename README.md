@@ -122,7 +122,7 @@ image during preparation, progressive receipt, saving and backend release.
 It also indicates other active operations; operation failures appear in a dialog. View navigation and crop editing
 are unavailable during acquisition, saving and interrupted-scan return.
 Cancellation or acquisition failure restores the preceding cached view;
-only the complete validated frame is saved. The idle footer shows the scan area in preview mode and file metadata in page mode.
+only the complete validated frame is saved. The idle footer shows the scan area in preview mode and file metadata in page mode. Filenames retain their literal characters, and sizes use decimal KB below 1 MB and MB with one decimal above that threshold.
 After every acquisition, scan and file commands remain disabled until the
 driver has released its worker. The spinner disappears when the acquisition
 and any saving are finished and the driver has released its worker. Successful
@@ -139,7 +139,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.50**. All three editable resolution lists offer
+The current version is **0.1.51**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.
@@ -169,8 +169,7 @@ suites passed after a test-only footer assertion fix. See
 [development](docs/DEVELOPMENT.md#startup-and-standby--0148) for scope.
 Version 0.1.49 removes the startup waiting dialog. Version 0.1.50 opens
 the dedicated backend directly, avoiding repeated initialization of unrelated
-SANE backends during offline startup. Qt integration and targeted physical
-startup checks for 0.1.50 are pending on Mint. The backend is unchanged.
+SANE backends during offline startup. The owner confirmed the Mint build and targeted physical startup checks for 0.1.50; the CTest result was not explicitly reported. Version 0.1.51 adds footer rendering and size-format polish. The backend is unchanged.
 Settings forms share a single-line label column and consistent field spacing.
 Color and Grayscale offer independent gamma, brightness and contrast; Color
 also offers saturation. Adjustment scales and defaults are compatible with

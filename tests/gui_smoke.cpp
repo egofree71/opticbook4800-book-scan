@@ -327,6 +327,16 @@ int main(int argc,char** argv) try {
     auto spinnerActive=[&]{return activity->isVisible() && animation->isActive();};
     auto spinnerIdle=[&]{return !activity->isVisible() && !animation->isActive();};
     auto* info=widget<QLabel>(window,"imageInfo");
+    // Inspect painted pixels, not only QLabel::text(): a clipped underscore
+    // can survive in the string while being invisible in the footer.
+    const auto initialInfo=info->text();
+    info->setText("___");
+    const auto underscores=info->grab().toImage();
+    info->setText("   ");
+    const auto blankFooter=info->grab().toImage();
+    info->setText(initialInfo);
+    require(!underscores.isNull() && underscores.size()==blankFooter.size() &&
+            underscores!=blankFooter, "Footer underscores are not rendered");
     auto* imageView=widget<book::ImageView>(window,"imageView");
     auto isPreview=[&]{return info->text().startsWith("Scan area: ");};
     auto selectedCrop=[&]{return QSettings().value("crop").toRectF();};
@@ -921,6 +931,11 @@ int main(int argc,char** argv) try {
         until([&]{return color->isEnabled() && next()==2;},"Progressive scan did not save");
         require(spinnerIdle(), "Spinner remained after page release");
         const auto metadata=info->text();
+        const QString savedName=quarter ? QStringLiteral("p%1_%3_0001.png") : QStringLiteral("scan_0001.png");
+        const auto bytes=QFileInfo(QDir(output).filePath(savedName)).size();
+        const auto expectedSize=bytes<1000000 ? QString::number(bytes/1000)+" KB" :
+            QString::number(bytes/1000000.0,'f',1)+" MB";
+        require(bytes>0 && metadata.endsWith(expectedSize), "Incorrect decimal file size in footer");
         if (quarter) require(metadata.startsWith("p%1_%3_0001.png") &&
                              metadata.contains("3510 × 2550 px") &&
                              QImageReader(QDir(output).filePath("p%1_%3_0001.png")).size()==QSize(3510,2550),

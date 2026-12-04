@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 4 December 2026 — version 0.1.50.** Read this first;
+**Current as of 4 December 2026 — version 0.1.51.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -182,13 +182,22 @@ until backend release. See the architecture document for thread contracts.
   footer shows selection dimensions in preview or saved-page metadata,
   with a 13-logical-pixel text-contents inset from the window edge, aligned
   with the first toolbar icon and the same typography and colour as the right-panel labels; during acquisition it shows the
-  operation and row progress. Successful return has no extra warning.
+  operation and row progress. Both footer labels reserve extra vertical space
+  for descenders such as underscores. File sizes are decimal KB (integer,
+  below 1 MB) or MB (one decimal). Successful return has no extra warning.
 - Scan/file actions and physical buttons remain disabled until `scan-busy`
   clears after acquisition, including success. No queued scan or voluntary
   cancellation dialog. Errors are reported. SIGINT/SIGTERM/SIGHUP use the
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.51: footer-only changes following the owner's report that literal
+  underscores in filenames were missing visually during and after scans,
+  although saved filenames were correct. Extra vertical space and unclipped
+  text drawing address the suspected glyph clipping; the actual Mint rendering
+  remains to be checked. GUI smoke now checks painted underscores and the
+  decimal size of a saved file. No scanner or file-naming logic changes.
 
 - 0.1.50: the independent 0.1.49 audit found no blocking defect or hardware
   regression by code inspection. F1 is addressed by direct SANE backend
@@ -203,8 +212,9 @@ until backend release. See the architecture document for thread contracts.
   matching synthetic backend. A separate local adapter probe confirms two
   retries with the library absent, two powered-off retries, opening after
   simulated wake even with an empty `dll.conf`, clean closure and zero
-  `sane_get_devices` calls. Qt6 is unavailable here; GUI build/CTest and
-  targeted physical startup checks remain pending on Mint.
+  `sane_get_devices` calls. Qt6 was unavailable in the delivery environment.
+  The owner subsequently confirmed the Mint build and all requested targeted
+  physical checks; the CTest result was not explicitly reported.
 
 - 0.1.49: frontend-only offline startup; no SANE or Worker changes.
   Updated GUI scenarios exercise powered-off and no-backend startup,

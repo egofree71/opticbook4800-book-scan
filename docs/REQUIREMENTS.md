@@ -160,8 +160,10 @@ first-release requirements. Do not add a separate B&W brightness control.
   offer retry at the same path or explicit discard. No number is consumed.
 - Keep zoom and manual rotation controls in the toolbar.
   The idle footer shows live selection dimensions in millimeters for a preview,
-  or image metadata (filename, mode, pixel dimensions, DPI and file size) for a saved page; during acquisition show the operation
-  name and received-row progress. Do not show a permanent operation log.
+  or image metadata (literal filename, mode, pixel dimensions, DPI and file size) for a saved page; during acquisition show the operation
+  name, literal filename when known, and received-row progress. Display sizes
+  in decimal KB below 1 MB and MB with one decimal otherwise. Preserve visible
+  filename characters, including underscores. Do not show a permanent operation log.
   Show a small translucent indeterminate spinner centered over the image
   throughout preparation, acquisition, saving, cancellation and backend
   release, as well as during other active operations. Stop it when idle or

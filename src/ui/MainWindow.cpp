@@ -65,7 +65,9 @@ public:
         setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     }
     QSize sizeHint() const override {
-        return QSize(QLabel::sizeHint().width(), fontMetrics().height() +
+        // Rasterized descenders (notably underscores) can extend below
+        // the nominal font height. Leave two logical pixels on each side.
+        return QSize(QLabel::sizeHint().width(), fontMetrics().height() + 4 +
                      contentsMargins().top() + contentsMargins().bottom());
     }
     QSize minimumSizeHint() const override {
@@ -75,7 +77,7 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter painter(this);
         painter.setFont(font());
-        style()->drawItemText(&painter, contentsRect(), int(alignment()) | Qt::TextSingleLine,
+        style()->drawItemText(&painter, contentsRect(), int(alignment()) | Qt::TextSingleLine | Qt::TextDontClip,
                               palette(), isEnabled(), visibleText(), foregroundRole());
     }
     bool event(QEvent* event) override {
@@ -947,10 +949,13 @@ void MainWindow::showPreferences() {
 void MainWindow::updatePageInfo(const QString& path) {
     const QFileInfo file(path);
     const auto mode=page_.depth()==1?Mode::Binary:page_.format()==QImage::Format_Grayscale8?Mode::Gray:Mode::Color;
-    pageInfo_ = tr("%1  |  %2  |  %3 × %4 px  |  %5 dpi  |  %6 KiB")
+    const qint64 bytes=file.size();
+    const QString size=bytes<1000000 ? tr("%1 KB").arg(bytes/1000) :
+        tr("%1 MB").arg(QString::number(bytes/1000000.0,'f',1));
+    pageInfo_ = tr("%1  |  %2  |  %3 × %4 px  |  %5 dpi  |  %6")
         .arg(file.fileName(), modeText(mode), QString::number(page_.width()),
              QString::number(page_.height()), QString::number(qRound(page_.dotsPerMeterX() * 0.0254)),
-             QString::number(file.size() / 1024));
+             size);
 }
 void MainWindow::rotateLast(int degrees) {
     if(state_!=State::Ready || closing_ || modalOpen_ || platenDisplayed_ || page_.isNull() || !lastPageEligible_) return;
