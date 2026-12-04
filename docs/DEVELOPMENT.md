@@ -26,6 +26,46 @@ style library is used. Integer and decimal spin boxes share the
 QAbstractSpinBox stylesheet rules. Settings pages use titleless panels, with
 the category list serving as the page heading.
 
+## Firmware standby — 0.1.45 (4 December 2026)
+
+- New General preference, disabled by default. Worker serializes explicit
+  standby operations with the existing scan, status and file work.
+  `StandbyPolicy` is a small clock-driven host policy; no timer thread.
+- Fake-clock test exercises disabled/enabled behavior, five-minute
+  deadline, already armed, disarm, busy retries and exhaustion, permanent
+  refusal suppression and retry cancellation on a preference/release/
+  attachment change. It can be built without Qt:
+
+  ```sh
+  g++ -std=c++17 -Wall -Wextra -Wpedantic -Isrc/ui tests/standby_policy_tests.cpp -o /tmp/standby_policy_tests
+  /tmp/standby_policy_tests
+  ```
+
+- Updated simulation GUI integration checks cancellable startup wait
+  (including no backend registered), wake at startup, offline file
+  controls, no acquisition on reconnect, General preference persistence
+  and close arming. A test-only constructor timing (3 s idle, 350 ms
+  retry) exercises the actual worker-timed arm and the backend's COLD
+  refusal, no modal dialog, busy retries and final explicit-disarm notice.
+  The fixture simulates USB presence, not electrical firmware expiry.
+  Standby action GETs are forbidden; normal execution uses typed buttons
+  and a null SET buffer. A previous backend with no connection option
+  retains open-handle behavior.
+- Compile using the ordinary CMake configuration and run CTest with
+  `OPTICBOOK4800_SIMULATION_DRIVER` pointing to the matching updated
+  backend, or run `tools/test_simulation.sh /path/to/opticbook4800-linux build`.
+  Rebuild the simulation backend first if an old simulated library exists.
+  The non-Qt policy and Scanner smoke tests can also run independently.
+  Both passed here with the corrected backend; the Scanner smoke test
+  also passed against the original baseline backend without standby or
+  attachment options. Qt6 development headers and CMake were unavailable,
+  so the corrected GUI test and CTest remain to be run on Linux.
+  The independent audit compiled the preceding 0.1.44 using Qt 6.4.2 and
+  passed its seven CTest suites; those results do not cover 0.1.45.
+- Physical verification belongs to the backend's targeted standby
+  campaign, with the current standard version and the reported prior
+  partial-platen incident resolved. No physical verification here.
+
 ## JPEG and footer polish — 0.1.43 (3 December 2026)
 
 - JPEG quality reuses the tonal control row with an integer slider and

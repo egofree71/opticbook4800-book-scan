@@ -54,6 +54,8 @@ namespace {
 std::atomic<bool> holdBusy{false}, cancelFirstStart{false};
 std::atomic<int> busyReads{0}, buttonReads{0}, previewRequests{0};
 std::atomic<int> adaptiveSets{0}, thresholdSets{0}, lastAdaptive{-1}, lastThreshold{-1};
+std::atomic<int> armAttempts{0}, disarmAttempts{0}, armSuccess{0}, disarmSuccess{0}, coldArmFailures{0};
+std::atomic<int> busyArmRemaining{0}, busyDisarmRemaining{0}, standbyGets{0};
 }
 // Preserve the empty-view and first-final-scan fault fixtures without
 // consuming their backend fault or gate during startup.
@@ -65,6 +67,28 @@ extern "C" SANE_Status __wrap_sane_start(SANE_Handle handle) {
 extern "C" SANE_Status __real_sane_control_option(SANE_Handle, SANE_Int, SANE_Action, void*, SANE_Int*);
 extern "C" SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int index,
                                                 SANE_Action action, void* value, SANE_Int* info) {
+    // Inject only a pre-I/O busy refusal; successful attempts still exercise
+    // the real scanner adapter and the simulated controller.
+    const auto* d=index>0 ? sane_get_option_descriptor(handle,index) : nullptr;
+    const bool arming=d && d->name && std::strcmp(d->name,"standby-arm")==0;
+    const bool disarming=d && d->name && std::strcmp(d->name,"standby-disarm")==0;
+    if (arming || disarming) {
+        if (action==SANE_ACTION_GET_VALUE) ++standbyGets;
+        if (action==SANE_ACTION_SET_VALUE) {
+            if(value!=nullptr) return SANE_STATUS_INVAL;
+            auto& attempts=arming ? armAttempts : disarmAttempts;
+            auto& remaining=arming ? busyArmRemaining : busyDisarmRemaining;
+            ++attempts;
+            if (remaining.load()>0) {
+                --remaining;
+                return SANE_STATUS_DEVICE_BUSY;
+            }
+            const auto rc=__real_sane_control_option(handle,index,action,value,info);
+            if(rc==SANE_STATUS_GOOD) ++(arming ? armSuccess : disarmSuccess);
+            if(arming && rc==SANE_STATUS_UNSUPPORTED) ++coldArmFailures;
+            return rc;
+        }
+    }
     const auto status = __real_sane_control_option(handle, index, action, value, info);
     if (status == SANE_STATUS_GOOD && action == SANE_ACTION_SET_VALUE && value && index > 0) {
         const auto* descriptor=sane_get_option_descriptor(handle,index);
@@ -153,6 +177,10 @@ int main(int argc,char** argv) try {
             settings.setValue("adaptiveThreshold",false);
             settings.setValue("threshold",128);
         }
+        if(args.contains("--standby-lifecycle")) {
+            settings.setValue("automaticStandby",true);
+            busyArmRemaining.store(1);
+        }
         if(args.contains("--legacy-tone") || args.contains("--persisted-tone")) {
             settings.setValue("color/gamma",args.contains("--legacy-tone")?175:400);
             settings.setValue("color/brightness",-20);
@@ -235,29 +263,37 @@ int main(int argc,char** argv) try {
         return 0;
     }
     cancelFirstStart.store(emptyStart);
-    book::MainWindow window;
+    const book::StandbyTiming timing = args.contains("--standby-lifecycle") ?
+        book::StandbyTiming{std::chrono::seconds(3),std::chrono::milliseconds(350),std::chrono::milliseconds(350)} :
+        book::StandbyTiming{};
+    book::MainWindow window(timing);
     termination.watch(window);
     QSignalSpy exit(&window, &book::MainWindow::exitRequested);
     require(!window.isVisible(), "Main window shown before scanner open");
     for (auto* button : window.findChildren<QPushButton*>())
         require(button->text() != "Connect scanner", "Connection button still present");
-    if (app.arguments().contains("--startup-failure")) {
-        until([&]{return window.findChild<QMessageBox*>("operationError") != nullptr;},
-              "Startup error not shown");
-        auto* message = window.findChild<QMessageBox*>("operationError");
+    if (args.contains("--startup-failure") || args.contains("--startup-wake")) {
+        until([&]{return window.findChild<QMessageBox*>("startupWait") != nullptr;},
+              "Startup wait not shown");
+        auto* message = window.findChild<QMessageBox*>("startupWait");
         require(message->isVisible() && !window.isVisible() && exit.isEmpty(),
-                "Startup error must be acknowledged before shutdown");
-        require(message->text().contains("OpticBook 4800 not detected") &&
-                message->text().contains("powered on") && message->text().contains("restart"),
-                "Missing startup recovery guidance");
-        message->accept();
-        until([&]{return !exit.isEmpty();}, "Failed startup did not exit");
-        require(exit.size() == 1 && exit.at(0).at(0).toInt() == 1 && !window.isVisible(),
-                "Failed startup did not request a nonzero exit with the main window hidden");
-        require(QDir(output).entryList(QDir::Files).isEmpty(), "Failed startup published a page");
-        require(!QSettings().contains("geometry"), "Failed startup saved hidden window geometry");
-        std::cout << "Startup failure and clean exit passed\n";
-        return 0;
+                "Startup wait must remain cancellable while window is hidden");
+        require(message->text().contains("standby") && message->text().contains("physical scanner button"),
+                "Missing wake guidance");
+        if (args.contains("--startup-failure")) {
+            message->reject();
+            until([&]{return !exit.isEmpty();}, "Cancelled startup did not exit");
+            require(exit.size() == 1 && exit.at(0).at(0).toInt() == 0 && !window.isVisible(),
+                    "Cancelled startup did not request a clean exit");
+            require(QDir(output).entryList(QDir::Files).isEmpty(), "Cancelled startup published a page");
+            require(!QSettings().contains("geometry"), "Cancelled startup saved hidden window geometry");
+            std::cout << "Startup wait and clean cancellation passed\n";
+            return 0;
+        }
+        QFile flag(qEnvironmentVariable("OPTICBOOK4800_SIM_POWER_FILE"));
+        require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write("on 1")==4,
+                "Startup wake fixture");
+        flag.close();
     }
     auto* color=toolbarButton(window,"scan0"); auto* gray=toolbarButton(window,"scan1"); auto* bw=toolbarButton(window,"scan2");
     auto* preview=toolbarButton(window,"acquirePreview"); auto* remove=toolbarButton(window,"deleteLast");
@@ -349,6 +385,97 @@ int main(int argc,char** argv) try {
     require(previewRequests==1 && imageView->hasCachedImage()!=emptyStart && isPreview()!=emptyStart,
             "Startup preview missing or cancelled preview committed");
     require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Startup preview consumed a number");
+    if(args.contains("--startup-wake")) {
+        require(!window.findChild<QMessageBox*>("startupWait"),"Startup wait not dismissed after wake");
+        window.close();
+        until([&]{return !exit.isEmpty();},"Startup wake did not close");
+        return 0;
+    }
+    if(args.contains("--standby-lifecycle")) {
+        auto power=[](const QByteArray& state){
+            QFile flag(qEnvironmentVariable("OPTICBOOK4800_SIM_POWER_FILE"));
+            require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write(state)==state.size(),
+                    "Standby power fixture");
+        };
+        until([&]{return armSuccess.load()==1;},"Actual timed arm and busy retry");
+        require(armAttempts.load()==2 && standbyGets.load()==0 &&
+                !QApplication::activeModalWidget(),"Arm retry or unexpected modal/GET");
+        busyDisarmRemaining.store(2);
+        const int initialPreviews=previewRequests.load();
+        openPreferences([&](QDialog* dialog){
+            auto* checkbox=dialog->findChild<QCheckBox*>("preferenceAutomaticStandby");
+            require(checkbox && checkbox->isChecked(),"Pre-standby preference");
+            checkbox->setChecked(false);
+            dialog->accept();
+        });
+        until([&]{return disarmSuccess.load()==1;},"Disabling did not disarm after busy retries");
+        require(disarmAttempts.load()==3,"Wrong disarm retry count");
+        require(previewRequests==initialPreviews,"Preference edit unnecessarily acquired");
+        openPreferences([&](QDialog* dialog){
+            auto* checkbox=dialog->findChild<QCheckBox*>("preferenceAutomaticStandby");
+            require(checkbox && !checkbox->isChecked(),"Disabled preference");
+            checkbox->setChecked(true);
+            dialog->accept();
+        });
+        until([&]{return armSuccess.load()==2;},"Enabled policy did not arm");
+        auto* status=widget<QLabel>(window,"scannerStatus");
+        busyDisarmRemaining.store(4);
+        const int beforeDisarm=disarmAttempts.load();
+        openPreferences([&](QDialog* dialog){
+            dialog->findChild<QCheckBox*>("preferenceAutomaticStandby")->setChecked(false);
+            dialog->accept();
+        });
+        until([&]{return status->text().contains("could not be disarmed");},"Final disarm failure not displayed");
+        require(disarmAttempts.load()==beforeDisarm+4 && !QApplication::activeModalWidget(),
+                "Explicit disarm retries or final notice");
+        openPreferences([&](QDialog* dialog){
+            dialog->findChild<QCheckBox*>("preferenceAutomaticStandby")->setChecked(true);
+            dialog->accept();
+        });
+        const int beforeScanArm=armSuccess.load();
+        color->click();
+        until([&]{return next()==2 && color->isEnabled() && armSuccess.load()>beforeScanArm;},"Scan during armed timer");
+        const int previews=previewRequests.load();
+        power("off");
+        until([&]{return !color->isEnabled() && status->text().contains("may be in standby");},
+              "Standby presence status not displayed");
+        require(!preview->isEnabled() && remove->isEnabled() && rotateRight->isEnabled() &&
+                preferences->isEnabled() && imageView->hasCachedImage(),"Offline image controls");
+        rotateRight->click();
+        until([&]{return rotateRight->isEnabled();},"Offline rotation failed");
+        power("on 1");
+        until([&]{return color->isEnabled() && !status->isVisible();},"No reactivation on wake");
+        require(previewRequests==previews && next()==2,"Wake initiated an unwanted acquisition");
+        until([&]{return coldArmFailures.load()==1 &&
+                         status->text().contains("after the next scan");},
+              "COLD timed arm did not yield a nonmodal notice");
+        const int coldAttempts=armAttempts.load();
+        QTest::qWait(800);
+        require(armAttempts.load()==coldAttempts && !QApplication::activeModalWidget() &&
+                color->isEnabled() && previewRequests==previews && next()==2,
+                "Cold refusal repeated, blocked controls or acquired");
+        // Open persisted General preferences from the normal preview path.
+        openPreferences([&](QDialog* dialog){
+            auto* list=dialog->findChild<QListWidget*>("preferenceCategories");
+            auto* checkbox=dialog->findChild<QCheckBox*>("preferenceAutomaticStandby");
+            require(list && checkbox && checkbox->isChecked(),"Persisted standby preference");
+            list->setCurrentRow(3);
+            checkbox->setChecked(false);
+            dialog->accept();
+        });
+        require(!QSettings().value("automaticStandby").toBool(),"Disable not persisted");
+        openPreferences([&](QDialog* dialog){
+            auto* checkbox=dialog->findChild<QCheckBox*>("preferenceAutomaticStandby");
+            require(checkbox && !checkbox->isChecked(),"Preference restore");
+            checkbox->setChecked(true);
+            dialog->accept();
+        });
+        const int beforeClose=armSuccess.load();
+        window.close();
+        until([&]{return !exit.isEmpty();},"Standby close did not finish");
+        require(armSuccess.load()>beforeClose && standbyGets.load()==0,"Close did not arm firmware timer");
+        return 0;
+    }
     auto* fullArea=widget<QAction>(window,"selectEntirePlaten");
     require(fullArea->isEnabled()==(!emptyStart && (selectedCrop()==QRectF(1,2,30,40) || args.contains("--minimum-crop"))),"Full-area context action eligibility");
     if(args.contains("--close-save"))
@@ -528,13 +655,16 @@ int main(int argc,char** argv) try {
             });
             inspectTimer.start();
             holdBusy.store(false);
-            until([&]{return dialogSeen && color->isEnabled();},"Interrupted Settings preview did not settle");
+            until([&]{return dialogSeen && (fault || color->isEnabled());},"Interrupted Settings preview did not settle");
             inspectTimer.stop();
+            if(fault) {
+                setPower("on");
+                until([&]{return color->isEnabled();},"Settings preview power recovery");
+            }
             require(errorSeen==fault && hintSeen && imageView->hasCachedImage()==afterScan && selectedCrop()==cropBefore &&
                     next()==(afterScan?2:1) && QDir(output).entryList(QDir::Files).size()==(afterScan?1:0) &&
                     (!afterScan || (!isPreview() && imageView->grab().toImage()==savedView && QImage(file(1))==savedImage)),
                     "Interrupted Settings preview committed data or lost configuration access");
-            if(fault) setPower("on");
             const int attempts=previewRequests.load();
             openPreferences([&](QDialog* dialog){dialog->reject();});
             require(isPreview() && selectedCrop()==cropBefore && next()==(afterScan?2:1) && previewRequests==attempts+1,
@@ -708,7 +838,8 @@ int main(int argc,char** argv) try {
             require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write("on") == 2, "Power restore");
             flag.close();
             message->accept();
-            require(window.isVisible() && color->isEnabled() && exit.isEmpty(), "Temporary power loss closed the session");
+            until([&]{return color->isEnabled();},"Scanner unavailable after reconnect");
+            require(window.isVisible() && exit.isEmpty(), "Temporary power loss closed the session");
             color->click();
             until([&]{return next()==2 && color->isEnabled();}, "Power-on recovery failed");
             // A rejected preview must not reset the selection or replace
@@ -721,12 +852,12 @@ int main(int argc,char** argv) try {
             preview->click();
             until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Preview failure not reported");
             window.findChild<QMessageBox*>("operationError")->accept();
+            require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write("on")==2,"Preview power restore");
+            flag.close();
             until([&]{return color->isEnabled();},"Preview failure did not restore ready state");
             require(selectedCrop()==cropBefore && info->text()==infoBefore &&
                     imageView->grab().toImage()==pageBefore && next()==2 && rotateRight->isEnabled(),
                     "Failed preview reset crop or lost previous page");
-            require(flag.open(QIODevice::WriteOnly | QIODevice::Truncate) && flag.write("on")==2,"Preview power restore");
-            flag.close();
         } else {
             window.close();
             message->accept();
@@ -972,13 +1103,14 @@ int main(int argc,char** argv) try {
                 auto* manualRadio=dialog->findChild<QRadioButton*>("preferenceThresholdManual");
                 auto* slider=dialog->findChild<QSlider*>("preferenceThresholdSlider");
                 if(!categories || !pages || !thresholdBox || !autoRadio || !manualRadio || !slider || !buttons ||
-                   categories->count()!=3 || pages->count()!=3) {
+                   categories->count()!=4 || pages->count()!=4) {
                     dialog->reject();
                     return;
                 }
                 bool ok=dialog->windowTitle()=="Settings" && categories->currentRow()==0 && pages->currentIndex()==0 &&
                     categories->item(0)->text()=="Color" && categories->item(1)->text()=="Grayscale" &&
                     categories->item(2)->text()=="Black and white" &&
+                    categories->item(3)->text()=="General" &&
                     !categories->item(0)->icon().pixmap(20,20).isNull() &&
                     !categories->item(1)->icon().pixmap(20,20).isNull() &&
                     !dialog->findChild<QSpinBox*>("preferenceDigits") && !dialog->findChild<QSpinBox*>("preferenceQuality") && !thresholdBox->isVisible();
@@ -1042,7 +1174,7 @@ int main(int argc,char** argv) try {
                 QTest::keyClick(categories,Qt::Key_Home);
                 ok=ok && pages->currentIndex()==0;
                 QTest::keyClick(categories,Qt::Key_End);
-                ok=ok && pages->currentIndex()==2 && thresholdBox->value()==threshold;
+                ok=ok && pages->currentIndex()==3 && thresholdBox->value()==threshold;
                 auto* colorGamma=dialog->findChild<QDoubleSpinBox*>("colorGamma");
                 auto* grayGamma=dialog->findChild<QDoubleSpinBox*>("grayGamma");
                 auto* saturation=dialog->findChild<QSpinBox*>("colorSaturation");

@@ -5,8 +5,9 @@
 #include <QThread>
 #include <QTimer>
 #include <QSettings>
+#include <QElapsedTimer>
 #include <array>
-class QCheckBox; class QShortcut; class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
+class QCheckBox; class QShortcut; class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget; class QMessageBox;
 namespace book {
 class ActivitySpinner;
 /**
@@ -23,7 +24,7 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     /// Open the scanner asynchronously; show the window and acquire a preview on success.
-    MainWindow();
+    explicit MainWindow(StandbyTiming timing = {});
     ~MainWindow() override;
 signals:
     /// Request process exit after the worker has closed SANE; zero on normal shutdown.
@@ -35,7 +36,7 @@ private:
     /**
      * @brief Exclusive operation state, owned by the GUI thread.
      *
-     * Connecting -> Ready (or Stopping on failure; no connection retry).
+     * Connecting -> Ready (retry if absent, Stopping on cancellation or error).
      * Ready -> Scanning (includes destination preparation) -> Returning for a
      * preview, or Saving for a final page. All acquisitions enter Returning until
      * backend activity clears; a status read failure -> Stopping.
@@ -88,8 +89,10 @@ private:
      * Runs approximately every 220 ms on the GUI thread. Queue at most one
      * poll; repeat cancellation while awaiting acquisition completion. Never
      * poll panel events in Returning, during a dialog or outside Ready.
+     * Presence and standby policy are independent of image/file controls.
      */
     void tick();
+    void dismissStartupWait();
     /**
      * @brief Snapshot settings and queue one acquisition from Ready.
      * @param mode Requested final-page mode.
@@ -137,6 +140,11 @@ private:
     State state_=State::Connecting;
     int exitCode_=0; ///< Nonzero for terminal startup or activity-status failures.
     bool pollPending_=false; ///< At most one queued button or busy-status poll.
+    bool scannerAvailable_=false; ///< Independent of image/file operations.
+    bool automaticStandby_=false;
+    bool standbySupported_=false;
+    QMessageBox* startupWait_=nullptr;
+    QElapsedTimer startupRetry_;
     bool settingsAfterPreview_=false; ///< Open Settings once the automatic preview settles.
     bool previewRequest_=false; ///< True for the current acquisition request.
     bool previewDisplayed_=false; ///< Last committed view is a full-platen preview.
@@ -184,5 +192,6 @@ private:
     QShortcut* cancelShortcut_; ///< Enabled only while an acquisition can be cancelled.
     std::array<QAction*,3> scanActions_{};
     QLabel *info_;
+    QLabel *scannerStatus_;
 };
 }

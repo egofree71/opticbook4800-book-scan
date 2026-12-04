@@ -170,6 +170,16 @@ first-release requirements. Do not add a separate B&W brightness control.
 - Store output, rotation, crop, acquisition settings and window geometry
   using QSettings. Start with PNG and 300 dpi per mode; derive the next number
   from the files rather than persisting a stale global counter.
+- Optional automatic standby (General Settings), off by default; arm
+  after five minutes of material inactivity and immediately on normal
+  close, unless already armed or not present. Firmware owns the final
+  five minutes. No host wake, daemon, or direct USB. Explicitly disarm on
+  disabling the preference, regardless of the last remembered arm state.
+  Retry only busy refusals within bounded limits; automatic failures
+  must not block the GUI with a modal dialog. With USB absent keep image/file
+  operations available, show a truthful standby/missing indication and
+  wait for return without starting an acquisition. Startup absence opens
+  a cancellable wait and uses the normal opening and preview on return.
 
 The interface is initially in English. Localization, automatic image
 adjustments and multi-level undo are not

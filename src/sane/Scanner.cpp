@@ -20,6 +20,16 @@ const char* modeName(Mode mode) {
     }
     throw std::invalid_argument("Invalid scan mode");
 }
+std::string discover() {
+    const SANE_Device** devices = nullptr;
+    check(sane_get_devices(&devices, SANE_TRUE), "Discover scanners");
+    for (auto p = devices; p && *p; ++p) {
+        const std::string candidate = (*p)->name;
+        if (candidate.rfind("opticbook4800:", 0) == 0 || candidate == "opticbook4800")
+            return candidate;
+    }
+    return {};
+}
 }
 ScanError::ScanError(const std::string& operation, SANE_Status status)
     : std::runtime_error(operation + ": " + sane_strstatus(status)), status_(status) {}
@@ -42,19 +52,12 @@ void Scanner::open() {
     try {
         if (SANE_VERSION_MAJOR(version) != SANE_CURRENT_MAJOR)
             throw std::runtime_error("Unsupported SANE API version");
-        const SANE_Device** devices = nullptr;
-        check(sane_get_devices(&devices, SANE_TRUE), "Discover scanners");
-        std::string name;
-        for (auto p = devices; p && *p; ++p) {
-            const std::string candidate = (*p)->name;
-            if (candidate.rfind("opticbook4800:", 0) == 0 || candidate == "opticbook4800") {
-                name = candidate;
-                break;
-            }
-        }
-        if (name.empty()) throw std::runtime_error("OpticBook 4800 not detected");
+        const auto name = discover();
+        if (name.empty()) throw ScannerNotFound();
         std::lock_guard<std::mutex> lock(handleMutex_);
-        check(sane_open(name.c_str(), &handle_), "Open OpticBook 4800");
+        const auto status = sane_open(name.c_str(), &handle_);
+        if (status == SANE_STATUS_INVAL && discover().empty()) throw ScannerNotFound();
+        check(status, "Open OpticBook 4800");
         busy(); // Require the matching driver before allowing acquisitions.
     } catch (...) { close(); throw; }
 }
@@ -86,6 +89,43 @@ bool Scanner::supportsAdaptiveThreshold() const {
         !SANE_OPTION_IS_SETTABLE(d->cap) || !(d->cap & SANE_CAP_SOFT_DETECT))
         throw std::runtime_error("Unexpected adaptive-threshold option");
     return true;
+}
+bool Scanner::supportsStandby() const {
+    for (const char* name : {"standby-arm", "standby-disarm"}) {
+        SANE_Int index;
+        const auto* d = findDescriptor(name, index);
+        if (!d) return false;
+        if (d->type != SANE_TYPE_BUTTON || d->size != 0 ||
+            !SANE_OPTION_IS_ACTIVE(d->cap) || !SANE_OPTION_IS_SETTABLE(d->cap) ||
+            !(d->cap & SANE_CAP_SOFT_DETECT))
+            throw std::runtime_error("Unexpected standby button option");
+    }
+    return true;
+}
+unsigned Scanner::connection() const {
+    SANE_Int index;
+    const auto* d = findDescriptor("scanner-connection", index);
+    // Legacy backend: preserve its prior open-handle behavior, without
+    // rediscovering every configured SANE backend on each panel poll.
+    if (!d) return 1u;
+    if (d->type != SANE_TYPE_INT || d->size != sizeof(SANE_Word) ||
+        !SANE_OPTION_IS_ACTIVE(d->cap) || SANE_OPTION_IS_SETTABLE(d->cap))
+        throw std::runtime_error("Unexpected scanner-connection option");
+    SANE_Word value = 0;
+    check(sane_control_option(handle_, index, SANE_ACTION_GET_VALUE, &value, nullptr), "Detect scanner");
+    if (value < 0) throw std::runtime_error("Invalid USB attachment identity");
+    return static_cast<unsigned>(value);
+}
+void Scanner::setStandby(bool armed) {
+    SANE_Int index;
+    const auto& d = descriptor(armed ? "standby-arm" : "standby-disarm", index);
+    if (d.type != SANE_TYPE_BUTTON || d.size != 0 ||
+        !SANE_OPTION_IS_ACTIVE(d.cap) || !SANE_OPTION_IS_SETTABLE(d.cap) ||
+        !(d.cap & SANE_CAP_SOFT_DETECT))
+        throw std::runtime_error("Unexpected standby button option");
+    // This is a separate idle operation, not a cancelled acquisition.
+    check(sane_control_option(handle_, index, SANE_ACTION_SET_VALUE, nullptr, nullptr),
+          armed ? "Arm standby timer" : "Disarm standby timer");
 }
 Area Scanner::platen() const {
     auto range = [this](const char* name) {

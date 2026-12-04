@@ -29,10 +29,11 @@ revision `frontend-busy-status` or a compatible newer revision exposing
 2026) or newer. Older compatible backends still work but may deliver pixels
 only at the end. Update the driver before starting the application. Do not run this application as
 root. Close other SANE frontends and button pollers before starting it.
-Power on and connect the scanner before launching the application. The main
-window opens only after successful automatic SANE discovery and opening, then
-acquires a full-platen preview automatically. If
-startup fails, acknowledge the error, resolve the cause and restart the application.
+The main window opens after successful automatic SANE discovery and opening,
+then acquires a full-platen preview. If the scanner is not detected, the
+application waits with a cancellable prompt; press a physical scanner button
+if it is asleep, or check power, connections and driver installation.
+Other startup failures show a diagnostic and close after acknowledgment.
 
 ## Workflow
 
@@ -124,18 +125,36 @@ and any saving are finished and the driver has released its worker. Successful
 return leaves the finished image and its metadata visible without an extra message. Panel presses during that interval are
 ignored; cancellation itself is not an error. Ctrl+C, SIGTERM and SIGHUP
 request the same orderly close as the window close button. If the scanner is switched off during an open session, a scan
-request reports an error; after power-on, scanning can normally resume without
-restarting the application. If backend activity cannot be verified after an
+request racing disconnection reports an error; while absence is detected,
+scan and preview commands are disabled. Image/file operations remain available.
+After power-on, scanning can normally resume without restarting or acquiring
+an automatic preview. If backend activity cannot be verified after an
 acquisition, the application reports the error and closes.
 TIFF supports lossless LZW compression or uncompressed output. JPEG is best avoided for
 packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.43**. All three editable resolution lists offer
+The current version is **0.1.45**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
-The Settings dialog uses Color, Grayscale and Black and white pages.
+The Settings dialog uses Color, Grayscale, Black and white and General pages.
 The selected category identifies the page without repeated headings.
+In General, **Enable automatic standby** is off by default. With the
+`standby-audit` backend revision, the application asks the firmware to arm its
+timer after approximately five minutes at rest; deep standby occurs roughly
+five more minutes later. Pre-standby does not prevent scanning. When deep
+standby removes USB, press a scanner button to wake it; the wake press does
+not intentionally trigger a scan. When closing before pre-standby, the
+timer is armed immediately so the scanner can sleep after approximately
+five minutes without a background service. Closing during pre-standby leaves
+its original countdown intact. The checkbox can be disabled again during
+pre-standby. A busy timer action has a limited retry policy; other refusals
+are shown without a modal dialog. Disabling the preference requests an
+explicit disarm even if the timer was armed by another SANE client.
+It is unavailable with older backends. A cold controller
+cannot be armed before a normal acquisition initializes its GPIOs. Linux
+physical validation of this feature is pending; keep it disabled for
+ordinary use until confirmed.
 Settings forms share a single-line label column and consistent field spacing.
 Color and Grayscale offer independent gamma, brightness and contrast; Color
 also offers saturation. Adjustment scales and defaults are compatible with

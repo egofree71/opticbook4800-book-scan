@@ -4,6 +4,7 @@
 #include "Worker.h"
 #include <QFile>
 #include <QElapsedTimer>
+#include <QDebug>
 #include <QTransform>
 #include <algorithm>
 #include "LiveImage.h"
@@ -34,20 +35,102 @@ QString scanError(const ScanError& error) {
 }
 }
 void Worker::pollBusy() {
-    try { emit busyPolled(scanner_.busy(), {}); }
+    try {
+        const bool busy = scanner_.busy();
+        if (!busy && awaitingRest_) {
+            standby_.rested(std::chrono::steady_clock::now());
+            standbyNotice_.clear();
+            awaitingRest_ = false;
+        }
+        emit busyPolled(busy, {});
+    }
     catch (const ScanError& e) { emit busyPolled(false, scanError(e)); }
     catch (const std::exception& e) { emit busyPolled(false, QString::fromUtf8(e.what())); }
 }
-void Worker::shutdown() { scanner_.close(); emit shutDown(); }
-void Worker::openScanner() {
-    try { scanner_.open(); const auto b=scanner_.platen(); emit opened(QRectF(QPointF(b.left,b.top),QPointF(b.right,b.bottom)), scanner_.supportsAdaptiveThreshold(), {}); }
-    catch (const ScanError& e) { scanner_.close(); emit opened({}, false, scanError(e)); }
-    catch (const std::exception& e) { scanner_.close(); emit opened({}, false, QString::fromUtf8(e.what())); }
+void Worker::shutdown(bool automatic, bool safeToArm) {
+    try {
+        if (safeToArm && standbySupported_ && scanner_.isOpen() && !scanner_.busy()) {
+            standby_.observe(scanner_.connection(), std::chrono::steady_clock::now());
+            const auto action = standby_.closing(automatic);
+            if (action != StandbyPolicy::Action::None)
+                scanner_.setStandby(action == StandbyPolicy::Action::Arm);
+        }
+    } catch (const std::exception& e) {
+        qWarning() << "Standby on close:" << e.what();
+    }
+    scanner_.close();
+    emit shutDown();
 }
-void Worker::pollButtons() {
-    try { emit polled(int(scanner_.poll()), {}); }
-    catch (const ScanError& e) { emit polled(0, scanError(e)); }
-    catch (const std::exception& e) { emit polled(0,QString::fromUtf8(e.what())); }
+void Worker::openScanner() {
+    try {
+        scanner_.open();
+        const auto b = scanner_.platen();
+        standbySupported_ = scanner_.supportsStandby();
+        const auto connection = scanner_.connection();
+        if (!connection) throw ScannerNotFound();
+        standby_.observe(connection, std::chrono::steady_clock::now());
+        emit opened(QRectF(QPointF(b.left,b.top),QPointF(b.right,b.bottom)),
+                    scanner_.supportsAdaptiveThreshold(), standbySupported_, {});
+    }
+    catch (const ScannerNotFound&) { scanner_.close(); emit waitingForScanner(); }
+    catch (const ScanError& e) { scanner_.close(); emit opened({}, false, false, scanError(e)); }
+    catch (const std::exception& e) { scanner_.close(); emit opened({}, false, false, QString::fromUtf8(e.what())); }
+}
+void Worker::pollIdle(bool automatic, bool listen) {
+    auto availability = Availability::Unknown;
+    try {
+        const auto now = std::chrono::steady_clock::now();
+        if (awaitingRest_) {
+            if (scanner_.busy()) {
+                emit polled(int(Button::None), int(Availability::Present), {}, standbyNotice_);
+                return;
+            }
+            standby_.rested(now);
+            standbyNotice_.clear();
+            awaitingRest_ = false;
+        }
+        const bool changed = standby_.observe(scanner_.connection(), now);
+        const bool preferenceChanged = standby_.automatic(automatic && standbySupported_);
+        if (changed || preferenceChanged) standbyNotice_.clear();
+        if (!standby_.available()) {
+            availability = standby_.armed() ? Availability::PossibleStandby : Availability::Missing;
+            emit polled(int(Button::None), int(availability), {}, {});
+            return;
+        }
+        availability = Availability::Present;
+        if (standbySupported_) {
+            const auto action = standby_.next(now);
+            if (action != StandbyPolicy::Action::None) {
+                const bool arming = action == StandbyPolicy::Action::Arm;
+                try {
+                    scanner_.setStandby(arming);
+                    standby_.confirmed(action);
+                    standbyNotice_.clear();
+                } catch (const ScanError& e) {
+                    qWarning() << "Standby:" << e.what();
+                    const bool retry = standby_.failed(action, e.status() == SANE_STATUS_DEVICE_BUSY,
+                                                       std::chrono::steady_clock::now());
+                    if (retry)
+                        standbyNotice_ = arming ? tr("Standby timer busy; retry pending.")
+                                                : tr("Disarming standby timer; retry pending.");
+                    else if (arming && e.status() == SANE_STATUS_UNSUPPORTED)
+                        standbyNotice_ = tr("Automatic standby will be available after the next scan.");
+                    else if (arming)
+                        standbyNotice_ = tr("Automatic standby not armed. See scanner log.");
+                    else
+                        standbyNotice_ = tr("Automatic standby disabled, but the firmware timer could not be disarmed. See scanner log.");
+                } catch (const std::exception& e) {
+                    qWarning() << "Standby:" << e.what();
+                    standby_.failed(action, false, std::chrono::steady_clock::now());
+                    standbyNotice_ = arming ? tr("Automatic standby not armed. See scanner log.")
+                                            : tr("Automatic standby disabled, but the firmware timer could not be disarmed. See scanner log.");
+                }
+            }
+        }
+        const auto button = listen ? scanner_.poll() : Button::None;
+        emit polled(int(button), int(availability), {}, standbyNotice_);
+    } catch (const ScanError& e) { emit polled(int(Button::None), int(availability), scanError(e), standbyNotice_); }
+    catch (const std::exception& e) { emit polled(int(Button::None), int(availability), QString::fromUtf8(e.what()), standbyNotice_); }
 }
 void Worker::scan(Request request, Rotation rotation, OutputSettings output, ToneSettings tone) {
     try {
@@ -62,6 +145,7 @@ void Worker::scan(Request request, Rotation rotation, OutputSettings output, Ton
         QElapsedTimer refresh;
         const int degrees = request.preview ? 0 : rotationDegrees(rotation, destination.number);
         const ToneCurve curve(tone, request.mode==Mode::Color);
+        awaitingRest_ = true;
         auto image = toImage(scanner_.acquire(request, [&](Frame& frame, int rows) {
             if (!request.preview && request.mode!=Mode::Binary)
                 curve.applyRow(frame.pixels.data()+size_t(rows-1)*frame.stride, frame.width);

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
+#include <fstream>
 #include <set>
 #include <thread>
 #include <stdexcept>
@@ -14,6 +15,7 @@ int main() try {
     require(std::getenv("OPTICBOOK4800_SIM_STATE_DIR") != nullptr,"Simulation state directory required");
     Scanner scanner;
     scanner.open();
+    require(scanner.connection()!=0,"Open attachment, including legacy backend fallback");
     const bool supported=scanner.supportsAdaptiveThreshold();
     if (const auto* expected=std::getenv("OPTICBOOK_TEST_ADAPTIVE"))
         require(supported == (std::string(expected)=="1"), "Unexpected adaptive capability");
@@ -97,6 +99,35 @@ int main() try {
     }
     require(received.size()==4,"Not all scripted buttons received");
     std::cout << "Four physical button events: OK\n";
+    if (scanner.supportsStandby()) {
+        const auto waitIdle=[&]{
+            const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(20);
+            while(scanner.busy()) {
+                require(std::chrono::steady_clock::now()<deadline,"Backend release timeout");
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+        };
+        waitIdle();
+        require(scanner.connection()!=0,"Rested attachment");
+        scanner.setStandby(true);
+        scanner.setStandby(true);
+        scanner.setStandby(false);
+        if(const char* power=std::getenv("OPTICBOOK4800_SIM_POWER_FILE")) {
+            const auto initial=scanner.connection();
+            { std::ofstream file(power); file << "off\n"; }
+            require(scanner.connection()==0,"Missing USB attachment");
+            { std::ofstream file(power); file << "on 2\n"; }
+            require(scanner.connection()!=0 && scanner.connection()!=initial,"Wake identity");
+            try {
+                scanner.setStandby(true);
+                throw std::runtime_error("Cold arm unexpectedly succeeded");
+            } catch (const ScanError& e) {
+                require(e.status()==SANE_STATUS_UNSUPPORTED,"Cold arm is non-operable");
+            }
+            scanner.setStandby(false);
+        }
+        std::cout << "Standby SANE adapter: OK\n";
+    }
     scanner.close();
     std::cout << "All smoke checks passed\n";
 } catch(const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

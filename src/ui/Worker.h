@@ -6,6 +6,7 @@
 #include <optional>
 #include <QElapsedTimer>
 #include "LiveImage.h"
+#include "StandbyPolicy.h"
 
 namespace book {
 /**
@@ -18,12 +19,14 @@ namespace book {
 class Worker : public QObject {
     Q_OBJECT
 public:
+    explicit Worker(StandbyTiming timing = {}) : standby_(timing) {}
     /// Open the backend and report platen bounds; close any incomplete session on failure.
     void openScanner();
     /// Close SANE on its owner thread, then signal that the thread can quit.
-    void shutdown();
-    /// Consume a panel event while idle; report errors instead of throwing across threads.
-    void pollButtons();
+    void shutdown(bool automatic, bool safeToArm);
+    enum class Availability { Present, Missing, PossibleStandby, Unknown };
+    /// Observe attachment, apply the idle policy, and optionally consume a panel event.
+    void pollIdle(bool automatic, bool listen);
     /// Query backend activity after an acquisition; not a hardware health check.
     void pollBusy();
     /** Invalidate the only eligible deletion/rotation target. */
@@ -66,10 +69,11 @@ public:
 signals:
     /// SANE handle and session have been released.
     void shutDown();
-    /// Platen bounds and adaptive B&W capability on success; nonempty error on failure.
-    void opened(QRectF bounds, bool adaptiveSupported, QString error);
-    /// Button encoded as an int (Button enum); no event on error.
-    void polled(int button, QString error);
+    /// Platen bounds and optional driver capabilities on success; nonempty error on failure.
+    void opened(QRectF bounds, bool adaptiveSupported, bool standbySupported, QString error);
+    void waitingForScanner();
+    /// Button and attachment availability encoded as ints; no event on error.
+    void polled(int button, int availability, QString error, QString standbyNotice);
     /// Software activity; ignore the boolean if error is nonempty.
     void busyPolled(bool busy, QString error);
     /// Final-scan path resolved before acquisition; not a filesystem reservation.
@@ -91,6 +95,10 @@ private:
     void publishProgress(LiveImage& live, QElapsedTimer& refresh,
                          const Frame& frame, int rows, int degrees, const ToneCurve* previewCurve);
     Scanner scanner_;
+    StandbyPolicy standby_;
+    QString standbyNotice_; ///< Nonmodal, retained until the next policy change.
+    bool standbySupported_ = false;
+    bool awaitingRest_ = false;
     std::atomic<bool> progressPending_{false}; ///< At most one queued display snapshot.
     struct LastPage {
         QString path, format;

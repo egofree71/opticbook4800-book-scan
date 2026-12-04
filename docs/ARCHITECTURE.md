@@ -17,6 +17,11 @@ all hardware operations and scanner recovery.
   if manual is effective. Option absence permits manual fallback; a malformed
   descriptor or failed write is an error. Color and preview never set binary
   options. Unexpected option adjustments or frame layouts fail explicitly.
+  The optional standby capability uses the size-zero SANE BUTTON actions
+  `standby-arm` and `standby-disarm` (SET with a null value), with no GET, and
+  read-only `scanner-connection` (zero means absent). Older backends fall
+  back to the previous open-handle behavior (no periodic SANE discovery)
+  and do not expose the standby preference.
 - `src/session/Tone`: pure C++17 tonal curve (brightness, contrast, gamma
   composed into a single 256-entry LUT, then optional RGB saturation).
   Brightness uses the full 8-bit scale; contrast pivots at 128 and saturates
@@ -47,7 +52,7 @@ all hardware operations and scanner recovery.
   request without a currently displayed platen preview starts the existing
   serialized preview workflow, even after a final scan, then opens the modal
   dialog after backend release. A recoverable
-  failure or cancellation opens Settings without a sample (after acknowledgment
+  failure, cancellation or detected scanner absence opens Settings without a sample (after acknowledgment
   of any error); shutdown takes precedence over the deferred dialog.
   The fixed top `QToolBar` uses 40-logical-pixel icons and owns twelve `QAction` objects for zoom, manual
   quarter-turns, preview acquisition, scan modes, deletion and preferences. `updateControls()` remains the single
@@ -79,11 +84,13 @@ SANE 1.06 §4.4. Shutdown waits asynchronously for work to finish and closes
 the handle on the worker thread before the window exits. The main window
 remains hidden while the worker opens SANE and validates the required options.
 On success it is shown and starts the ordinary cancellable preview workflow
-with the restored crop. Commands remain interlocked until release. On opening failure it stays hidden;
-the error dialog is acknowledged before worker shutdown. The controller emits
+with the restored crop. Commands remain interlocked until release. If no
+scanner is enumerated, a cancellable waiting dialog is shown instead, and
+the existing worker retries opening approximately every 2.5 seconds. Other
+opening failures remain terminal after acknowledgment. The controller emits
 an exit request only after SANE shutdown (nonzero for terminal errors). The
 application does not rely on Qt's automatic last-window exit, because the
-startup error dialog may be the only visible window. Before Qt starts any
+startup wait/error dialog may be the only visible window. Before Qt starts any
 threads, SIGINT, SIGTERM and SIGHUP are blocked and routed through a Linux
 `signalfd` and `QSocketNotifier` to the existing deferred close path. This
 keeps SANE cleanup on its owner thread and preserves the unsaved-page policy.
@@ -107,6 +114,37 @@ failure); status query failure closes the application after error acknowledgment
 rather than re-enabling commands or reconnecting. Recoverable acquisition
 errors retain the open session and preceding committed view. `scan-busy` is a software
 activity indicator, not a health check. No extra scan or USB poll is issued.
+
+### Standby and availability
+
+Availability is orthogonal to the operation state. The same serialized
+idle poll queries attachment identity via SANE, applies `StandbyPolicy`
+and, only when present and listening, polls the four buttons. No direct
+USB or new worker/thread/timer service. The policy uses steady-clock
+timestamps and issues an arm request once after five minutes of observed
+material inactivity. There is no live timer inspection: the remembered
+successful arm is only a UI hint. Explicit disable requests a disarm
+regardless of that hint. Only DEVICE_BUSY (before material changes) is
+retried: one arm retry after 30 s, up to three disarm retries at 5 s.
+Preference changes, backend release and attachment changes cancel stale
+retries. Non-busy refusals are terminal for that episode. Automatic
+failures and final explicit disarm failures use a persistent nonmodal
+footer notice and a warning log, not a scan-error dialog. Software interactions and panel polling do not
+reset the timestamp. A cold uninitialized controller may refuse arming
+until an actual scan establishes the configured rested baseline.
+
+While absent, the GUI shows a discrete separate footer label (probable
+standby only when an arm was confirmed; otherwise missing/unknown).
+Only scan/preview require availability. Settings, crop, page navigation,
+rotation and removal retain the existing operation and eligibility checks.
+Button polling is suspended while absent and the backend handles residual
+events on reattachment. No preview or scan is triggered by a wake during
+an existing session. When closing normally, the worker checks presence and
+software release before requesting idempotent arm (or pending disarm);
+it does not repeat a permanent arm refusal or accelerate an arm retry,
+then closes SANE regardless of operation failure. A cold or unsafe
+controller remains subject to the backend's refusal. No host wake
+operation is attempted.
 Crop coordinates are persisted on mouse release, independently of other
 settings. The frontend shares a 12.7 mm minimum for both crop dimensions
 across mouse editing, preference restoration and SANE request validation.

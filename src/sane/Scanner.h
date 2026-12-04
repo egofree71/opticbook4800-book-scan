@@ -42,6 +42,11 @@ public:
 private:
     SANE_Status status_;
 };
+/** No enumerated OpticBook; discovery can be retried without opening USB. */
+class ScannerNotFound : public std::runtime_error {
+public:
+    ScannerNotFound() : std::runtime_error("OpticBook 4800 not detected") {}
+};
 /** Owns one SANE session. Call all methods on one worker thread except requestCancel() and arm().
  * The object must outlive any concurrent cancellation request.
  */
@@ -70,6 +75,11 @@ public:
     /// Detect the optional Boolean B&W control even when inactive in color mode.
     /// An incompatible descriptor is an error; absence allows manual fallback.
     bool supportsAdaptiveThreshold() const;
+    bool supportsStandby() const;
+    /// USB attachment identity; zero means absent. Older backend: 1 if present.
+    unsigned connection() const;
+    void setStandby(bool armed);
+    bool isOpen() const { return handle_ != nullptr; }
     /**
      * @brief Read the four panel options and return at most one event.
      * Priority is Color, Gray, Binary, Delete; other true options read in
