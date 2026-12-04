@@ -40,7 +40,10 @@ arm is now supported by the matching backend. The old UNSUPPORTED notice
 remains for standby-audit and older backends without options are unchanged.
 The footer's left margin is 9 instead of 12 (4 + 9 = 13 logical pixels).
 The old toolbar padding compensation did not affect Fusion layout in the
-independent offscreen measurements; it is removed.
+independent offscreen measurements; it is removed. The GUI smoke test
+checks the new 9-pixel label margin. The first Mint run of 0.1.48
+compiled successfully and passed the six non-integration suites, but
+stopped at the old margin assertion; rerun integration after its correction.
 
 Updated GUI simulation coverage: zero sane_start/preview at open, black
 platen geometry, edit/reopen/direct scan, cold close and wake/idle arm,
@@ -51,8 +54,8 @@ is needed to protect other first-acquisition fixtures. Settings failure,
 retry, tonal comparison and progressive failure restore the correct
 committed view. The matching backend's DEVELOPMENT.md contains a combined
 P1–P6 physical campaign; do not repeat the previous physical standby
-qualification. Qt6/CMake unavailable in this environment: compile and run
-all seven CTest suites on Mint before physical testing.
+qualification. Run all seven CTest suites successfully on Mint before
+physical testing.
 The standalone C++17 Scanner adapter smoke passes with current,
 previous standby-audit (COLD arm refused) and legacy no-standby simulation
 backends. The fake-clock standby-policy test also passes. Check

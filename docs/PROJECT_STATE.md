@@ -62,8 +62,11 @@ until backend release. See the architecture document for thread contracts.
   row, metadata left, scanner notice right, elision with full-text hover.
   Version 0.1.48 aligns its left inset at 13 logical pixels and removes
   the startup preview, preserving the manual and Settings preview paths.
-  The owner confirmed all seven CTest suites for 0.1.47. New GUI
-  regression/build and physical confirmation remain to be run for 0.1.48.
+  The owner confirmed all seven CTest suites for 0.1.47. For 0.1.48,
+  Mint compilation and the six non-integration CTest suites passed. The
+  integration test stopped at a stale 12-pixel footer margin assertion,
+  now corrected to 9 pixels. Full integration and physical confirmation
+  remain pending.
 - Fixed top toolbar, 40-logical-pixel icons with SVG/96-pixel PNG fallbacks:
   zoom in/out, Fit, actual size; two quarter-turns; Preview and three scan
   modes; Delete; Settings. Preview and empty views disable all four zoom

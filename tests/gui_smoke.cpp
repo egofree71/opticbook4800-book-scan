@@ -1122,7 +1122,7 @@ int main(int argc,char** argv) try {
         std::cout<<"Legacy or persisted B&W settings passed\n";
     } else {
         require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Manual preview consumed a page number");
-        require(info->contentsMargins() == QMargins(12, 0, 0, 0), "Incorrect footer padding");
+        require(info->contentsMargins() == QMargins(9, 0, 0, 0), "Incorrect footer padding");
         auto* formLabel=qobject_cast<QLabel*>(resolutionForm->labelForField(colorDpi));
         require(formLabel!=nullptr,"Missing reference label");
         info->ensurePolished();
