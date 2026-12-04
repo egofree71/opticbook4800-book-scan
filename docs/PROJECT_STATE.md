@@ -133,7 +133,9 @@ until backend release. See the architecture document for thread contracts.
   recoverable error leaves Settings accessible without a sample. The comparison
   uses a small sample of the raw preview and current selection, with grayscale
   approximated by the green channel. Only Original and Adjusted captions appear
-  with a sample; the acquisition hint remains without one. There is no separate
+  with a sample; the acquisition hint remains without one. The comparison panel
+  fills the remaining vertical space to align with the bottom of the category
+  list on both tonal pages, without a fixed height. There is no separate
   Settings Preview button. Edits and image Restore Defaults remain staged
   until OK, which refreshes a displayed preview from its raw source, not a
   saved page. Settings and geometry persist via QSettings. No acquisition while
@@ -192,7 +194,8 @@ until backend release. See the architecture document for thread contracts.
   offline crop/resolution, disabled toolbar Settings, clean offline close,
   wake and preservation of edits on first connection, and terminal opening
   error. Settings is also checked for disablement in standby and restoration
-  after wake. Standalone
+  after wake. The tonal comparison layout is also checked against the category
+  list at the normal and enlarged dialog sizes. Standalone
   fake-clock standby policy tests pass; Qt6 development dependencies are
   unavailable in the delivery environment, so full build/CTest and targeted
   physical startup validation remain pending on Mint.

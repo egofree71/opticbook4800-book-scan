@@ -229,8 +229,8 @@ public:
             original->setPixmap(QPixmap::fromImage(source_));
             compareLayout->addLayout(views);
         }
-        layout->addWidget(comparison);
-        layout->addStretch();
+        // Let the comparison fill the page down to the category list.
+        layout->addWidget(comparison,1);
         connect(gamma_,qOverload<double>(&QDoubleSpinBox::valueChanged),this,[this]{refresh();});
         refresh();
     }

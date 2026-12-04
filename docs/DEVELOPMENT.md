@@ -24,7 +24,10 @@ subdirectories. Use `:/styles/` resource URLs rather than working-directory
 paths. Changes to the embedded theme require a rebuild. No external
 style library is used. Integer and decimal spin boxes share the
 QAbstractSpinBox stylesheet rules. Settings pages use titleless panels, with
-the category list serving as the page heading.
+the category list serving as the page heading. The Color and Grayscale
+comparison panels use the remaining page height instead of a trailing spacer.
+GUI smoke checks verify that their bottom edges align with the category list
+at the normal dialog size and after vertical resizing.
 
 ## Offline startup — 0.1.49
 

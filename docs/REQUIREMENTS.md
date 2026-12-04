@@ -111,7 +111,9 @@ first-release requirements. Do not add a separate B&W brightness control.
   Keep form labels on one line with a shared field alignment and comfortable
   horizontal spacing, without shifting the threshold controls when switching modes.
   The tonal comparison displays only the Original and Adjusted captions when
-  a sample is available, or an acquisition hint otherwise. Apply changes only on
+  a sample is available, or an acquisition hint otherwise. Its panel fills the
+  remaining height and aligns with the bottom of the category list on both tonal
+  pages, including when the dialog is resized. Apply changes only on
   acceptance, and provide a global restore-defaults action. Acceptance refreshes
   a currently displayed platen preview from its uncorrected source without a
   new acquisition; Cancel leaves committed adjustments unchanged. A saved page and its file must never be reprocessed; a successful automatic

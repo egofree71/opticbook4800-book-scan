@@ -1296,7 +1296,23 @@ int main(int argc,char** argv) try {
                     auto* adjusted=dialog->findChild<QLabel*>(name+"ToneAdjusted");
                     ok=ok && original && adjusted && !original->pixmap().isNull() && !adjusted->pixmap().isNull();
                 }
+                // Both comparison panels must share the category list's bottom
+                // edge at the normal size and after vertical resizing.
+                for(const QSize& size:{normalSize,normalSize+QSize(0,60)}) {
+                    dialog->resize(size);
+                    for(int row=0;row<2;++row) {
+                        categories->setCurrentRow(row);
+                        QApplication::processEvents();
+                        auto* original=dialog->findChild<QLabel*>(row==0?"colorToneOriginal":"grayToneOriginal");
+                        auto* comparison=original?qobject_cast<QGroupBox*>(original->parentWidget()):nullptr;
+                        ok=ok && comparison && comparison->isVisible() &&
+                            comparison->mapTo(dialog,QPoint(0,comparison->height())).y()==
+                            categories->mapTo(dialog,QPoint(0,categories->height())).y();
+                    }
+                }
+                dialog->resize(normalSize);
                 categories->setCurrentRow(0);
+                QApplication::processEvents();
                 ok=ok && colorGamma->isVisible() && !grayGamma->isVisible();
                 auto* colorBrightness=dialog->findChild<QSpinBox*>("colorBrightness");
                 auto* colorContrast=dialog->findChild<QSpinBox*>("colorContrast");
