@@ -50,17 +50,47 @@ the category list serving as the page heading.
 - Run CMake and CTest with `OPTICBOOK4800_SIMULATION_DRIVER` pointing to
   the matching backend, or run `tools/test_simulation.sh /path/to/opticbook4800-linux build`.
   Rebuild the simulation backend first if an old simulated library exists.
-  The 0.1.45 frontend compiled on Linux Mint and six CTest suites passed;
-  simulation integration was skipped. On 0.1.46 the owner confirmed the
-  Qt build and all six standalone suites pass on Linux Mint. The simulation
-  run passed standby and SANE adapter checks but failed the Settings End-key
-  assertion, which still expected the old fourth category. The test now
-  checks the last page and visible threshold field; rerun integration to
-  confirm the correction.
-- Physical validation uses the backend campaign. Keep the dedicated GUI
-  closed for the mandatory initial B0 arm/disarm/rearm verification, then
-  use the ordinary GUI for the subsequent tests. No physical verification
-  here.
+  On 4 December 2026 the owner compiled 0.1.46 on Linux Mint and ran all
+  seven CTest suites successfully, including simulation integration (51.75 s
+  total). This includes the corrected Settings navigation test.
+
+## Firmware standby — physical results
+
+Linux Mint, 4 December 2026, frontend 0.1.46 and backend
+`opticbook4800-scan 2026-12-04 standby-audit` (build ID
+`413d237359a1e4d18d11549f7d6378ae716cbb10`). Owner observations and backend
+logs establish:
+
+- Explicit stationary B0 arm/disarm (A6 0x1C → 0x10 → 0x1C), continued USB
+  presence beyond the original deadline, fresh rearm/expiry after ~5 min,
+  yellow LED and physical wake with all 26 raw registers matching COLD.
+- Startup preview at 100 dpi and Color 300-dpi partial-platen acquisition;
+  GUI arm after ~5 min, disarm before movement on the next matching scan,
+  calibration reused, GOOD and HOME. Two matching acquisitions took 10.098 s
+  and 8.179 s; both returned 14,206,500 bytes. New automatic cycle expired
+  after ~10 min, USB disappeared and scan commands were disabled.
+- Wake in the existing session restored controls without a reported unwanted
+  acquisition; deliberate scan recalibrated and returned GOOD/HOME (10.179 s).
+  At orderly close, firmware arm was logged at 11:13:03 and owner observed
+  yellow LED ~5 min later. Starting while asleep showed the expected
+  cancellable waiting dialog. Completion of that startup after wake was not
+  separately reported.
+
+These are the main physical workflow results, not exhaustive coverage of
+all buttons, COLD idle refusal, near-expiry stationary disarm, 600-dpi GPIO,
+cancel, close during an existing arm, XSane or unexpected disconnection.
+See the backend DEVELOPMENT campaign for the remaining optional regression
+cases and stop conditions. No new hardware sequence is introduced in 0.1.47.
+
+### Single-line footer — 0.1.47
+
+Image metadata and scanner notices share a full-width row; the notice has
+priority over metadata if space is limited. Both labels retain their full
+text for hover when elided. The notice remains conditional because a
+confirmed arm does not prove why USB disappeared. The lifecycle smoke test
+checks row alignment, preserved image geometry and metadata, and narrow
+window layout. Qt build and this new GUI assertion remain to be verified;
+no change to the worker, SANE adapter or firmware policy.
 
 ## JPEG and footer polish — 0.1.43 (3 December 2026)
 

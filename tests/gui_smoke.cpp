@@ -414,9 +414,30 @@ int main(int argc,char** argv) try {
         color->click();
         until([&]{return next()==2 && color->isEnabled() && armSuccess.load()>beforeScanArm;},"Scan during armed timer");
         const int previews=previewRequests.load();
+        auto* footer=widget<QWidget>(window,"sessionFooter");
+        const int footerHeight=footer->height();
+        const QSize imageSize=imageView->size();
+        const QString metadata=info->text();
         power("off");
         until([&]{return !color->isEnabled() && status->text().contains("may be in standby");},
               "Standby presence status not displayed");
+        QCoreApplication::processEvents();
+        require(info->parentWidget()==footer && status->parentWidget()==footer &&
+                !info->wordWrap() && !status->wordWrap() && status->isVisible() &&
+                info->geometry().right()<status->geometry().left() &&
+                info->geometry().center().y()==status->geometry().center().y() &&
+                footer->height()==footerHeight && imageView->size()==imageSize &&
+                info->text()==metadata && footer->width()==window.centralWidget()->width(),
+                "Standby footer changed image geometry or lost metadata");
+        const QSize previousSize=window.size();
+        window.resize(window.minimumSizeHint().width(),previousSize.height());
+        QCoreApplication::processEvents();
+        require(footer->height()==footerHeight && info->text()==metadata &&
+                info->geometry().right()<status->geometry().left() &&
+                status->geometry().right()<footer->width(),
+                "Narrow standby footer overflow or metadata loss");
+        window.resize(previousSize);
+        QCoreApplication::processEvents();
         require(!preview->isEnabled() && remove->isEnabled() && rotateRight->isEnabled() &&
                 preferences->isEnabled() && imageView->hasCachedImage(),"Offline image controls");
         rotateRight->click();

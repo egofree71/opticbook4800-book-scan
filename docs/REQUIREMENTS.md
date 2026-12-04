@@ -177,8 +177,9 @@ first-release requirements. Do not add a separate B&W brightness control.
   The backend disarms before acquisition.
   Retry only busy refusals within bounded limits; automatic failures
   must not block the GUI with a modal dialog. With USB absent keep image/file
-  operations available, show a truthful standby/missing indication and
-  wait for return without starting an acquisition. Startup absence opens
+  operations available, show a truthful standby/missing indication on the
+  right of the single-line footer (metadata on the left), and wait for return
+  without starting an acquisition. Startup absence opens
   a cancellable wait and uses the normal opening and preview on return.
 
 The interface is initially in English. Localization, automatic image

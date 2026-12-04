@@ -135,7 +135,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.46**. All three editable resolution lists offer
+The current version is **0.1.47**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.
@@ -149,10 +149,13 @@ the scanner can sleep after approximately five minutes without a background
 service. Closing during pre-standby leaves its original countdown intact.
 A busy arm has a limited retry policy; other refusals are shown without a
 modal dialog. Older backends do not provide this feature. A cold controller
-cannot be armed before a normal acquisition initializes its GPIOs. Linux
-physical validation is pending; use the backend's explicit stationary
-standby actions with this frontend closed for the mandatory initial timer
-cancellation and rearm tests before ordinary use.
+cannot be armed before a normal acquisition initializes its GPIOs.
+The main standby workflow was physically validated on Linux Mint with 0.1.46 (4 December): timer cancellation and rearm, acquisition during
+pre-standby, ten-minute automatic expiry, wake/reconnect and recalibration,
+and five-minute expiry after closing. The startup wait was observed while
+asleep. Version 0.1.47 places image metadata and scanner notices on one
+full-width footer row; clipped text remains available on hover. See
+[development](docs/DEVELOPMENT.md#firmware-standby--physical-results) for scope.
 Settings forms share a single-line label column and consistent field spacing.
 Color and Grayscale offer independent gamma, brightness and contrast; Color
 also offers saturation. Adjustment scales and defaults are compatible with

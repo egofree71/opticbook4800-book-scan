@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 4 December 2026 — version 0.1.46.** Read this first;
+**Current as of 4 December 2026 — version 0.1.47.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -48,14 +48,14 @@ until backend release. See the architecture document for thread contracts.
   unknown status. The backend owns all GPIO, admission disarm and button
   safety. Explicit size-zero SANE buttons have no timer inspection; only
   DEVICE_BUSY is retried (one arm retry). Refusals remain nonmodal, including
-  the expected COLD limitation. The frontend 0.1.45 compiled on Linux Mint
-  with six CTest suites passing, simulation integration skipped. In 0.1.46,
-  the owner confirmed the Qt build and six standalone CTest suites pass on
-  Linux Mint. Simulation integration reached the Settings navigation test,
-  which still expected the removed fourth category on End. The assertion
-  now checks the last page and visible threshold field; the full simulation
-  rerun remains pending. Linux physical standby validation is
-  pending: run B0 with the dedicated frontend closed before ordinary use.
+  the expected COLD limitation. On 4 December the owner confirmed the
+  0.1.46 Qt build and all seven CTest suites, including simulation integration.
+  The main physical standby workflow passed on Linux Mint (see
+  [results](DEVELOPMENT.md#firmware-standby--physical-results)). Startup wait
+  was observed while asleep; completing startup after wake was not reported
+  separately. 0.1.47 changes only the footer presentation: one full-width
+  row, metadata left, scanner notice right, elision with full-text hover.
+  GUI regression/build of this presentation change remain to be run.
 - Fixed top toolbar, 40-logical-pixel icons with SVG/96-pixel PNG fallbacks:
   zoom in/out, Fit, actual size; two quarter-turns; Preview and three scan
   modes; Delete; Settings. Preview and empty views disable all four zoom
@@ -417,8 +417,9 @@ physical confirmation on Linux Mint.
    selected area in the backend. Validate HOME/return, cancellation and
    recovery as part of this change; preserve conservative motion admission.
    No direct hardware control in the frontend.
-3. **Standby and wake-up:** fixed automatic policy in 0.1.46 with matching backend;
-   Qt build/integration and targeted physical validation pending.
+3. **Standby and wake-up:** main workflow physically validated in 0.1.46;
+   complete 0.1.47 footer build/integration and visual check. Remaining
+   standby edge cases are listed in DEVELOPMENT; do not repeat completed tests.
 4. **Release preparation:** review code and documentation, licenses, private
    research exclusion, installation, representative distributions, memory
    and workflow regressions. Mechanical safety remains a release gate, with

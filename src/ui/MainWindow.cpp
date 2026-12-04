@@ -26,6 +26,9 @@
 #include <QHBoxLayout>
 #include <QImageWriter>
 #include <QLabel>
+#include <QPainter>
+#include <QHelpEvent>
+#include <QToolTip>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QStackedWidget>
@@ -52,6 +55,44 @@ static void initializeToolbarResources() {
 
 namespace book {
 namespace {
+// Keep the full text for accessibility, restoration and tooltips, but never
+// let a long filename or scanner notice change the height of the image view.
+class FooterLabel final : public QLabel {
+public:
+    explicit FooterLabel(QWidget* parent) : QLabel(parent) {
+        setTextFormat(Qt::PlainText);
+        setWordWrap(false);
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
+    QSize sizeHint() const override {
+        return QSize(QLabel::sizeHint().width(), fontMetrics().height() +
+                     contentsMargins().top() + contentsMargins().bottom());
+    }
+    QSize minimumSizeHint() const override {
+        return QSize(0, sizeHint().height());
+    }
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.setFont(font());
+        style()->drawItemText(&painter, contentsRect(), int(alignment()) | Qt::TextSingleLine,
+                              palette(), isEnabled(), visibleText(), foregroundRole());
+    }
+    bool event(QEvent* event) override {
+        if (event->type() == QEvent::ToolTip) {
+            if (visibleText() != text())
+                QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(), text(), this);
+            else
+                QToolTip::hideText();
+            return true;
+        }
+        return QLabel::event(event);
+    }
+private:
+    QString visibleText() const {
+        return fontMetrics().elidedText(text(), Qt::ElideRight, std::max(0, contentsRect().width()));
+    }
+};
 QIcon embeddedIcon(const QString& name) {
     const QString path = QStringLiteral(":/toolbar/") + name;
     QIcon icon(path + QStringLiteral(".svg"));
@@ -386,9 +427,14 @@ void MainWindow::buildUi() {
     initializeToolbarResources();
     setWindowTitle(tr("OpticBook 4800 Scanner"));
     resize(900,760);
-    auto* splitter=new QSplitter(this);
+    auto* central=new QWidget(this);
+    auto* layout=new QVBoxLayout(central);
+    layout->setContentsMargins(0,0,0,0);
+    layout->setSpacing(0);
+    auto* splitter=new QSplitter(central);
     splitter_=splitter;
-    setCentralWidget(splitter);
+    layout->addWidget(splitter,1);
+    setCentralWidget(central);
     auto* display=new QWidget(splitter);
     auto* left=new QVBoxLayout(display);
     left->setContentsMargins(4,4,4,4);
@@ -405,20 +451,24 @@ void MainWindow::buildUi() {
     spinner_->setObjectName("activitySpinner");
     overlay->addWidget(spinner_,0,0,Qt::AlignCenter);
     spinner_->hide();
-    info_=new QLabel(display);
+    auto* footer=new QWidget(central);
+    footer->setObjectName("sessionFooter");
+    auto* footerRow=new QHBoxLayout(footer);
+    footerRow->setContentsMargins(4,0,16,4);
+    footerRow->setSpacing(16);
+    info_=new FooterLabel(footer);
     info_->setObjectName("imageInfo");
-    info_->setTextFormat(Qt::PlainText);
-    info_->setWordWrap(true);
-    // The display layout already contributes four pixels to the left inset.
-    info_->setContentsMargins(12, 0, 0, 0);
-    info_->setMinimumHeight(info_->fontMetrics().height());
-    left->addWidget(info_);
-    scannerStatus_=new QLabel(display);
+    // Preserve the existing 16-pixel left inset; metadata yields to notices.
+    info_->setContentsMargins(12,0,0,0);
+    info_->setMinimumWidth(100);
+    info_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    footerRow->addWidget(info_,1);
+    scannerStatus_=new FooterLabel(footer);
     scannerStatus_->setObjectName("scannerStatus");
-    scannerStatus_->setWordWrap(true);
-    scannerStatus_->setContentsMargins(12,0,0,0);
+    scannerStatus_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     scannerStatus_->hide();
-    left->addWidget(scannerStatus_);
+    footerRow->addWidget(scannerStatus_);
+    layout->addWidget(footer);
     fullAreaAction_=new QAction(tr("Select entire platen"),view_);
     fullAreaAction_->setObjectName("selectEntirePlaten");
     view_->addAction(fullAreaAction_);

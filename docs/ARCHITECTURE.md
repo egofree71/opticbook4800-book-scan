@@ -133,8 +133,11 @@ scan-error dialog. Software interactions and panel polling do not
 reset the timestamp. A cold uninitialized controller may refuse arming
 until an actual scan establishes the configured rested baseline.
 
-While absent, the GUI shows a discrete separate footer label (probable
-standby only when an arm was confirmed; otherwise missing/unknown).
+While absent, the GUI shows a right-aligned notice in the same full-width
+footer row as the left-aligned image metadata. Text remains single-line,
+with elision and a full-text tooltip if space is limited. Probable standby
+is indicated only when an arm was confirmed; USB absence alone does not
+prove the cause, so the notice remains conditional.
 Only scan/preview require availability. Settings, crop, page navigation,
 rotation and removal retain the existing operation and eligibility checks.
 Button polling is suspended while absent and the backend handles residual
