@@ -26,45 +26,38 @@ style library is used. Integer and decimal spin boxes share the
 QAbstractSpinBox stylesheet rules. Settings pages use titleless panels, with
 the category list serving as the page heading.
 
-## Firmware standby — 0.1.45 (4 December 2026)
+## Firmware standby — 0.1.46 (4 December 2026)
 
-- New General preference, disabled by default. Worker serializes explicit
-  standby operations with the existing scan, status and file work.
-  `StandbyPolicy` is a small clock-driven host policy; no timer thread.
-- Fake-clock test exercises disabled/enabled behavior, five-minute
-  deadline, already armed, disarm, busy retries and exhaustion, permanent
-  refusal suppression and retry cancellation on a preference/release/
-  attachment change. It can be built without Qt:
+- Automatic with the matching backend; no preference or General page.
+  Worker serializes standby actions with the existing scan, status and
+  file work. `StandbyPolicy` uses a monotonic clock, no timer thread.
+  The backend's explicit disarm action and admission disarm remain unchanged.
+- Fake-clock tests cover the five-minute deadline, already armed and absent
+  states, busy retry and exhaustion, permanent refusal suppression, and
+  retry cancellation on release/attachment changes. Build without Qt:
 
   ```sh
-  g++ -std=c++17 -Wall -Wextra -Wpedantic -Isrc/ui tests/standby_policy_tests.cpp -o /tmp/standby_policy_tests
+  g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Isrc/ui tests/standby_policy_tests.cpp -o /tmp/standby_policy_tests
   /tmp/standby_policy_tests
   ```
 
-- Updated simulation GUI integration checks cancellable startup wait
-  (including no backend registered), wake at startup, offline file
-  controls, no acquisition on reconnect, General preference persistence
-  and close arming. A test-only constructor timing (3 s idle, 350 ms
-  retry) exercises the actual worker-timed arm and the backend's COLD
-  refusal, no modal dialog, busy retries and final explicit-disarm notice.
-  The fixture simulates USB presence, not electrical firmware expiry.
-  Standby action GETs are forbidden; normal execution uses typed buttons
-  and a null SET buffer. A previous backend with no connection option
-  retains open-handle behavior.
-- Compile using the ordinary CMake configuration and run CTest with
-  `OPTICBOOK4800_SIMULATION_DRIVER` pointing to the matching updated
-  backend, or run `tools/test_simulation.sh /path/to/opticbook4800-linux build`.
+- Simulation GUI integration checks startup wait, wake, offline controls,
+  no acquisition on reconnect, removal of the obsolete opt-out, no General
+  page, and close arming. A test-only constructor timing (3 s idle, 350 ms
+  retry) exercises the actual worker-timed arm and the backend's COLD refusal
+  with no modal dialog. The fixture simulates USB presence, not firmware
+  expiry. No standby action GET; normal execution uses a null SET buffer.
+- Run CMake and CTest with `OPTICBOOK4800_SIMULATION_DRIVER` pointing to
+  the matching backend, or run `tools/test_simulation.sh /path/to/opticbook4800-linux build`.
   Rebuild the simulation backend first if an old simulated library exists.
-  The non-Qt policy and Scanner smoke tests can also run independently.
-  Both passed here with the corrected backend; the Scanner smoke test
-  also passed against the original baseline backend without standby or
-  attachment options. Qt6 development headers and CMake were unavailable,
-  so the corrected GUI test and CTest remain to be run on Linux.
-  The independent audit compiled the preceding 0.1.44 using Qt 6.4.2 and
-  passed its seven CTest suites; those results do not cover 0.1.45.
-- Physical verification belongs to the backend's targeted standby
-  campaign, with the current standard version and the reported prior
-  partial-platen incident resolved. No physical verification here.
+  The 0.1.45 frontend compiled on Linux Mint and six CTest suites passed;
+  simulation integration was skipped. Strict fake-clock tests pass on
+  0.1.46; Qt6/SANE development headers are unavailable in the current
+  editing environment, so full build and GUI integration remain pending.
+- Physical validation uses the backend campaign. Keep the dedicated GUI
+  closed for the mandatory initial B0 arm/disarm/rearm verification, then
+  use the ordinary GUI for the subsequent tests. No physical verification
+  here.
 
 ## JPEG and footer polish — 0.1.43 (3 December 2026)
 

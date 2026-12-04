@@ -135,26 +135,24 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.45**. All three editable resolution lists offer
+The current version is **0.1.46**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
-The Settings dialog uses Color, Grayscale, Black and white and General pages.
+The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.
-In General, **Enable automatic standby** is off by default. With the
-`standby-audit` backend revision, the application asks the firmware to arm its
-timer after approximately five minutes at rest; deep standby occurs roughly
-five more minutes later. Pre-standby does not prevent scanning. When deep
-standby removes USB, press a scanner button to wake it; the wake press does
-not intentionally trigger a scan. When closing before pre-standby, the
-timer is armed immediately so the scanner can sleep after approximately
-five minutes without a background service. Closing during pre-standby leaves
-its original countdown intact. The checkbox can be disabled again during
-pre-standby. A busy timer action has a limited retry policy; other refusals
-are shown without a modal dialog. Disabling the preference requests an
-explicit disarm even if the timer was armed by another SANE client.
-It is unavailable with older backends. A cold controller
+With the `standby-audit` backend revision, automatic standby is always
+active: the application asks the firmware to arm its timer after approximately
+five minutes at rest; deep standby occurs roughly five more minutes later.
+Pre-standby does not prevent scanning. When deep standby removes USB, press
+a scanner button to wake it; the wake press does not intentionally trigger
+a scan. When closing before pre-standby, the timer is armed immediately so
+the scanner can sleep after approximately five minutes without a background
+service. Closing during pre-standby leaves its original countdown intact.
+A busy arm has a limited retry policy; other refusals are shown without a
+modal dialog. Older backends do not provide this feature. A cold controller
 cannot be armed before a normal acquisition initializes its GPIOs. Linux
-physical validation of this feature is pending; keep it disabled for
-ordinary use until confirmed.
+physical validation is pending; use the backend's explicit stationary
+standby actions with this frontend closed for the mandatory initial timer
+cancellation and rearm tests before ordinary use.
 Settings forms share a single-line label column and consistent field spacing.
 Color and Grayscale offer independent gamma, brightness and contrast; Color
 also offers saturation. Adjustment scales and defaults are compatible with

@@ -141,8 +141,6 @@ private:
     int exitCode_=0; ///< Nonzero for terminal startup or activity-status failures.
     bool pollPending_=false; ///< At most one queued button or busy-status poll.
     bool scannerAvailable_=false; ///< Independent of image/file operations.
-    bool automaticStandby_=false;
-    bool standbySupported_=false;
     QMessageBox* startupWait_=nullptr;
     QElapsedTimer startupRetry_;
     bool settingsAfterPreview_=false; ///< Open Settings once the automatic preview settles.

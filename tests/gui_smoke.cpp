@@ -54,8 +54,8 @@ namespace {
 std::atomic<bool> holdBusy{false}, cancelFirstStart{false};
 std::atomic<int> busyReads{0}, buttonReads{0}, previewRequests{0};
 std::atomic<int> adaptiveSets{0}, thresholdSets{0}, lastAdaptive{-1}, lastThreshold{-1};
-std::atomic<int> armAttempts{0}, disarmAttempts{0}, armSuccess{0}, disarmSuccess{0}, coldArmFailures{0};
-std::atomic<int> busyArmRemaining{0}, busyDisarmRemaining{0}, standbyGets{0};
+std::atomic<int> armAttempts{0}, disarmAttempts{0}, armSuccess{0}, coldArmFailures{0};
+std::atomic<int> busyArmRemaining{0}, standbyGets{0};
 }
 // Preserve the empty-view and first-final-scan fault fixtures without
 // consuming their backend fault or gate during startup.
@@ -77,14 +77,13 @@ extern "C" SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int i
         if (action==SANE_ACTION_SET_VALUE) {
             if(value!=nullptr) return SANE_STATUS_INVAL;
             auto& attempts=arming ? armAttempts : disarmAttempts;
-            auto& remaining=arming ? busyArmRemaining : busyDisarmRemaining;
             ++attempts;
-            if (remaining.load()>0) {
-                --remaining;
+            if (arming && busyArmRemaining.load()>0) {
+                --busyArmRemaining;
                 return SANE_STATUS_DEVICE_BUSY;
             }
             const auto rc=__real_sane_control_option(handle,index,action,value,info);
-            if(rc==SANE_STATUS_GOOD) ++(arming ? armSuccess : disarmSuccess);
+            if(arming && rc==SANE_STATUS_GOOD) ++armSuccess;
             if(arming && rc==SANE_STATUS_UNSUPPORTED) ++coldArmFailures;
             return rc;
         }
@@ -178,7 +177,7 @@ int main(int argc,char** argv) try {
             settings.setValue("threshold",128);
         }
         if(args.contains("--standby-lifecycle")) {
-            settings.setValue("automaticStandby",true);
+            settings.setValue("automaticStandby",false); // Obsolete opt-out must not disable the fixed policy.
             busyArmRemaining.store(1);
         }
         if(args.contains("--legacy-tone") || args.contains("--persisted-tone")) {
@@ -264,7 +263,7 @@ int main(int argc,char** argv) try {
     }
     cancelFirstStart.store(emptyStart);
     const book::StandbyTiming timing = args.contains("--standby-lifecycle") ?
-        book::StandbyTiming{std::chrono::seconds(3),std::chrono::milliseconds(350),std::chrono::milliseconds(350)} :
+        book::StandbyTiming{std::chrono::seconds(3),std::chrono::milliseconds(350)} :
         book::StandbyTiming{};
     book::MainWindow window(timing);
     termination.watch(window);
@@ -400,38 +399,17 @@ int main(int argc,char** argv) try {
         until([&]{return armSuccess.load()==1;},"Actual timed arm and busy retry");
         require(armAttempts.load()==2 && standbyGets.load()==0 &&
                 !QApplication::activeModalWidget(),"Arm retry or unexpected modal/GET");
-        busyDisarmRemaining.store(2);
+        require(!QSettings().contains("automaticStandby"), "Obsolete standby preference retained");
         const int initialPreviews=previewRequests.load();
         openPreferences([&](QDialog* dialog){
-            auto* checkbox=dialog->findChild<QCheckBox*>("preferenceAutomaticStandby");
-            require(checkbox && checkbox->isChecked(),"Pre-standby preference");
-            checkbox->setChecked(false);
+            auto* list=dialog->findChild<QListWidget*>("preferenceCategories");
+            require(list && list->count()==3 && !dialog->findChild<QCheckBox*>("preferenceAutomaticStandby"),
+                    "Unexpected standby setting");
             dialog->accept();
         });
-        until([&]{return disarmSuccess.load()==1;},"Disabling did not disarm after busy retries");
-        require(disarmAttempts.load()==3,"Wrong disarm retry count");
-        require(previewRequests==initialPreviews,"Preference edit unnecessarily acquired");
-        openPreferences([&](QDialog* dialog){
-            auto* checkbox=dialog->findChild<QCheckBox*>("preferenceAutomaticStandby");
-            require(checkbox && !checkbox->isChecked(),"Disabled preference");
-            checkbox->setChecked(true);
-            dialog->accept();
-        });
-        until([&]{return armSuccess.load()==2;},"Enabled policy did not arm");
+        require(previewRequests==initialPreviews && disarmAttempts.load()==0,
+                "Settings unnecessarily acquired or disarmed");
         auto* status=widget<QLabel>(window,"scannerStatus");
-        busyDisarmRemaining.store(4);
-        const int beforeDisarm=disarmAttempts.load();
-        openPreferences([&](QDialog* dialog){
-            dialog->findChild<QCheckBox*>("preferenceAutomaticStandby")->setChecked(false);
-            dialog->accept();
-        });
-        until([&]{return status->text().contains("could not be disarmed");},"Final disarm failure not displayed");
-        require(disarmAttempts.load()==beforeDisarm+4 && !QApplication::activeModalWidget(),
-                "Explicit disarm retries or final notice");
-        openPreferences([&](QDialog* dialog){
-            dialog->findChild<QCheckBox*>("preferenceAutomaticStandby")->setChecked(true);
-            dialog->accept();
-        });
         const int beforeScanArm=armSuccess.load();
         color->click();
         until([&]{return next()==2 && color->isEnabled() && armSuccess.load()>beforeScanArm;},"Scan during armed timer");
@@ -454,22 +432,10 @@ int main(int argc,char** argv) try {
         require(armAttempts.load()==coldAttempts && !QApplication::activeModalWidget() &&
                 color->isEnabled() && previewRequests==previews && next()==2,
                 "Cold refusal repeated, blocked controls or acquired");
-        // Open persisted General preferences from the normal preview path.
-        openPreferences([&](QDialog* dialog){
-            auto* list=dialog->findChild<QListWidget*>("preferenceCategories");
-            auto* checkbox=dialog->findChild<QCheckBox*>("preferenceAutomaticStandby");
-            require(list && checkbox && checkbox->isChecked(),"Persisted standby preference");
-            list->setCurrentRow(3);
-            checkbox->setChecked(false);
-            dialog->accept();
-        });
-        require(!QSettings().value("automaticStandby").toBool(),"Disable not persisted");
-        openPreferences([&](QDialog* dialog){
-            auto* checkbox=dialog->findChild<QCheckBox*>("preferenceAutomaticStandby");
-            require(checkbox && !checkbox->isChecked(),"Preference restore");
-            checkbox->setChecked(true);
-            dialog->accept();
-        });
+        // A real scan establishes configured rest after a cold wake; closing
+        // then arms without waiting for another five-minute idle interval.
+        color->click();
+        until([&]{return next()==3 && color->isEnabled();},"Post-wake acquisition failed");
         const int beforeClose=armSuccess.load();
         window.close();
         until([&]{return !exit.isEmpty();},"Standby close did not finish");
@@ -1103,14 +1069,13 @@ int main(int argc,char** argv) try {
                 auto* manualRadio=dialog->findChild<QRadioButton*>("preferenceThresholdManual");
                 auto* slider=dialog->findChild<QSlider*>("preferenceThresholdSlider");
                 if(!categories || !pages || !thresholdBox || !autoRadio || !manualRadio || !slider || !buttons ||
-                   categories->count()!=4 || pages->count()!=4) {
+                   categories->count()!=3 || pages->count()!=3) {
                     dialog->reject();
                     return;
                 }
                 bool ok=dialog->windowTitle()=="Settings" && categories->currentRow()==0 && pages->currentIndex()==0 &&
                     categories->item(0)->text()=="Color" && categories->item(1)->text()=="Grayscale" &&
                     categories->item(2)->text()=="Black and white" &&
-                    categories->item(3)->text()=="General" &&
                     !categories->item(0)->icon().pixmap(20,20).isNull() &&
                     !categories->item(1)->icon().pixmap(20,20).isNull() &&
                     !dialog->findChild<QSpinBox*>("preferenceDigits") && !dialog->findChild<QSpinBox*>("preferenceQuality") && !thresholdBox->isVisible();

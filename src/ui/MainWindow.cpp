@@ -244,14 +244,13 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
             startupWait_->open();
         }
     });
-    connect(worker_,&Worker::opened,this,[this](QRectF bounds,bool adaptiveSupported,bool standbySupported,QString error){
+    connect(worker_,&Worker::opened,this,[this](QRectF bounds,bool adaptiveSupported,QString error){
         pollPending_=false;
         dismissStartupWait();
         if (closing_ || state_==State::Stopping) { finishOrClose(); return; }
         if(error.isEmpty()) {
             bounds_=bounds;
             adaptiveSupported_=adaptiveSupported;
-            standbySupported_=standbySupported;
             scannerAvailable_=true;
             crop_=crop_.intersected(bounds_);
             if (crop_.isEmpty()) {
@@ -844,28 +843,6 @@ void MainWindow::showPreferences() {
     pages->addWidget(binaryPage);
     categories->addItem(new QListWidgetItem(embeddedIcon("scan-black-white"),tr("Black and white")));
 
-    auto* generalPage=new QWidget(pages);
-    auto* generalLayout=new QVBoxLayout(generalPage);
-    generalLayout->setContentsMargins(0,0,0,0);
-    auto* power=settingsPanel(generalPage);
-    auto* powerLayout=new QVBoxLayout(power);
-    auto* standby=new QCheckBox(tr("Enable automatic standby"),power);
-    standby->setObjectName("preferenceAutomaticStandby");
-    standby->setChecked(automaticStandby_);
-    standby->setEnabled(standbySupported_);
-    powerLayout->addWidget(standby);
-    auto* standbyHint=new QLabel(standbySupported_
-        ? tr("The scanner enters standby after about 10 minutes of inactivity while the application is open, "
-             "or about 5 minutes after closing it. Press a physical scanner button to wake it up. "
-             "After waking, a cold scanner must complete a scan before standby can be armed again.")
-        : tr("Automatic standby requires a newer scanner driver."),power);
-    standbyHint->setWordWrap(true);
-    powerLayout->addWidget(standbyHint);
-    generalLayout->addWidget(power);
-    generalLayout->addStretch();
-    pages->addWidget(generalPage);
-    categories->addItem(new QListWidgetItem(embeddedIcon("settings"),tr("General")));
-
     // Align all Settings form columns using the actual polished label sizes,
     // not a fixed pixel width that could clip text at another font size.
     const auto forms=pages->findChildren<QFormLayout*>();
@@ -906,7 +883,6 @@ void MainWindow::showPreferences() {
         if(adaptiveSupported_) automatic->setChecked(true);
         colorPage->reset();
         grayPage->reset();
-        standby->setChecked(false);
     });
     const bool accepted=dialog.exec()==QDialog::Accepted;
     modalOpen_=false;
@@ -914,7 +890,6 @@ void MainWindow::showPreferences() {
         threshold_=threshold->value();
         if(adaptiveSupported_) adaptiveThreshold_=automatic->isChecked();
         tones_={colorPage->values(),grayPage->values()};
-        if(standbySupported_) automaticStandby_=standby->isChecked();
         if(previewDisplayed_ && !rawPreview_.isNull()) showCorrectedPreview();
         remember();
     }
@@ -968,7 +943,7 @@ void MainWindow::restoreSettings() {
     // stored values; a non-default legacy threshold also preserves manual mode.
     const bool legacyManual=settings_.contains("threshold") && threshold_!=128;
     adaptiveThreshold_=settings_.value("adaptiveThreshold",!legacyManual).toBool();
-    automaticStandby_=settings_.value("automaticStandby",false).toBool();
+    settings_.remove("automaticStandby"); // Obsolete development-build preference.
     const bool legacyTone=settings_.value("tone/version",0).toInt()<2;
     // Combined old corrections cannot be converted reliably. Reset only
     // legacy tonal values; retain the other preferences.
@@ -1003,7 +978,6 @@ void MainWindow::remember() {
     for(int i=0;i<3;++i) settings_.setValue(QString("dpi/%1").arg(i),dpiValues_[i]);
     settings_.setValue("threshold",threshold_);
     settings_.setValue("adaptiveThreshold",adaptiveThreshold_);
-    settings_.setValue("automaticStandby",automaticStandby_);
     for(int i=0;i<2;++i) {
         const QString key=i==0?"color/":"gray/";
         const auto& tone=tones_[i];
@@ -1126,8 +1100,8 @@ void MainWindow::tick() {
     // Bound queued polls to one even if the worker or GUI is temporarily slow.
     if((state_!=State::Ready && state_!=State::SaveFailed) || pollPending_ || closing_) return;
     pollPending_=true;
-    const bool automatic=automaticStandby_, listen=state_==State::Ready && !modalOpen_;
-    QMetaObject::invokeMethod(worker_,[w=worker_,automatic,listen]{w->pollIdle(automatic,listen);},Qt::QueuedConnection);
+    const bool listen=state_==State::Ready && !modalOpen_;
+    QMetaObject::invokeMethod(worker_,[w=worker_,listen]{w->pollIdle(listen);},Qt::QueuedConnection);
 }
 void MainWindow::startScan(Mode mode,bool preview) {
     if(state_!=State::Ready || closing_ || modalOpen_ || !scannerAvailable_) return;
@@ -1323,8 +1297,8 @@ void MainWindow::finishOrClose() {
     timer_.stop();
     activity(tr("Closing scanner…"));
     updateControls();
-    const bool automatic=automaticStandby_, safeToArm=state_==State::Ready;
-    QMetaObject::invokeMethod(worker_,[w=worker_,automatic,safeToArm]{w->shutdown(automatic,safeToArm);},Qt::QueuedConnection);
+    const bool safeToArm=state_==State::Ready;
+    QMetaObject::invokeMethod(worker_,[w=worker_,safeToArm]{w->shutdown(safeToArm);},Qt::QueuedConnection);
 }
 void MainWindow::closeEvent(QCloseEvent* e) {
     // The worker has closed SANE on its own thread. Only now can the window

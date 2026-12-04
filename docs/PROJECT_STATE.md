@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Scanner
 
-**Current as of 4 December 2026 — version 0.1.45.** Read this first;
+**Current as of 4 December 2026 — version 0.1.46.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -35,27 +35,24 @@ until backend release. See the architecture document for thread contracts.
   starts a cancellable full-platen preview with the restored crop.
   Recoverable acquisition errors keep the session open. Failure to verify
   backend activity closes the application after error acknowledgment.
-- Optional firmware standby with the matching backend revision
-  `opticbook4800-scan 2026-12-04 standby-audit`. General Settings preference is
-  stored in QSettings, false by default and unavailable on older backends.
-  Worker uses a monotonic five-minute idle policy after observed backend
-  release, availability or new attachment. Explicit close arms immediately
-  if present and at rest; an existing arm is not restarted. USB absence
+- Automatic firmware standby with the matching backend revision
+  `opticbook4800-scan 2026-12-04 standby-audit`. There is no user setting;
+  obsolete `automaticStandby` values are removed. Older backends retain
+  the previous open-handle behavior without automatic arm. Worker uses
+  a monotonic five-minute idle policy after observed backend release,
+  availability or new attachment. Explicit close arms immediately if
+  present and at rest; an existing arm is not restarted. USB absence
   disables scan/preview only; the old page and file commands remain usable.
   Reconnection resets the timer and does not auto-acquire in an existing
   session. A possible-standby prompt is distinct from generic absence or
-  unknown status. The backend owns all GPIO and button safety. Audit
-  correction: explicit SANE buttons instead of a persistable Boolean;
-  no timer inspection; legacy backend uses the existing handle without
-  repeated discovery. Only DEVICE_BUSY is retried (one arm, three disarm
-  retries). Refusals remain nonmodal, including the expected COLD
-  limitation and a persistent final explicit-disarm warning. Fake-clock
-  and adapter tests cover the corrected policy; the GUI integration test
-  now injects shorter delays and exercises the actual timed path.
-  Current fake-clock tests and strict SANE adapter smoke tests against both
-  corrected and original (legacy) simulated backends passed. Qt6 and CMake
-  were unavailable here, so the updated GUI integration/CTest suites have
-  not been executed on 0.1.45. Linux physical validation remains pending.
+  unknown status. The backend owns all GPIO, admission disarm and button
+  safety. Explicit size-zero SANE buttons have no timer inspection; only
+  DEVICE_BUSY is retried (one arm retry). Refusals remain nonmodal, including
+  the expected COLD limitation. The frontend 0.1.45 compiled on Linux Mint
+  with six CTest suites passing, simulation integration skipped. In 0.1.46,
+  strict fake-clock tests pass; updated Qt compilation and simulation GUI
+  integration remain to be executed. Linux physical standby validation is
+  pending: run B0 with the dedicated frontend closed before ordinary use.
 - Fixed top toolbar, 40-logical-pixel icons with SVG/96-pixel PNG fallbacks:
   zoom in/out, Fit, actual size; two quarter-turns; Preview and three scan
   modes; Delete; Settings. Preview and empty views disable all four zoom
@@ -417,8 +414,8 @@ physical confirmation on Linux Mint.
    selected area in the backend. Validate HOME/return, cancellation and
    recovery as part of this change; preserve conservative motion admission.
    No direct hardware control in the frontend.
-3. **Standby and wake-up:** audit corrections in 0.1.45 with matching backend;
-   Qt integration tests and targeted physical validation pending.
+3. **Standby and wake-up:** fixed automatic policy in 0.1.46 with matching backend;
+   Qt build/integration and targeted physical validation pending.
 4. **Release preparation:** review code and documentation, licenses, private
    research exclusion, installation, representative distributions, memory
    and workflow regressions. Mechanical safety remains a release gate, with

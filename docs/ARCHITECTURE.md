@@ -17,11 +17,11 @@ all hardware operations and scanner recovery.
   if manual is effective. Option absence permits manual fallback; a malformed
   descriptor or failed write is an error. Color and preview never set binary
   options. Unexpected option adjustments or frame layouts fail explicitly.
-  The optional standby capability uses the size-zero SANE BUTTON actions
+  The backend standby capability uses the size-zero SANE BUTTON actions
   `standby-arm` and `standby-disarm` (SET with a null value), with no GET, and
   read-only `scanner-connection` (zero means absent). Older backends fall
   back to the previous open-handle behavior (no periodic SANE discovery)
-  and do not expose the standby preference.
+  and do not arm automatically.
 - `src/session/Tone`: pure C++17 tonal curve (brightness, contrast, gamma
   composed into a single 256-entry LUT, then optional RGB saturation).
   Brightness uses the full 8-bit scale; contrast pivots at 128 and saturates
@@ -123,13 +123,13 @@ and, only when present and listening, polls the four buttons. No direct
 USB or new worker/thread/timer service. The policy uses steady-clock
 timestamps and issues an arm request once after five minutes of observed
 material inactivity. There is no live timer inspection: the remembered
-successful arm is only a UI hint. Explicit disable requests a disarm
-regardless of that hint. Only DEVICE_BUSY (before material changes) is
-retried: one arm retry after 30 s, up to three disarm retries at 5 s.
-Preference changes, backend release and attachment changes cancel stale
-retries. Non-busy refusals are terminal for that episode. Automatic
-failures and final explicit disarm failures use a persistent nonmodal
-footer notice and a warning log, not a scan-error dialog. Software interactions and panel polling do not
+successful arm is only a UI hint. The policy is unconditional with a
+compatible backend; no user setting or preference-driven disarm. Admission
+in the backend disarms before movement. Only DEVICE_BUSY (before material
+changes) is retried: one arm retry after 30 s. Backend release and attachment
+changes cancel stale retries. Non-busy refusals are terminal for that episode.
+Automatic failures use a nonmodal footer notice and a warning log, not a
+scan-error dialog. Software interactions and panel polling do not
 reset the timestamp. A cold uninitialized controller may refuse arming
 until an actual scan establishes the configured rested baseline.
 
@@ -140,7 +140,7 @@ rotation and removal retain the existing operation and eligibility checks.
 Button polling is suspended while absent and the backend handles residual
 events on reattachment. No preview or scan is triggered by a wake during
 an existing session. When closing normally, the worker checks presence and
-software release before requesting idempotent arm (or pending disarm);
+software release before requesting idempotent arm;
 it does not repeat a permanent arm refusal or accelerate an arm retry,
 then closes SANE regardless of operation failure. A cold or unsafe
 controller remains subject to the backend's refusal. No host wake
