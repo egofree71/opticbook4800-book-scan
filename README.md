@@ -36,6 +36,12 @@ The application uses an embedded flatbed scanner icon even when run directly
 from the build directory. Optional installation with `cmake --install build`
 (with appropriate permissions for the installation prefix) also installs a
 Linux desktop launcher and its SVG/PNG icons.
+Installation uses CMake's GNUInstallDirs: by default the executable is under
+`bin` and the launcher and icons under `share`, relative to the install prefix.
+Use `CMAKE_INSTALL_BINDIR` and `CMAKE_INSTALL_DATADIR` at configuration time
+to customize those directories; nonstandard paths must be in the appropriate
+desktop executable and data search paths. See the
+[staged installation check](docs/DEVELOPMENT.md#installation-layout-checks).
 
 ### Upgrading from development versions through 0.1.56
 
@@ -56,7 +62,9 @@ The copy does not overwrite an existing new configuration. The per-user
 instance lock also moves to the new application configuration directory;
 do not run the old and new versions concurrently. If upgrading an installed
 copy, uninstall the old executable, launcher and icons using its original
-installation manifest (review the paths first), then install the new version.
+installation manifest (review the paths and installation prefix first), then
+install the new version. Do not use a staged test installation manifest
+to uninstall a real installation.
 A build-directory-only copy can simply use a fresh build directory.
 
 The TIFF image plugin is optional. Install the OpticBook 4800 SANE backend
@@ -188,7 +196,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.60**. All three editable resolution lists offer
+The current version is **0.1.61**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.

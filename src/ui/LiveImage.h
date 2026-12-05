@@ -7,6 +7,11 @@
 
 namespace book {
 class ToneCurve;
+struct ToneSettings;
+/** Build a corrected display copy of a complete preview without changing its source.
+ * @pre A null image or RGB888 (color) / Grayscale8 (gray) pixels matching color.
+ */
+QImage adjustedPreview(const QImage& source, ToneSettings settings, bool color);
 /**
  * @brief Build a bounded display-only image from completed acquisition rows.
  * Worker-thread only; samples pixels without copying the full frame. Unreceived

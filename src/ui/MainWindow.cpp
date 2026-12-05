@@ -6,21 +6,23 @@
  */
 #include "MainWindow.h"
 #include "ActivitySpinner.h"
+#include "AboutDialog.h"
+#include "Appearance.h"
+#include "FooterLabel.h"
+#include "FormatSettingsDialog.h"
+#include "LiveImage.h"
+#include "SettingsDialog.h"
 #include <QCloseEvent>
 #include <QAction>
 #include <QIcon>
-#include <QResource>
 #include <QToolBar>
 #include <QIntValidator>
 #include <QLocale>
 #include <QComboBox>
 #include <QCheckBox>
 #include <QStandardItemModel>
-#include <QButtonGroup>
-#include <QRadioButton>
 #include <QDir>
 #include <QDialog>
-#include <QDialogButtonBox>
 #include <QScreen>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -29,18 +31,9 @@
 #include <QHBoxLayout>
 #include <QImageWriter>
 #include <QLabel>
-#include <QPainter>
-#include <QHelpEvent>
-#include <QToolTip>
 #include <QLineEdit>
-#include <QListWidget>
-#include <QStackedWidget>
 #include <QPushButton>
 #include <QShortcut>
-#include <QSpinBox>
-#include <QDoubleSpinBox>
-#include <QSlider>
-#include <QPixmap>
 #include <QStyle>
 #include <QSplitter>
 #include <QMessageBox>
@@ -51,88 +44,8 @@
 #include <cmath>
 #include <stdexcept>
 
-// Explicit registration also pulls the resource object out of the static UI library.
-static void initializeToolbarResources() {
-    Q_INIT_RESOURCE(toolbar);
-}
-
 namespace book {
 namespace {
-// Keep the full text for accessibility, restoration and tooltips, but never
-// let a long filename or scanner notice change the height of the image view.
-class FooterLabel final : public QLabel {
-public:
-    explicit FooterLabel(QWidget* parent) : QLabel(parent) {
-        setTextFormat(Qt::PlainText);
-        setWordWrap(false);
-        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    }
-    QSize sizeHint() const override {
-        // Rasterized descenders (notably underscores) can extend below
-        // the nominal font height. Leave two logical pixels on each side.
-        return QSize(QLabel::sizeHint().width(), fontMetrics().height() + 4 +
-                     contentsMargins().top() + contentsMargins().bottom());
-    }
-    QSize minimumSizeHint() const override {
-        return QSize(0, sizeHint().height());
-    }
-protected:
-    void paintEvent(QPaintEvent*) override {
-        QPainter painter(this);
-        painter.setFont(font());
-        style()->drawItemText(&painter, contentsRect(), int(alignment()) | Qt::TextSingleLine | Qt::TextDontClip,
-                              palette(), isEnabled(), visibleText(), foregroundRole());
-    }
-    bool event(QEvent* event) override {
-        if (event->type() == QEvent::ToolTip) {
-            if (visibleText() != text())
-                QToolTip::showText(static_cast<QHelpEvent*>(event)->globalPos(), text(), this);
-            else
-                QToolTip::hideText();
-            return true;
-        }
-        return QLabel::event(event);
-    }
-private:
-    QString visibleText() const {
-        return fontMetrics().elidedText(text(), Qt::ElideRight, std::max(0, contentsRect().width()));
-    }
-};
-QIcon embeddedIcon(const QString& name) {
-    const QString path = QStringLiteral(":/toolbar/") + name;
-    QIcon icon(path + QStringLiteral(".svg"));
-    // Minimal Qt installations may lack the SVG icon engine. Use the embedded
-    // high-resolution raster of the same artwork if vector rendering fails.
-    if (icon.pixmap(32, 32).isNull())
-        icon = QIcon(path + QStringLiteral(".png"));
-    return icon;
-}
-
-QSpinBox* spin(int min,int max,int value,QWidget* parent) {
-    auto* box=new QSpinBox(parent);
-    box->setRange(min,max);
-    box->setValue(value);
-    return box;
-}
-QGroupBox* settingsPanel(QWidget* parent) {
-    auto* panel=new QGroupBox(parent);
-    panel->setObjectName("settingsPanel");
-    return panel;
-}
-QWidget* controlRow(QSlider* slider,QWidget* value,QWidget* parent) {
-    auto* row=new QWidget(parent);
-    auto* layout=new QHBoxLayout(row);
-    layout->setContentsMargins(0,0,0,0);
-    layout->addWidget(slider,1);
-    layout->addWidget(value);
-    return row;
-}
-QImage adjustedPreview(const QImage& source, ToneSettings settings, bool color) {
-    QImage adjusted=source.copy();
-    const ToneCurve curve(settings,color);
-    for(int y=0;y<adjusted.height();++y) curve.applyRow(adjusted.scanLine(y),adjusted.width());
-    return adjusted;
-}
 QImage emptyPlaten(const QRectF& bounds) {
     // Match the real 100-dpi preview's physical proportions without
     // manufacturing any raw scanner pixels for tonal adjustments.
@@ -141,125 +54,6 @@ QImage emptyPlaten(const QRectF& bounds) {
     image.fill(Qt::black);
     return image;
 }
-// Settings operate on a small immutable source; the same curve is used
-// by the acquisition worker on full-resolution rows.
-class TonePage final : public QWidget {
-public:
-    TonePage(bool color, ToneSettings settings, const QImage& sample, QWidget* parent)
-        : QWidget(parent), color_(color) {
-        auto* layout=new QVBoxLayout(this);
-        layout->setContentsMargins(0,0,0,0);
-        auto* group=settingsPanel(this);
-        auto* form=new QFormLayout(group);
-        const auto prefix=color?QStringLiteral("color"):QStringLiteral("gray");
-        gamma_=new QDoubleSpinBox(group);
-        gamma_->setRange(ToneSettings::minGamma/100.0,ToneSettings::maxGamma/100.0);
-        gamma_->setDecimals(2);
-        gamma_->setSingleStep(0.01);
-        gamma_->setValue(settings.gamma/100.0);
-        gamma_->setObjectName(prefix+"Gamma");
-        gamma_->setToolTip(tr("Adjust midtones; 1.00 leaves them unchanged."));
-        auto* gammaSlider=new QSlider(Qt::Horizontal,group);
-        gammaSlider->setRange(ToneSettings::minGamma,ToneSettings::maxGamma);
-        gammaSlider->setSingleStep(1);
-        gammaSlider->setValue(settings.gamma);
-        gammaSlider->setAccessibleName(tr("Gamma"));
-        connect(gammaSlider,&QSlider::valueChanged,gamma_,[this](int v){gamma_->setValue(v/100.0);});
-        connect(gamma_,qOverload<double>(&QDoubleSpinBox::valueChanged),gammaSlider,[gammaSlider](double v){gammaSlider->setValue(qRound(v*100));});
-        form->addRow(tr("Gamma"),controlRow(gammaSlider,gamma_,group));
-        auto addAdjustment=[&](const QString& label,const QString& name,int value,const QString& help){
-            auto* field=spin(-100,100,value,group);
-            field->setObjectName(prefix+name);
-            field->setToolTip(help);
-            auto* slider=new QSlider(Qt::Horizontal,group);
-            slider->setRange(-100,100);
-            slider->setValue(value);
-            slider->setAccessibleName(label);
-            connect(slider,&QSlider::valueChanged,field,&QSpinBox::setValue);
-            connect(field,qOverload<int>(&QSpinBox::valueChanged),slider,&QSlider::setValue);
-            connect(field,qOverload<int>(&QSpinBox::valueChanged),this,[this]{refresh();});
-            form->addRow(label,controlRow(slider,field,group));
-            return field;
-        };
-        brightness_=addAdjustment(tr("Brightness"),"Brightness",settings.brightness,tr("Lighten or darken the image by a percentage of the full tonal range."));
-        contrast_=addAdjustment(tr("Contrast"),"Contrast",settings.contrast,tr("Adjust contrast; -100 flattens tones, +100 applies a midpoint threshold before gamma."));
-        if(color) saturation_=addAdjustment(tr("Saturation"),"Saturation",settings.saturation,tr("Adjust color intensity; -100 removes all color."));
-        // Keep the slider endpoints aligned even when decimal and integer
-        // spin boxes have different natural widths.
-        const std::array<QAbstractSpinBox*,4> fields{gamma_,brightness_,contrast_,saturation_};
-        int fieldWidth=0;
-        for(auto* field:fields) if(field) {
-            field->ensurePolished();
-            fieldWidth=std::max(fieldWidth,field->sizeHint().width());
-        }
-        for(auto* field:fields) if(field) field->setFixedWidth(fieldWidth);
-        layout->addWidget(group);
-        if(!sample.isNull()) {
-            source_=sample.convertToFormat(QImage::Format_RGB888);
-            if(!color) {
-                QImage gray(source_.size(),QImage::Format_Grayscale8);
-                if(!gray.isNull()) {
-                    // The scanner's grayscale acquisition uses its green channel.
-                    for(int y=0;y<gray.height();++y) {
-                        const auto* src=source_.constScanLine(y);
-                        auto* dst=gray.scanLine(y);
-                        for(int x=0;x<gray.width();++x) dst[x]=src[3*x+1];
-                    }
-                }
-                source_=std::move(gray);
-            }
-        }
-        auto* comparison=settingsPanel(this);
-        auto* compareLayout=new QVBoxLayout(comparison);
-        if(source_.isNull()) {
-            auto* hint=new QLabel(tr("Acquire a platen preview to see the effect of these adjustments."),comparison);
-            hint->setWordWrap(true);
-            compareLayout->addWidget(hint);
-        } else {
-            auto* views=new QHBoxLayout;
-            auto addView=[&](const QString& title,const QString& name){
-                auto* column=new QVBoxLayout;
-                auto* heading=new QLabel(title,comparison);
-                heading->setAlignment(Qt::AlignCenter);
-                column->addWidget(heading);
-                auto* image=new QLabel(comparison);
-                image->setObjectName(prefix+name);
-                image->setAlignment(Qt::AlignCenter);
-                column->addWidget(image,1);
-                views->addLayout(column,1);
-                return image;
-            };
-            auto* original=addView(tr("Original"),"ToneOriginal");
-            corrected_=addView(tr("Adjusted"),"ToneAdjusted");
-            original->setPixmap(QPixmap::fromImage(source_));
-            compareLayout->addLayout(views);
-        }
-        // Let the comparison fill the page down to the category list.
-        layout->addWidget(comparison,1);
-        connect(gamma_,qOverload<double>(&QDoubleSpinBox::valueChanged),this,[this]{refresh();});
-        refresh();
-    }
-    ToneSettings values() const {
-        return {qRound(gamma_->value()*100),brightness_->value(),contrast_->value(),saturation_?saturation_->value():0};
-    }
-    void reset() {
-        const auto defaults=defaultToneSettings(color_);
-        gamma_->setValue(defaults.gamma/100.0);
-        brightness_->setValue(defaults.brightness);
-        contrast_->setValue(defaults.contrast);
-        if(saturation_) saturation_->setValue(defaults.saturation);
-    }
-private:
-    void refresh() {
-        if(!corrected_) return;
-        corrected_->setPixmap(QPixmap::fromImage(adjustedPreview(source_,values(),color_)));
-    }
-    bool color_;
-    QDoubleSpinBox* gamma_;
-    QSpinBox *brightness_, *contrast_, *saturation_=nullptr;
-    QImage source_;
-    QLabel* corrected_=nullptr;
-};
 
 QString modeText(Mode mode) {
     switch(mode) {
@@ -527,7 +321,7 @@ void MainWindow::buildUi() {
     folder_->setObjectName("outputFolder");
     auto* browse=new QPushButton(output);
     browse->setObjectName("chooseOutputFolder");
-    browse->setIcon(embeddedIcon(QStringLiteral("folder-open")));
+    browse->setIcon(embeddedToolbarIcon(QStringLiteral("folder-open")));
     browse->setIconSize(QSize(20,20));
     browse->setToolTip(tr("Choose output folder"));
     browse->setAccessibleName(tr("Choose output folder"));
@@ -557,7 +351,7 @@ void MainWindow::buildUi() {
     if(formats.contains("tiff") || formats.contains("tif")) format_->addItem("TIFF","tif");
     formatSettings_=new QPushButton(output);
     formatSettings_->setObjectName("formatSettings");
-    formatSettings_->setIcon(embeddedIcon("settings"));
+    formatSettings_->setIcon(embeddedToolbarIcon("settings"));
     formatSettings_->setIconSize(QSize(20,20));
     formatSettings_->setFixedSize(fieldHeight,fieldHeight);
     formatSettings_->setToolTip(tr("File format settings"));
@@ -664,7 +458,7 @@ void MainWindow::buildToolbar() {
     addToolBar(Qt::TopToolBarArea, toolbar);
 
     auto addAction = [toolbar](const QString& name, const char* iconName, const QString& text) {
-        auto* action = toolbar->addAction(embeddedIcon(QString::fromLatin1(iconName)), text);
+        auto* action = toolbar->addAction(embeddedToolbarIcon(QString::fromLatin1(iconName)), text);
         action->setObjectName(name);
         action->setToolTip(text);
         return action;
@@ -720,101 +514,11 @@ void MainWindow::showAbout() {
     if (modalOpen_ || closing_ || state_ != State::Ready) return;
     auto* dialog = new QDialog(this);
     beginDialog(dialog);
-    dialog->setObjectName("aboutDialog");
-    dialog->setWindowTitle(tr("About OpticBook 4800 Book Scan"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    auto* layout = new QVBoxLayout(dialog);
-    layout->setContentsMargins(20, 20, 20, 16);
-    layout->setSpacing(12);
-    auto* header = new QHBoxLayout;
-    auto* icon = new QLabel(dialog);
-    icon->setObjectName("aboutIcon");
-    icon->setPixmap(windowIcon().pixmap(QSize(80, 80), dialog->devicePixelRatioF()));
-    header->addWidget(icon);
-    auto* heading = new QVBoxLayout;
-    auto* name = new QLabel(tr("OpticBook 4800 Book Scan"), dialog);
-    auto font = name->font();
-    font.setBold(true);
-    font.setPointSizeF(font.pointSizeF() * 1.4);
-    name->setFont(font);
-    heading->addWidget(name);
-    auto* version = new QLabel(tr("Version %1").arg(QCoreApplication::applicationVersion()), dialog);
-    version->setObjectName("aboutVersion");
-    heading->addWidget(version);
-    auto* subtitle = new QLabel(tr("Free and open-source book scanning software for Linux."), dialog);
-    subtitle->setWordWrap(true);
-    heading->addWidget(subtitle);
-    header->addLayout(heading, 1);
-    layout->addLayout(header);
-
-    auto addSection = [&](const QString& title) {
-        auto* section = new QVBoxLayout;
-        section->setSpacing(4);
-        auto* headingLabel = new QLabel(title, dialog);
-        headingLabel->setObjectName("aboutSectionTitle");
-        auto headingFont = headingLabel->font();
-        headingFont.setWeight(QFont::DemiBold);
-        headingLabel->setFont(headingFont);
-        section->addWidget(headingLabel);
-        // Separate headings avoid the group-box title inset in the shared theme.
-        auto* group = new QGroupBox(dialog);
-        group->setObjectName("aboutSection");
-        auto* form = new QFormLayout(group);
-        form->setHorizontalSpacing(24);
-        form->setVerticalSpacing(6);
-        form->setLabelAlignment(Qt::AlignLeft);
-        section->addWidget(group);
-        layout->addLayout(section);
-        return form;
-    };
-    auto addLink = [&](QFormLayout* form, const QString& label, const QString& text, const QString& url) {
-        auto* link = new QLabel(QStringLiteral(R"(<a href="%1" style="color:#286b9f">%2</a>)").arg(url.toHtmlEscaped(), text.toHtmlEscaped()), dialog);
-        link->setTextFormat(Qt::RichText);
-        link->setTextInteractionFlags(Qt::TextBrowserInteraction);
-        link->setOpenExternalLinks(true);
-        link->setToolTip(url);
-        form->addRow(label, link);
-    };
-    const auto repository = QStringLiteral("https://github.com/egofree71/opticbook4800-book-scan");
-    auto* project = addSection(tr("Project"));
-    project->addRow(tr("Created by"), new QLabel(QStringLiteral("Philippe De Pol"), dialog));
-    addLink(project, tr("Source code"), tr("GitHub"), repository);
-    addLink(project, tr("License"), tr("GNU GPL v3.0 or later"), QStringLiteral("https://www.gnu.org/licenses/gpl-3.0.html"));
-    addLink(project, tr("Professional profile"), tr("LinkedIn"), QStringLiteral("https://www.linkedin.com/in/philippe-de-pol/"));
-    const auto contact = QStringLiteral("opticbook4800.linux@gmail.com");
-    addLink(project, tr("Contact"), contact, QStringLiteral("mailto:") + contact);
-    auto* technologies = addSection(tr("Technologies and related projects"));
-    addLink(technologies, tr("User interface"), tr("Qt 6"), QStringLiteral("https://www.qt.io/"));
-    addLink(technologies, tr("Scanner interface"), tr("SANE"), QStringLiteral("http://www.sane-project.org/"));
-    addLink(technologies, tr("Scanner driver"), tr("OpticBook 4800 SANE backend"), QStringLiteral("https://github.com/egofree71/opticbook4800-sane"));
-    // Both sections share a label column, sized from the actual translated text.
-    int labelWidth = 0;
-    for (auto* form : {project, technologies}) {
-        for (int row = 0; row < form->rowCount(); ++row) {
-            auto* label = form->itemAt(row, QFormLayout::LabelRole)->widget();
-            labelWidth = std::max(labelWidth, label->sizeHint().width());
-        }
-    }
-    for (auto* form : {project, technologies}) {
-        for (int row = 0; row < form->rowCount(); ++row)
-            form->itemAt(row, QFormLayout::LabelRole)->widget()->setMinimumWidth(labelWidth);
-    }
-    auto* copyright = new QLabel(tr("Copyright © 2026 Philippe De Pol"), dialog);
-    copyright->setObjectName("aboutCopyright");
-    layout->addWidget(copyright);
-    auto* disclaimer = new QLabel(tr("This is an independent project and is not affiliated with or endorsed by Plustek."), dialog);
-    disclaimer->setObjectName("aboutDisclaimer");
-    disclaimer->setWordWrap(true);
-    layout->addWidget(disclaimer);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    populateAboutDialog(dialog, windowIcon());
     connect(dialog, &QDialog::finished, this, [this]{
         endDialog();
         finishOrClose();
     });
-    const int width = std::max(520, dialog->minimumSizeHint().width());
-    dialog->resize(width, layout->totalHeightForWidth(width));
     dialog->open();
 }
 void MainWindow::compactInitialLayout() {
@@ -886,185 +590,33 @@ void MainWindow::showFormatSettings() {
     if(format!="jpg" && format!="tif") return;
     QDialog dialog(this);
     beginDialog(&dialog);
-    dialog.setObjectName("formatSettingsDialog");
-    dialog.setWindowTitle(format=="jpg"?tr("JPEG settings"):tr("TIFF settings"));
-    auto* layout=new QVBoxLayout(&dialog);
-    QSpinBox* quality=nullptr;
-    QCheckBox* compression=nullptr;
-    if(format=="jpg") {
-        auto* form=new QFormLayout;
-        layout->addLayout(form);
-        quality=spin(1,100,quality_,&dialog);
-        quality->setObjectName("preferenceQuality");
-        quality->setSuffix(" %");
-        quality->ensurePolished();
-        quality->setFixedWidth(quality->sizeHint().width());
-        auto* slider=new QSlider(Qt::Horizontal,&dialog);
-        slider->setObjectName("preferenceQualitySlider");
-        slider->setAccessibleName(tr("Quality"));
-        slider->setRange(1,100);
-        slider->setSingleStep(1);
-        slider->setValue(quality->value());
-        connect(slider,&QSlider::valueChanged,quality,&QSpinBox::setValue);
-        connect(quality,qOverload<int>(&QSpinBox::valueChanged),slider,&QSlider::setValue);
-        form->setHorizontalSpacing(16);
-        form->addRow(tr("Quality"),controlRow(slider,quality,&dialog));
-    } else {
-        compression=new QCheckBox(tr("LZW compression (lossless)"),&dialog);
-        compression->setObjectName("tiffCompression");
-        compression->setChecked(tiffCompression_==1);
-        layout->addWidget(compression);
-    }
-    auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);
-    buttons->button(QDialogButtonBox::Cancel)->setIcon(cancel_->icon());
-    layout->addWidget(buttons);
-    connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
-    connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-    dialog.setMinimumWidth(quality?420:310);
+    const FormatSettingsDialog content(dialog,format,{quality_,tiffCompression_},cancel_->icon());
     const bool accepted=dialog.exec()==QDialog::Accepted;
     endDialog();
     if(accepted) {
-        if(quality) quality_=quality->value();
-        if(compression) tiffCompression_=compression->isChecked()?1:0;
+        const auto values=content.values();
+        if(format=="jpg") quality_=values.quality;
+        else tiffCompression_=values.tiffCompression;
         remember();
     }
     finishOrClose();
 }
 void MainWindow::showPreferences() {
     if(modalOpen_ || closing_ || state_!=State::Ready) return;
-    // Stage edits locally so Cancel and Restore Defaults do not immediately
-    // mutate the session settings or trigger a scan.
+    // Interlock commands before building the modal content, and commit only
+    // once the dialog has released the interlock.
     QDialog dialog(this);
     beginDialog(&dialog);
-    dialog.setWindowTitle(tr("Settings"));
-    auto* layout=new QVBoxLayout(&dialog);
-    auto* content=new QHBoxLayout;
-    auto* categories=new QListWidget(&dialog);
-    categories->setObjectName("preferenceCategories");
-    categories->setIconSize(QSize(20,20));
-    categories->setAccessibleName(tr("Settings categories"));
-    categories->setSelectionMode(QAbstractItemView::SingleSelection);
-    categories->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    categories->setUniformItemSizes(true);
-    auto* pages=new QStackedWidget(&dialog);
-    pages->setObjectName("preferencePages");
-    content->addWidget(categories);
-    content->addWidget(pages,1);
-    layout->addLayout(content,1);
-
-    QImage sample;
-    if(platenDisplayed_ && !rawPreview_.isNull() && !bounds_.isEmpty()) {
-        const double sx=rawPreview_.width()/bounds_.width(), sy=rawPreview_.height()/bounds_.height();
-        const QRectF rect((crop_.left()-bounds_.left())*sx,(crop_.top()-bounds_.top())*sy,
-                          crop_.width()*sx,crop_.height()*sy);
-        sample=rawPreview_.copy(rect.toAlignedRect().intersected(rawPreview_.rect()))
-            .scaled(200,220,Qt::KeepAspectRatio,Qt::SmoothTransformation);
-    }
-    auto* colorPage=new TonePage(true,tones_[0],sample,pages);
-    auto* grayPage=new TonePage(false,tones_[1],sample,pages);
-    pages->addWidget(colorPage);
-    categories->addItem(new QListWidgetItem(embeddedIcon("scan-color"),tr("Color")));
-    pages->addWidget(grayPage);
-    categories->addItem(new QListWidgetItem(embeddedIcon("scan-grayscale"),tr("Grayscale")));
-
-    auto* binaryPage=new QWidget(pages);
-    auto* binaryLayout=new QVBoxLayout(binaryPage);
-    binaryLayout->setContentsMargins(0,0,0,0);
-    auto* scan=settingsPanel(binaryPage);
-    auto* scanForm=new QFormLayout(scan);
-    auto* methodRow=new QWidget(scan);
-    auto* methodLayout=new QVBoxLayout(methodRow);
-    methodLayout->setContentsMargins(0,0,0,0);
-    auto* automatic=new QRadioButton(tr("Automatic"),methodRow);
-    automatic->setObjectName("preferenceThresholdAutomatic");
-    auto* manual=new QRadioButton(tr("Manual"),methodRow);
-    manual->setObjectName("preferenceThresholdManual");
-    auto* methods=new QButtonGroup(methodRow);
-    methods->addButton(automatic);
-    methods->addButton(manual);
-    methodLayout->addWidget(automatic);
-    methodLayout->addWidget(manual);
     const bool adaptiveEditable=adaptiveSupported_;
-    automatic->setEnabled(adaptiveEditable);
-    if(adaptiveEditable && adaptiveThreshold_) automatic->setChecked(true);
-    else manual->setChecked(true);
-    scanForm->addRow(tr("Threshold mode"),methodRow);
-    scanForm->labelForField(methodRow)->setObjectName("preferenceThresholdModeLabel");
-    auto* threshold=spin(0,255,threshold_,scan);
-    threshold->setObjectName("preferenceThreshold");
-    auto* slider=new QSlider(Qt::Horizontal,scan);
-    slider->setObjectName("preferenceThresholdSlider");
-    slider->setAccessibleName(tr("Threshold"));
-    slider->setRange(0,255);
-    slider->setValue(threshold_);
-    connect(slider,&QSlider::valueChanged,threshold,&QSpinBox::setValue);
-    connect(threshold,qOverload<int>(&QSpinBox::valueChanged),slider,&QSlider::setValue);
-    auto* thresholdRow=controlRow(slider,threshold,scan);
-    scanForm->addRow(tr("Threshold"),thresholdRow);
-    auto updateThreshold=[=]{
-        const bool enabled=manual->isChecked();
-        thresholdRow->setEnabled(enabled);
-        scanForm->labelForField(thresholdRow)->setEnabled(enabled);
-    };
-    connect(manual,&QRadioButton::toggled,&dialog,updateThreshold);
-    updateThreshold();
-    if(!adaptiveEditable) {
-        auto* hint=new QLabel(tr("Automatic threshold requires a newer scanner driver."),scan);
-        hint->setWordWrap(true);
-        scanForm->addRow(hint);
-    }
-    binaryLayout->addWidget(scan);
-    binaryLayout->addStretch();
-    pages->addWidget(binaryPage);
-    categories->addItem(new QListWidgetItem(embeddedIcon("scan-black-white"),tr("Black and white")));
-
-    // Align all Settings form columns using the actual polished label sizes,
-    // not a fixed pixel width that could clip text at another font size.
-    const auto forms=pages->findChildren<QFormLayout*>();
-    int labelWidth=0;
-    for(auto* form:forms) {
-        form->setRowWrapPolicy(QFormLayout::DontWrapRows);
-        form->setHorizontalSpacing(16);
-        form->setLabelAlignment(Qt::AlignLeft);
-        for(int row=0;row<form->rowCount();++row) {
-            if(auto* item=form->itemAt(row,QFormLayout::LabelRole)) {
-                if(auto* label=qobject_cast<QLabel*>(item->widget())) {
-                    label->ensurePolished();
-                    labelWidth=std::max(labelWidth,label->sizeHint().width());
-                }
-            }
-        }
-    }
-    for(auto* form:forms) {
-        for(int row=0;row<form->rowCount();++row) {
-            if(auto* item=form->itemAt(row,QFormLayout::LabelRole)) {
-                if(auto* label=qobject_cast<QLabel*>(item->widget()))
-                    label->setMinimumWidth(labelWidth);
-            }
-        }
-    }
-    categories->setFixedWidth(std::max(160,categories->sizeHintForColumn(0)+24));
-    connect(categories,&QListWidget::currentRowChanged,pages,&QStackedWidget::setCurrentIndex);
-    categories->setCurrentRow(0);
-    dialog.resize(710,510);
-    auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel|QDialogButtonBox::RestoreDefaults,&dialog);
-    // Keep cancellation artwork consistent even if the platform hides dialog button icons.
-    buttons->button(QDialogButtonBox::Cancel)->setIcon(cancel_->icon());
-    layout->addWidget(buttons);
-    connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
-    connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-    connect(buttons->button(QDialogButtonBox::RestoreDefaults),&QPushButton::clicked,&dialog,[=]{
-        threshold->setValue(129);
-        if(adaptiveEditable) automatic->setChecked(true);
-        colorPage->reset();
-        grayPage->reset();
-    });
+    const SettingsDialog content(dialog,{tones_,threshold_,adaptiveThreshold_},
+        {platenDisplayed_?rawPreview_:QImage{},bounds_,crop_},adaptiveEditable,cancel_->icon());
     const bool accepted=dialog.exec()==QDialog::Accepted;
     endDialog();
     if(accepted) {
-        threshold_=threshold->value();
-        if(adaptiveEditable) adaptiveThreshold_=automatic->isChecked();
-        tones_={colorPage->values(),grayPage->values()};
+        const auto values=content.values();
+        threshold_=values.threshold;
+        if(adaptiveEditable) adaptiveThreshold_=values.adaptiveThreshold;
+        tones_=values.tones;
         if(platenDisplayed_ && !rawPreview_.isNull()) showPlaten();
         remember();
     }

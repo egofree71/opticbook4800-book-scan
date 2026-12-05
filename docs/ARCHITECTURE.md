@@ -45,16 +45,26 @@ all hardware operations and scanner recovery.
   owns one `LastPage` record; the GUI keeps display metadata and eligibility
   only. Output changes invalidate the worker target, never infer one from files.
 - `src/ui/Worker`: owns Scanner on a QThread; performs acquisition, rotation,
-  saving, manual rotation and deletion off the graphical thread. `MainWindow` serializes
-  work, coordinates user commands and physical buttons, and owns QSettings.
-  `ImageView` paints a QImage directly and maps the selection between
-  display coordinates and millimeters. At startup MainWindow supplies a
+  saving, manual rotation and deletion off the graphical thread.
+- `src/ui/MainWindow`: GUI-thread session controller. Serializes work, coordinates
+  user commands and physical buttons, owns QSettings and the operation state.
+  It creates and tracks each dialog, authorizes its opening, commits accepted
+  values and refreshes the main window. The dialog content components below do
+  not access its state, worker or persistent settings.
+- `src/ui/ImageView` paints a QImage directly and maps the selection between
+  display coordinates and millimeters. `LiveImage` builds the bounded
+  progressive snapshot and provides the shared corrected copy of a complete
+  preview. At startup MainWindow supplies a
   black synthetic QImage with the 100-dpi geometry to the same ImageView
   selection path; rawPreview_ remains null until a real scan, and
   platenDisplayed_ indicates either kind of platen. The window uses the platen portrait
   ratio for its initial viewport, and stores subsequent user geometry and
   splitter position. The two main forms share a font-dependent label width;
   layout version 3 widens the output panel and migrates the saved window once.
+- `src/ui/SettingsDialog` builds the content of the tracked QDialog from
+  a snapshot of tone/threshold settings, adaptive capability and the real
+  preview (if available), including physical crop/bounds. Its private
+  TonePage creates the bounded comparison views and edits only local values.
   The Settings dialog uses a QListWidget category selector and
   QStackedWidget pages, keeping all edits local until OK. Switching pages
   preserves pending edits; global Restore Defaults is also staged. A Settings
@@ -63,7 +73,13 @@ all hardware operations and scanner recovery.
   dialog after backend release. A recoverable
   failure, cancellation or detected scanner absence opens Settings without a sample (after acknowledgment
   of any error); shutdown takes precedence over the deferred dialog.
-  The fixed top `QToolBar` uses 40-logical-pixel icons and owns twelve primary `QAction` objects for zoom, manual
+- `src/ui/FormatSettingsDialog` stages the current encoder's JPEG quality or
+  TIFF compression in the caller's dialog; `src/ui/AboutDialog` populates the
+  project information, license, links and close button. Settings and Format
+  execute on the stack; About is parent-owned and opened asynchronously with
+  delete-on-close. MainWindow retains all interlock and completion handling.
+- The main window owns the fixed top `QToolBar` and right-hand command
+  controls. The toolbar uses 40-logical-pixel icons and owns twelve primary `QAction` objects for zoom, manual
   quarter-turns, preview acquisition, scan modes, deletion and preferences,
   plus the right-aligned About action. About is enabled in Ready regardless
   of scanner availability and uses the same modal interlock and deferred
@@ -75,12 +91,15 @@ all hardware operations and scanner recovery.
   and enables a window-local Esc shortcut only when the button is enabled.
   The compact directory chooser uses the
   same embedded SVG/PNG icon loader as the toolbar. The three mode labels share
-  the Scan resolution (dpi) group title. The application icon is embedded and
-  applied at startup by `Appearance`. No cached-view switches; the preview context menu offers full-area selection. `ActivitySpinner` is a 64-logical-pixel
+  the Scan resolution (dpi) group title. `Appearance` applies the embedded
+  theme and application icon at startup, registers the toolbar resources
+  and shares the SVG/PNG fallback and dialog slider/value controls.
+  No cached-view switches; the preview context menu offers full-area selection. `ActivitySpinner` is a 64-logical-pixel
   transparent child centered over the image, with 12 rounded segments and
   its own GUI-thread timer (83 ms interval, stopped while hidden). The timer
   requests only the small widget's repaint; it neither copies the image nor
-  schedules a worker operation. The footer shows the operation name and
+  schedules a worker operation. `FooterLabel` handles single-line elision,
+  hover text and unclipped descenders; MainWindow provides the operation name and
   received-row progress during acquisition.
   Operation errors use asynchronous modal dialogs.
 
@@ -125,10 +144,52 @@ modal; automatic terminal errors still require acknowledgment. A save failure
 always retains the pending page until retry or explicit discard.
 Forced termination (SIGKILL) and power loss cannot be intercepted.
 
-The controller has stopping, ready, scanning, returning, saving,
-save-failed, removing and rotating states. Stopping is terminal, not a
-reconnectable offline state. Ready permits offline editing, independently of
-scanner availability. No scan queue. Physical button sensors are
+### Operation state and command eligibility
+
+The eight exclusive states are owned by MainWindow on the GUI thread;
+`updateControls()` is the source of widget eligibility and operation entry
+points recheck their guards. The table lists session-changing commands, not
+every detail of the view. A dialog or a close request disables ordinary
+Ready commands even when the base state remains Ready.
+
+| State | Session-changing commands | Worker and transition |
+| --- | --- | --- |
+| Ready | Resolution/output/crop editing, folder/About and JPEG/TIFF settings for the selected format; scan, Preview and Image settings only when available; delete eligible page, rotate only if its page view is shown. | Idle presence/standby and eligible sensor polling; startup retries before the first opening. |
+| Scanning | Cancel/Esc once, until cancellation or close is requested. | Prepare destination, acquire and deliver progress. Complete preview or failure/cancel enters Returning; complete final frame enters Saving. |
+| Saving | None; no cancellation of publication. | Commit enters Returning; failure retains pending pixels in SaveFailed. |
+| SaveFailed | Retry the frozen acquisition or explicitly discard (after error dialog). No new scan or file command. | Retry enters Saving, discard enters Returning; presence-only idle polls may continue. |
+| Returning | None. | Query only scan-busy until false, then Ready; status-read failure enters Stopping. |
+| Removing | None. | Delete the eligible file, then Ready; update the view only on success. |
+| Rotating | None. | Replace the eligible file from cached pixels, then Ready; update the view only on success. |
+| Stopping | None. | Terminal opening/status failure; acknowledge and shut down; never reopen. |
+
+View navigation is separately derived from a cached page and interaction
+eligibility. It is suspended in Scanning, Saving and interrupted Returning;
+preview mode always fits and never permits zoom or pan. Crop editing and
+the full-area action require Ready without a modal/close interlock. The
+spinner covers active work and shutdown, but not the decision in SaveFailed.
+
+### Orthogonal flags and dialog lifecycle
+
+| Flags | Invariant |
+| --- | --- |
+| `sessionOpened_`, `scannerAvailable_` | First opening and current presence are distinct. Missing presence does not invalidate page/file commands. |
+| `modalOpen_`, `activeDialog_` | Set by beginDialog before populating the extracted content; QPointer tracks the real dialog. endDialog clears the interlock before applying accepted values or servicing close. |
+| `settingsAfterPreview_` | Request at most one automatic preview; once Ready and no error dialog remains, reserve the modal interlock with no dialog pointer, then open via a zero-delay queued callback. A close request wins. |
+| `closing_`, `explicitClose_`, `shutdownStarted_`, `shutdownComplete_` | Defer close during work; explicit exit rejects active dialogs and suppresses new non-save warnings. Only Ready/Stopping queues shutdown, exactly once; only worker completion permits the final close event. SaveFailed requires retry or discard. |
+| `previewRequest_`, `cancelRequested_`, `interruptedReturn_`, `returnError_` | Distinguish preview and final result; late cancellation discards pixels, repeats across sane_start and defers errors until backend release. Interrupted return locks navigation. |
+| `pollPending_`, `panelPollPending_`, `discardPanelResult_` | At most one queued open/idle/busy poll; distinguish sensor polling from presence. Mark overlapping sensor results obsolete when opening a dialog. |
+| `panelContinuityLost_`, `lastPanelPoll_` | Require the stale-event drain before listening again after a dialog; time the gap from completion of the last requested sensor poll. |
+| `lastPollError_`, `pollErrorShown_` | Log once per error episode and acknowledge separately; presence-only success cannot clear a sensor error. |
+| `lastPageEligible_`, `platenDisplayed_`, `page_`, `pending_`, `rawPreview_` | GUI eligibility, committed view and unsaved pixels are separate; worker owns the eligible path. Output-sequence changes invalidate eligibility, not necessarily the displayed page. |
+| `restoring_` | Suppress persistence and output invalidation while restoring the complete settings snapshot. |
+
+MainWindow creates dialogs with itself as parent. Settings, Format, folder
+selection and overwrite confirmation retain their synchronous `exec()`;
+About and operation warnings retain asynchronous `open()`. A queued Settings
+reservation is not itself a dialog; close during that reservation prevents
+its opening. The extracted components neither call these entry points nor
+apply edits. No scan queue. Physical button sensors are
 polled approximately every 220 ms while ready, with at most one queued poll.
 The backend owns its endpoint caching, stale-event draining and HOME return.
 The GUI suspends sensor polling while a dialog is active and discards any

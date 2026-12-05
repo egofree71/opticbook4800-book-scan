@@ -23,8 +23,10 @@ The CMake project and Qt settings identity are `OpticBook4800BookScan`; the
 organization remains `OpticBook4800`. The display name is
 `OpticBook 4800 Book Scan`. See the README for manual migration of pre-0.1.57
 settings and removal of old installed artifacts.
-CMake installs the launcher and both icon formats into the standard share
-subdirectories. Use `:/styles/` resource URLs rather than working-directory
+CMake installs the launcher and both icon formats into the standard data
+subdirectories through GNUInstallDirs (`CMAKE_INSTALL_BINDIR` and
+`CMAKE_INSTALL_DATADIR`, normally `bin` and `share`).
+Use `:/styles/` resource URLs rather than working-directory
 paths. Changes to the embedded theme require a rebuild. No external
 style library is used. Integer and decimal spin boxes share the
 QAbstractSpinBox stylesheet rules. Settings pages use titleless panels, with
@@ -32,6 +34,58 @@ the category list serving as the page heading. The Color and Grayscale
 comparison panels use the remaining page height instead of a trailing spacer.
 GUI smoke checks verify that their bottom edges align with the category list
 at the normal dialog size and after vertical resizing.
+
+As of 0.1.61, `SettingsDialog`, `FormatSettingsDialog` and `AboutDialog`
+own dialog content only; `MainWindow` retains dialog creation, modal
+interlocks and completion/commit. The caller's QDialog owns the widgets.
+TonePage is private to SettingsDialog; `FooterLabel` owns footer rendering.
+See [architecture](ARCHITECTURE.md#operation-state-and-command-eligibility)
+for operation and dialog invariants.
+
+## Installation layout checks
+
+Use separate temporary build directories to preserve the installation
+manifest of any existing real installation. This checks the ordinary
+default layout and custom relative install directories without installing
+into the host system:
+
+```sh
+check_build=$(mktemp -d)
+stage=$(mktemp -d)
+cmake -S . -B "$check_build/default" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
+cmake --build "$check_build/default"
+DESTDIR="$stage" cmake --install "$check_build/default"
+find "$stage/usr/local" -type f
+desktop-file-validate "$stage/usr/local/share/applications/opticbook4800-book-scan.desktop"
+"$stage/usr/local/bin/opticbook4800-book-scan" --version
+
+cmake -S . -B "$check_build/custom" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/opt/opticbook-check -DCMAKE_INSTALL_BINDIR=custom-bin -DCMAKE_INSTALL_DATADIR=custom-data
+cmake --build "$check_build/custom"
+DESTDIR="$stage" cmake --install "$check_build/custom"
+find "$stage/opt/opticbook-check" -type f
+desktop-file-validate "$stage/opt/opticbook-check/custom-data/applications/opticbook4800-book-scan.desktop"
+"$stage/opt/opticbook-check/custom-bin/opticbook4800-book-scan" --version
+```
+
+Both layouts must contain the executable, desktop file and the scalable SVG
+and 96x96 PNG icons with the same application ID. The desktop file uses a
+basename in Exec and Icon, so custom paths must be in PATH and the desktop
+data search path (normally XDG_DATA_DIRS). The embedded icon does not depend
+on installation. `desktop-file-validate` is an optional validation tool,
+not an application dependency.
+
+## Qt version compatibility
+
+The independent audit compiled and tested 0.1.58 with Qt 6.4.2. This cycle
+was built and tested with Qt 6.8.2; neither a Qt 6.2 nor a Qt 6.4 development
+environment was available. The minimum remains 6.4 until a real build
+and complete relevant test run with an older Qt version establishes
+compatibility. The extracted dialogs retain the existing Qt APIs.
+The API review found no clear Qt 6.2 blocker, but does not establish
+binary or graphical compatibility. In particular,
+[`QIcon::pixmap(size, devicePixelRatio)`](https://doc.qt.io/qt-6/qicon.html)
+exists since Qt 6.0 and has a documented scaling difference before 6.8.
+Repeat the dialog/footer high-DPI tests on the candidate Qt version.
 
 Project-owned C++ sources, tests and shell scripts carry SPDX copyright
 and GPL-3.0-or-later notices. CMake retains a license identifier; copyright

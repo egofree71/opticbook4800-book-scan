@@ -2,13 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /** @file
- * @brief Incremental, bounded-resolution display sampling, independent of SANE I/O.
+ * @brief Display-only preview correction and incremental, bounded-resolution sampling.
  */
 #include "LiveImage.h"
 #include "Tone.h"
 #include <algorithm>
 
 namespace book {
+QImage adjustedPreview(const QImage& source, ToneSettings settings, bool color) {
+    QImage adjusted=source.copy();
+    const ToneCurve curve(settings,color);
+    for(int y=0;y<adjusted.height();++y) curve.applyRow(adjusted.scanLine(y),adjusted.width());
+    return adjusted;
+}
 void LiveImage::append(const Frame& frame, int rows, const ToneCurve* colorCurve) {
     if (!initialized_) {
         initialized_=true;

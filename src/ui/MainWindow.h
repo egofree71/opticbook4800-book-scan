@@ -63,7 +63,7 @@ private:
     void compactInitialLayout();
     /// Require scanner availability; acquire a preview if needed before opening Settings.
     void requestPreferences();
-    /// Stage preferences in a modal dialog; apply only on acceptance.
+    /// Track the Settings dialog before constructing its content; apply only on acceptance.
     void showPreferences();
     /// Edit only the current file encoder settings, without acquiring a preview.
     void showFormatSettings();

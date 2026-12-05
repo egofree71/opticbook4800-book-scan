@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Current as of 5 December 2026 — version 0.1.60.** Read this first;
+**Current as of 5 December 2026 — version 0.1.61.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -18,7 +18,10 @@ live delivery. There is no requirement for a frontend-specific USB protocol.
 
 `Scanner` owns SANE, `Worker` performs blocking acquisitions and file work
 on a QThread, `Page` handles naming, rotation and publication, and
-`MainWindow` owns the GUI operation state and settings. `ImageView` holds the
+`MainWindow` owns the GUI operation state and settings. SettingsDialog,
+FormatSettingsDialog and AboutDialog supply graphical content inside
+caller-owned dialogs; FooterLabel handles footer rendering. The controller
+retains modal interlocks and applies only accepted settings. `ImageView` holds the
 current committed view and transient acquisition display; `LiveImage` builds
 bounded snapshots. MainWindow retains the original full-platen Color preview at 100 dpi
 while it is displayed, for shared tonal previews and refresh after Settings
@@ -221,6 +224,26 @@ until backend release. See the architecture document for thread contracts.
 
 ## Validation and evidence
 
+- 0.1.61: Post-audit maintainability/installation cycle (F-01, S-04).
+  Extracted Settings, encoder and About content and FooterLabel from
+  MainWindow, retaining the same QDialog ownership, exec/open modality,
+  interlocks, state machine and physical-button/presence polling. MainWindow.cpp
+  reduced from 1556 to 1108 lines; MainWindow.h remains 216 lines. Shared
+  widget/icon creation uses Appearance and the corrected preview copy is
+  shared through LiveImage. Installation destinations use GNUInstallDirs.
+  Minimum Qt 6.4 is unchanged: the independent 0.1.58 audit passed with
+  Qt 6.4.2, but no Qt 6.2 or Qt 6.4 development environment was available
+  for 0.1.61. Debian 13 / GCC 14.2 / Qt 6.8.2 / SANE 1.2.1: warning-free
+  direct compilation, all seven unit executables and all 52 individual
+  offline/simulation scenarios passed both Release and frontend ASan/UBSan.
+  Footer/encoder checks passed at Qt scales 1.5 and 2; the complete GUI
+  scenario and offline About check also passed at scale 1.5.
+  The unchanged 0.1.60 baseline also passed all 59 tests. Tests and driver
+  are unchanged. CMake/CTest still unavailable, so actual CMake build,
+  fixture orchestration and installation require local validation.
+  Manually staged default/custom artifact layouts and desktop-file-validate
+  passed. LeakSanitizer was blocked by ptrace restrictions. No physical test.
+
 - 0.1.60: Post-audit code/test consolidation (F-11, F-12, S-05), with no
   functional or ergonomic change. Removed unused ScanPreview and rotatePage;
   tests call the production rotation functions. The new isolated Scanner
@@ -239,7 +262,8 @@ until backend release. See the architecture document for thread contracts.
   nonzero; the preparation command reused the unchanged simulated library.
   The relative footer alignment also passed at Qt scale factors 1.5 and 2.
   CMake and CTest remained unavailable (not in the dependency archive);
-  configuration and fixture orchestration still require validation on Mint.
+  configuration and fixture orchestration were pending on delivery; the
+  owner subsequently validated and committed 0.1.60 on Mint.
   LeakSanitizer was blocked by ptrace restrictions. No driver changes or
   physical scanner tests.
 
