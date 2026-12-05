@@ -35,7 +35,7 @@ public:
         cancelPending();
     }
     Action next(Time now) {
-        if (!connection_) return Action::None;
+        if (!connection_ || armRefused_) return Action::None;
         if (pending_ != Action::None) {
             if (now < due_) return Action::None;
             const auto action = pending_;

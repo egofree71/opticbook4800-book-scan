@@ -18,6 +18,7 @@ int main() try {
     require(std::getenv("OPTICBOOK4800_SIM_STATE_DIR") != nullptr,"Simulation state directory required");
     Scanner scanner;
     scanner.open();
+    require(!scanner.lastCycleFailed(), "Unexpected failure before first cycle");
     require(scanner.connection()!=0,"Open attachment, including legacy backend fallback");
     const bool standbySupported=scanner.supportsStandby();
     if (const auto* expected=std::getenv("OPTICBOOK_TEST_STANDBY"))
@@ -78,6 +79,7 @@ int main() try {
     scanner.requestCancel();
     try { scanner.acquire(request); throw std::runtime_error("Cancellation ignored"); }
     catch(const ScanError& e) { require(e.status()==SANE_STATUS_CANCELLED,"Unexpected cancellation status"); }
+    require(!scanner.lastRequestStarted(), "Pre-start cancellation reported a new cycle");
     scanner.arm();
     scanner.acquire(request);
     std::cout << "Pre-start cancellation and retry: OK\n";
@@ -115,6 +117,7 @@ int main() try {
             }
         };
         waitIdle();
+        require(!scanner.lastCycleFailed(), "Unexpected cycle error after successful acquisitions");
         require(scanner.connection()!=0,"Rested attachment");
         scanner.setStandby(true);
         scanner.setStandby(true);

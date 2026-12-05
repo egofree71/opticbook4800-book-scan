@@ -54,6 +54,12 @@ int main() try {
     retry.observe(2,start+602s);
     require(retry.next(start+631s)==Action::None,"new connection cancels retry");
     require(retry.next(start+902s)==Action::Arm,"new connection deadline");
+    retry.rested(start+903s);
+    require(!retry.failed(false,start+903s) &&
+            retry.next(start+1204s)==Action::None && retry.closing()==Action::None,
+            "failed scanner cycle suppresses timed and close arm");
+    retry.rested(start+1205s);
+    require(retry.next(start+1505s)==Action::Arm,"successful cycle restores idle policy");
     std::cout << "Standby policy tests passed\n";
     return 0;
 } catch(const std::exception& e) {

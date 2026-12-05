@@ -36,6 +36,18 @@ bool Scanner::busy() const {
     check(sane_control_option(handle_, index, SANE_ACTION_GET_VALUE, &value, nullptr), "Read scanner activity");
     return value != SANE_FALSE;
 }
+bool Scanner::lastCycleFailed() const {
+    SANE_Int index;
+    const auto* d = findDescriptor("last-cycle-failed", index);
+    if (!d) return false;
+    if (d->type != SANE_TYPE_BOOL || d->size != sizeof(SANE_Word) ||
+        !SANE_OPTION_IS_ACTIVE(d->cap) || SANE_OPTION_IS_SETTABLE(d->cap) ||
+        !(d->cap & SANE_CAP_SOFT_DETECT))
+        throw std::runtime_error("Unexpected last-cycle-failed option");
+    SANE_Word value = SANE_FALSE;
+    check(sane_control_option(handle_, index, SANE_ACTION_GET_VALUE, &value, nullptr), "Read scanner cycle result");
+    return value != SANE_FALSE;
+}
 Scanner::~Scanner() { close(); }
 void Scanner::open() {
     close();
@@ -56,6 +68,7 @@ void Scanner::open() {
 }
 void Scanner::close() noexcept {
     std::lock_guard<std::mutex> lock(handleMutex_);
+    lastRequestStarted_ = false;
     if (handle_) { sane_close(handle_); handle_ = nullptr; }
     if (initialized_) { sane_exit(); initialized_ = false; }
 }
@@ -182,6 +195,7 @@ void Scanner::checkCancel() const {
     if (cancelled_.load()) throw ScanError("Scan cancelled", SANE_STATUS_CANCELLED);
 }
 Frame Scanner::acquire(const Request& request, const RowsReceived& rows) {
+    lastRequestStarted_ = false;
     checkCancel();
     const Area bounds = platen();
     const Area area = request.preview ? bounds : request.area;
@@ -227,6 +241,7 @@ Frame Scanner::acquire(const Request& request, const RowsReceived& rows) {
     acquiring_.store(true);
     checkCancel();
     check(sane_start(handle_), "Start scan");
+    lastRequestStarted_ = true;
     checkCancel();
     SANE_Parameters p{};
     check(sane_get_parameters(handle_, &p), "Read scan parameters");

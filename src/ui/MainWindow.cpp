@@ -161,7 +161,7 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
     });
     // Backend worker release is distinct from the acquisition result. Do
     // not resume commands on status-read failure; require a new session.
-    connect(worker_, &Worker::busyPolled, this, [this](bool busy, QString error) {
+    connect(worker_, &Worker::busyPolled, this, [this](bool busy, QString error, QString cycleWarning) {
         pollPending_ = false;
         if (state_ != State::Returning) return;
         if (busy && error.isEmpty()) return;
@@ -175,6 +175,7 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
         } else {
             state_ = State::Ready;
             if (!returnError_.isEmpty()) showError(returnError_);
+            else if (!cycleWarning.isEmpty()) showError(cycleWarning);
         }
         returnError_.clear();
         finishOrClose();
@@ -213,6 +214,7 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
     QMetaObject::invokeMethod(worker_,&Worker::openScanner,Qt::QueuedConnection);
 }
 MainWindow::~MainWindow() {
+    hide(); // Finish focus-out/editing signals while members are still alive.
     timer_.stop();
     thread_.quit();
     thread_.wait();

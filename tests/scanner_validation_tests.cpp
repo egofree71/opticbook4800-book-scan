@@ -61,6 +61,7 @@ struct Fixture {
     int initCalls = 0, openCalls = 0, closeCalls = 0, exitCalls = 0;
     int parameterCalls = 0, startCalls = 0, readCalls = 0, eofCalls = 0, cancelCalls = 0;
     size_t bytesRead = 0;
+    bool cycleOption = false, cycleFailed = false;
 
     void resetAcquisition(Plan next) {
         require(!active, "Previous acquisition still active");
@@ -86,7 +87,7 @@ SANE_Option_Descriptor option(const char* name, SANE_Value_Type type, int size, 
     return result;
 }
 constexpr int writable = SANE_CAP_SOFT_SELECT | SANE_CAP_SOFT_DETECT;
-const std::array<SANE_Option_Descriptor, 9> descriptors{
+const std::array<SANE_Option_Descriptor, 10> descriptors{
     option("scan-busy", SANE_TYPE_BOOL, sizeof(SANE_Word), SANE_CAP_SOFT_DETECT),
     option("mode", SANE_TYPE_STRING, 32, writable),
     option("resolution", SANE_TYPE_INT, sizeof(SANE_Word), writable),
@@ -95,7 +96,8 @@ const std::array<SANE_Option_Descriptor, 9> descriptors{
     option("tl-y", SANE_TYPE_FIXED, sizeof(SANE_Word), writable, &geometry),
     option("br-x", SANE_TYPE_FIXED, sizeof(SANE_Word), writable, &geometry),
     option("br-y", SANE_TYPE_FIXED, sizeof(SANE_Word), writable, &geometry),
-    option("threshold", SANE_TYPE_INT, sizeof(SANE_Word), writable)
+    option("threshold", SANE_TYPE_INT, sizeof(SANE_Word), writable),
+    option("last-cycle-failed", SANE_TYPE_BOOL, sizeof(SANE_Word), SANE_CAP_SOFT_DETECT)
 };
 
 bool validHandle(SANE_Handle handle) { return fixture.opened && handle == &fixture; }
@@ -137,6 +139,7 @@ void validAcquisition(Scanner& scanner, Mode mode = Mode::Color) {
     require(fixture.parameterCalls == 2 && fixture.startCalls == 1 &&
             fixture.bytesRead == plan.wire.size() && fixture.eofCalls == 1 && fixture.cancelCalls == 1 &&
             !scanner.busy(), "Successful acquisition did not reach EOF and cancel");
+    require(scanner.lastRequestStarted(), "Successful start not recorded");
 }
 
 void failedAcquisition(const char* name, Plan plan, const char* diagnostic,
@@ -167,6 +170,8 @@ void failedAcquisition(const char* name, Plan plan, const char* diagnostic,
         require(rejected && !result, "Invalid acquisition returned a frame");
         require(fixture.startCalls == starts && fixture.cancelCalls == cancels &&
                 rows == rowsExpected && !scanner.busy(), "Incorrect cleanup or completed rows");
+        require(scanner.lastRequestStarted() == (starts != 0 && fixture.plan.startStatus == SANE_STATUS_GOOD),
+                "Incorrect request start outcome");
         if (!fixture.plan.fault) require(fixture.readCalls == 0, "Read began before parameter validation");
         require(scanner.isOpen() && fixture.closeCalls == 0 && fixture.exitCalls == 0,
                 "Acquisition closed the reusable session");
@@ -232,6 +237,7 @@ void __wrap_sane_close(SANE_Handle handle) {
 }
 const SANE_Option_Descriptor* __wrap_sane_get_option_descriptor(SANE_Handle handle, SANE_Int index) {
     if (!validHandle(handle) || index < 1 || static_cast<size_t>(index) > descriptors.size()) return nullptr;
+    if (static_cast<size_t>(index) == descriptors.size() && !fixture.cycleOption) return nullptr;
     return &descriptors[static_cast<size_t>(index - 1)];
 }
 SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int index, SANE_Action action,
@@ -241,6 +247,10 @@ SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int index, SANE_
     if (info) *info = 0;
     if (std::strcmp(descriptor->name, "scan-busy") == 0 && action == SANE_ACTION_GET_VALUE) {
         *static_cast<SANE_Word*>(value) = fixture.active ? SANE_TRUE : SANE_FALSE;
+        return SANE_STATUS_GOOD;
+    }
+    if (std::strcmp(descriptor->name, "last-cycle-failed") == 0 && action == SANE_ACTION_GET_VALUE) {
+        *static_cast<SANE_Word*>(value) = fixture.cycleFailed ? SANE_TRUE : SANE_FALSE;
         return SANE_STATUS_GOOD;
     }
     if (action != SANE_ACTION_SET_VALUE || !SANE_OPTION_IS_SETTABLE(descriptor->cap)) return SANE_STATUS_INVAL;
@@ -297,6 +307,14 @@ int main() try {
     {
         Scanner scanner;
         scanner.open();
+        require(!scanner.lastCycleFailed(), "Legacy backend without cycle status");
+        fixture.cycleOption = true;
+        require(!scanner.lastCycleFailed(), "Initial cycle status");
+        fixture.cycleFailed = true;
+        require(scanner.lastCycleFailed(), "Failed cycle status hidden");
+        fixture.cycleFailed = false;
+        require(!scanner.lastCycleFailed(), "Successful cycle status");
+        fixture.cycleOption = false;
         for (auto mode : {Mode::Color, Mode::Gray, Mode::Binary}) validAcquisition(scanner, mode);
         scanner.close();
     }

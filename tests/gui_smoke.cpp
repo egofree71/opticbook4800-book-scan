@@ -437,11 +437,13 @@ int main(int argc,char** argv) try {
     failDisarm.store(args.contains("--standby-disarm-fault"));
     const bool offlineDialogClose=args.contains("--close-about") || args.contains("--close-jpeg") ||
         args.contains("--close-tiff") || args.contains("--close-folder");
-    missingBackend.store(args.contains("--startup-no-backend") || offlineDialogClose);
+    const bool destroyVisible = args.contains("--destroy-visible");
+    missingBackend.store(args.contains("--startup-no-backend") || offlineDialogClose || destroyVisible);
     deferOpeningFailure.store(args.contains("--startup-dialog-error"));
     failOpening.store(args.contains("--startup-open-error") || deferOpeningFailure);
     legacyColdArm.store(args.contains("--standby-legacy-cold"));
-    const book::StandbyTiming timing = (args.contains("--standby-lifecycle") || args.contains("--standby-legacy-cold")) ?
+    const book::StandbyTiming timing = (args.contains("--standby-lifecycle") ||
+        args.contains("--standby-legacy-cold") || args.contains("--late-cycle-error")) ?
         book::StandbyTiming{std::chrono::seconds(3),std::chrono::milliseconds(350)} :
         book::StandbyTiming{};
     book::MainWindow window(timing);
@@ -613,6 +615,24 @@ int main(int argc,char** argv) try {
         require(seen && !fallback && !window.isVisible() && exit.size()==1 &&
                 exit.at(0).at(0).toInt()==0,"Dialog termination required manual dismissal");
     };
+    if(destroyVisible) {
+        until([&]{return saneExits>=1 && prefix->isEnabled();},
+              "Missing-backend fixture did not settle");
+        // The offscreen platform has no window manager to activate the window.
+        // Establish actual focus before editing so destruction exercises focus-out.
+        QApplication::setActiveWindow(&window);
+        prefix->setFocus(Qt::OtherFocusReason);
+        until([&]{return prefix->hasFocus();}, "Visible destruction editor has no focus", 2000);
+        prefix->selectAll();
+        QTest::keyClicks(prefix, "edited");
+        require(window.isVisible() && exit.isEmpty() && scanStarts==0,
+                "Visible destruction window/session fixture");
+        require(prefix->hasFocus() && prefix->text()=="edited" && prefix->isModified(),
+                "Visible destruction editor fixture");
+        // No close(): the focused editor's synchronous focus-out during
+        // destruction must run while MainWindow's settings still exist.
+        return 0;
+    }
     if(offlineDialogClose) {
         until([&]{return saneExits>=1;},"Missing-backend fixture did not settle");
         if(args.contains("--close-about")) {
@@ -628,7 +648,13 @@ int main(int argc,char** argv) try {
             require(QSettings().value("folder").toString()==output,"Shutdown committed a folder edit");
         } else {
             const bool jpeg=args.contains("--close-jpeg");
-            format->setCurrentIndex(format->findData(jpeg?"jpg":"tif"));
+            const int encoder = format->findData(jpeg?"jpg":"tif");
+            if (!jpeg && encoder < 0) {
+                std::cout << "TIFF encoder unavailable; skipping TIFF dialog test\n";
+                return 77;
+            }
+            require(encoder >= 0, "Expected encoder available");
+            format->setCurrentIndex(encoder);
             terminateDialog([&]{widget<QPushButton>(window,"formatSettings")->click();},[&](QDialog* dialog){
                 require(dialog->objectName()=="formatSettingsDialog","Expected encoder settings");
                 if(jpeg) {
@@ -864,6 +890,25 @@ int main(int argc,char** argv) try {
                 qAbs(page.height()-edited.height()*300/25.4)<2,
                 "Direct scan did not use the restored crop");
         second.close(); until([&]{return !secondExit.isEmpty();},"Direct scan close failed");
+        return 0;
+    }
+    if(args.contains("--late-cycle-error")) {
+        const int arms = armAttempts.load();
+        color->click();
+        until([&]{return window.findChild<QMessageBox*>("operationError") != nullptr;},
+              "Late material error not reported");
+        auto* warning = window.findChild<QMessageBox*>("operationError");
+        require(warning->text().contains("Scanner cycle ended with an error") &&
+                warning->text().contains("scanner.log"), "Missing cycle error guidance");
+        require(QFile::exists(file(1)) && !QImage(file(1)).isNull() && next()==2,
+                "Late failure invalidated the saved page");
+        warning->accept();
+        until([&]{return color->isEnabled();}, "Return error did not settle");
+        QTest::qWait(3500);
+        require(armAttempts.load()==arms, "Standby armed after failed cycle");
+        window.close();
+        until([&]{return !exit.isEmpty();}, "Late cycle close failed");
+        require(armAttempts.load()==arms, "Closing armed after failed cycle");
         return 0;
     }
     if(args.contains("--standby-legacy-cold")) {

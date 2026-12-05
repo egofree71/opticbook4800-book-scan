@@ -8,7 +8,7 @@ script=$(realpath "$0")
 root=$(cd "$(dirname "$script")/.." && pwd)
 
 # The same manifest drives CTest registration, individual runs and full suites.
-offline_scenarios=(startup-no-backend close-about close-jpeg close-tiff close-folder restore-crop)
+offline_scenarios=(startup-no-backend close-about close-jpeg close-tiff close-folder restore-crop destroy-visible)
 simulation_scenarios=(
     startup-offline-close startup-wake standby-lifecycle cold-direct standby-disarm-fault
     standby-legacy-cold startup-open-error startup-dialog-error scanner gui
@@ -17,7 +17,7 @@ simulation_scenarios=(
     legacy-tone persisted-tone minimum-crop output-settings startup-signals destination-check frame-parameters literal-retry
     settings-preview-cancel settings-preview-fault settings-preview-close
     buttons cancel-inflight fault power close-scan close-save
-    progressive progressive-fault return-success progressive-quarter
+    progressive progressive-fault return-success late-cycle-error progressive-quarter
     close-settings close-overwrite dialog-poll-error dialog-buttons signal-1 signal-2 signal-15
 )
 
@@ -39,10 +39,10 @@ prepare() {
     [[ -n $1 ]] || { echo "Simulation driver path not configured"; return 77; }
     local lib driver
     lib=$(simulation_library "$1")
-    if [[ ! -f $lib ]]; then
-        driver=$(realpath -e "$1")
-        (cd "$driver" && ./tools/build_sane_backend.sh --simulation)
-    fi
+    # Build once per preparation, even if an older simulation library exists.
+    # An incremental source update must not silently exercise the old backend.
+    driver=$(realpath -e "$1")
+    (cd "$driver" && ./tools/build_sane_backend.sh --simulation)
     [[ -f $lib ]] || { echo "Simulation library missing: $lib" >&2; return 1; }
 }
 
@@ -117,6 +117,7 @@ run_scenario() {
         manual-preview-cancel|manual-preview-close|resume-session|startup-signals|destination-check|settings-preview-cancel|settings-preview-close|cancel-inflight|close-scan)
             export OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 ;;
         manual-preview-fault|fault) export OPTICBOOK4800_SIM_FAULT=main-disconnect:1 ;;
+        late-cycle-error) export OPTICBOOK4800_SIM_FAULT=return-fail:1 ;;
         progressive|progressive-fault|progressive-quarter|signal-*)
             export OPTICBOOK4800_SIM_PREFIX_GATE="$work/release"
             ;;

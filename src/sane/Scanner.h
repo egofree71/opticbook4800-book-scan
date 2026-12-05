@@ -79,6 +79,10 @@ public:
     /// An incompatible descriptor is an error; absence allows manual fallback.
     bool supportsAdaptiveThreshold() const;
     bool supportsStandby() const;
+    /// Optional read-only completed-worker outcome; false for legacy backends.
+    bool lastCycleFailed() const;
+    /// Whether the most recent acquire() obtained GOOD from sane_start().
+    bool lastRequestStarted() const noexcept { return lastRequestStarted_; }
     /// USB attachment identity; zero means absent. Older backend: 1 if present.
     unsigned connection() const;
     void setStandby(bool armed);
@@ -128,6 +132,7 @@ private:
     void setMode(Mode mode);
     void checkCancel() const;
     bool initialized_ = false;
+    bool lastRequestStarted_ = false; ///< Only accessed on the serialized owner thread.
     SANE_Handle handle_ = nullptr;
     std::mutex handleMutex_; // Protects handle lifetime against cancellation.
     std::atomic<bool> cancelled_{false};

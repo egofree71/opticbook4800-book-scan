@@ -140,8 +140,9 @@ bash tools/test_simulation.sh --run restore-crop "" build
 
 CTest registers each offline GUI and simulation scenario independently from
 the script's manifest. The simulation preparation fixture runs once for
-the selected tests, building the driver's `build/simulation` library with
-`--simulation` only if missing. Without a configured driver, simulation
+the selected tests, rebuilding the driver's `build/simulation` library with
+`--simulation` even if it already exists, so tests use the current checkout.
+Without a configured driver, simulation
 scenarios return skip status 77. Each scenario has a separate process,
 isolated `dll.conf`, XDG configuration/data/cache/state/runtime locations,
 temporary directory, driver journal/lock and test files; inherited simulation

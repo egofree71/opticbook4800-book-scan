@@ -79,8 +79,8 @@ signals:
     void waitingForScanner();
     /// Button and attachment availability encoded as ints; no event on error.
     void polled(int button, int availability, QString error, QString standbyNotice);
-    /// Software activity; ignore the boolean if error is nonempty.
-    void busyPolled(bool busy, QString error);
+    /// Software activity and optional completed-cycle warning, separate from poll failure.
+    void busyPolled(bool busy, QString error, QString cycleWarning);
     /// Final-scan path resolved before acquisition; not a filesystem reservation.
     void destinationPrepared(QString path);
     /// Immutable bounded display snapshot, oriented like the final page; percent is 0–99.
@@ -96,6 +96,8 @@ signals:
     /// New cached orientation on success; null image and error on failure.
     void rotated(QImage image, QString error);
 private:
+    /// Record the completed worker outcome and reset the idle policy.
+    void finishRest();
     /// Best-effort cancellation of a previous firmware countdown on attachment.
     void disarmOnAttachment();
     /// Sample complete rows and publish at most one snapshot every 100 ms.
@@ -106,6 +108,7 @@ private:
     QString standbyNotice_; ///< Nonmodal, retained until release or attachment change.
     bool standbySupported_ = false;
     bool awaitingRest_ = false;
+    bool cycleFailed_ = false;
     std::atomic<bool> progressPending_{false}; ///< At most one queued display snapshot.
     struct LastPage {
         QString path, format;

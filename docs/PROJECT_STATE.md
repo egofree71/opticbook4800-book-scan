@@ -1,6 +1,33 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Version 0.1.62 — preparation for publication; final physical qualification pending.**
+**Version 0.1.63 — preparation for publication; final physical qualification pending.**
+
+Version 0.1.63 consumes the optional backend `last-cycle-failed` outcome
+after worker release. It retains a valid complete/saved image, shows the
+existing I/O guidance if the cycle failed, and suppresses automatic and
+close arming until a new idle episode (scan or attachment). Old compatible
+backends retain their previous behavior. A normal cancellation does not
+trigger the new warning, and a request refused or cancelled before a
+successful start does not re-report an earlier outcome. Window destruction hides the window before its
+members are destroyed, so focus-out signals cannot access destroyed
+settings. The TIFF dialog test skips when the optional encoder is absent.
+
+**Offline verification of 0.1.63:** GCC 14.2 strict builds and direct tests
+of the Scanner adapter/defensive responses and standby policy pass.
+The SANE smoke test passes with both the original and publication-cleanup
+simulation libraries through a locally built SANE 1.4.0 loader. An injected
+return failure delivered the complete image and reported the new outcome on
+the updated backend; absence of the option on the earlier backend was
+compatible. The Qt GUI late-cycle-error and destroy-visible scenarios and TIFF skip are added but
+the full Qt build/CTest could not be executed in that environment.
+On Mint, the Qt build succeeded and 60 of 62 CTest entries passed, including
+TIFF. The two new scenarios failed: destroy-visible at its focus/edit fixture,
+and late-cycle-error without the expected warning. The simulation preparation
+had reused an existing library (potentially from the preceding backend).
+Preparation now rebuilds it each time, and the destruction fixture explicitly
+activates the window and waits for editor focus. These test-only changes still
+require a Mint rerun; the failure causes have not been confirmed dynamically.
+Run the full suite before final physical qualification.
 
 Read this file for the current project status. The [requirements](REQUIREMENTS.md)
 are the functional contract; [architecture](ARCHITECTURE.md) records ownership,
@@ -46,8 +73,8 @@ physical qualification of this version.
   or partial files, and constant descriptor/thread counts. In 650 randomized
   operations, 323 accepted cancellations published no page. TSan with
   uninstrumented Qt was inconclusive.
-- The consolidated suite has seven standalone tests and 52 named scenarios
-  (six offline and 46 with the real simulation backend), plus one preparation
+- The consolidated suite has seven standalone tests and 54 named scenarios
+  (seven offline and 47 with the real simulation backend), plus one preparation
   fixture. It covers 31 defensive SANE error cases, recovery on the same handle,
   publication and storage failures, persistence, modal interactions, progressive
   display, standby, button events, cancellation and closing. The 0.1.61 baseline

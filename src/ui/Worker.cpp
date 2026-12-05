@@ -37,18 +37,36 @@ QString scanError(const ScanError& error) {
     return message;
 }
 }
+void Worker::finishRest() {
+    if (!awaitingRest_) return;
+    // A cancelled/refused request before sane_start() succeeds has no new
+    // worker outcome. Do not repeat a previous cycle's warning or reset its
+    // standby refusal.
+    if (!scanner_.lastRequestStarted()) {
+        awaitingRest_ = false;
+        return;
+    }
+    cycleFailed_ = scanner_.lastCycleFailed();
+    const auto now = std::chrono::steady_clock::now();
+    standby_.rested(now);
+    standbyNotice_.clear();
+    if (cycleFailed_) {
+        standby_.failed(false, now);
+        standbyNotice_ = tr("Scanner cycle ended with an error. See scanner log.");
+    }
+    awaitingRest_ = false;
+}
 void Worker::pollBusy() {
     try {
         const bool busy = scanner_.busy();
-        if (!busy && awaitingRest_) {
-            standby_.rested(std::chrono::steady_clock::now());
-            standbyNotice_.clear();
-            awaitingRest_ = false;
-        }
-        emit busyPolled(busy, {});
+        if (!busy) finishRest();
+        const auto warning = !busy && cycleFailed_
+            ? scanError(ScanError(tr("Scanner cycle ended with an error").toStdString(), SANE_STATUS_IO_ERROR))
+            : QString();
+        emit busyPolled(busy, {}, warning);
     }
-    catch (const ScanError& e) { emit busyPolled(false, scanError(e)); }
-    catch (const std::exception& e) { emit busyPolled(false, QString::fromUtf8(e.what())); }
+    catch (const ScanError& e) { emit busyPolled(false, scanError(e), {}); }
+    catch (const std::exception& e) { emit busyPolled(false, QString::fromUtf8(e.what()), {}); }
 }
 void Worker::shutdown(bool safeToArm) {
     try {
@@ -98,9 +116,7 @@ void Worker::pollIdle(bool listen) {
                 emit polled(int(Button::None), int(Availability::Present), {}, standbyNotice_);
                 return;
             }
-            standby_.rested(now);
-            standbyNotice_.clear();
-            awaitingRest_ = false;
+            finishRest();
         }
         const bool changed = standby_.observe(scanner_.connection(), now);
         if (changed) {
@@ -143,6 +159,7 @@ void Worker::pollIdle(bool listen) {
     catch (const std::exception& e) { emit polled(int(Button::None), int(availability), QString::fromUtf8(e.what()), standbyNotice_); }
 }
 void Worker::scan(Request request, Rotation rotation, OutputSettings output, ToneSettings tone) {
+    cycleFailed_ = false;
     try {
         PageDestination destination{};
         // Resolve the number once before acquisition. Orientation parity and

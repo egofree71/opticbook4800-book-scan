@@ -157,7 +157,7 @@ Ready commands even when the base state remains Ready.
 | Scanning | Cancel/Esc once, until cancellation or close is requested. | Prepare destination, acquire and deliver progress. Complete preview or failure/cancel enters Returning; complete final frame enters Saving. |
 | Saving | None; no cancellation of publication. | Commit enters Returning; failure retains pending pixels in SaveFailed. |
 | SaveFailed | Retry the frozen acquisition or explicitly discard (after error dialog). No new scan or file command. | Retry enters Saving, discard enters Returning; presence-only idle polls may continue. |
-| Returning | None. | Query only scan-busy until false, then Ready; status-read failure enters Stopping. |
+| Returning | None. | Query scan-busy until false, then optional cycle outcome and Ready; status-read failure enters Stopping. |
 | Removing | None. | Delete the eligible file, then Ready; update the view only on success. |
 | Rotating | None. | Replace the eligible file from cached pixels, then Ready; update the view only on success. |
 | Stopping | None. | Terminal opening/status failure; acknowledge and shut down; never reopen. |
@@ -205,7 +205,8 @@ acknowledged errors remain suppressed until a successful sensor poll or a
 different error. Presence-only success cannot establish sensor recovery.
 After a cancelled or failed acquisition, a completed preview, successful save,
 or explicit discard after save failure, the GUI enters Returning, querying
-only `scan-busy` until false. The spinner remains visible throughout Scanning,
+only software status: `scan-busy` until false, then optional `last-cycle-failed`.
+The spinner remains visible throughout Scanning,
 Saving and Returning, independently of the first live snapshot or EOF. A
 successful return has no extra message: scan and file commands remain disabled,
 while the image is visible and view navigation is available. On save failure,
@@ -215,7 +216,11 @@ activity, not a direct HOME sensor reading. It then re-enables controls (or disp
 failure); status query failure closes the application after error acknowledgment
 rather than re-enabling commands or reconnecting. Recoverable acquisition
 errors retain the open session and preceding committed view. `scan-busy` is a software
-activity indicator, not a health check. No extra scan or USB poll is issued.
+activity indicator, not a health check. A failed completed cycle can be
+reported even after successful EOF and page publication, without invalidating
+the page; the idle policy does not arm after that error. Ordinary cancellation
+is not a failed cycle. Backends without the optional status retain the previous
+behavior. No extra scan or USB poll is issued.
 
 ### Standby and availability
 
