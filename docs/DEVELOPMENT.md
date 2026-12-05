@@ -55,6 +55,41 @@ online About check is included for the matching simulation backend.
 Version 0.1.55 passed the same offline build and test set, including the
 new heading/disclaimer and form column geometry checks.
 
+## Dialog lifecycle and panel polling — 0.1.56
+
+The targeted 0.1.55 About audit found a permissive polling assertion (D1)
+and missing standalone CTest coverage (T1). `gui_offline` runs the injected
+missing-backend scenario and modal close tests independently of the driver.
+The online About assertion waits for any outstanding poll, then verifies
+zero further sensor reads over multiple periods, including the continuity gap.
+
+The same close path now rejects all tracked dialogs (About, image settings,
+JPEG/TIFF, destination chooser, overwrite confirmation and operation errors).
+It does not approve staged changes, overwrite a file or abandon a pending
+unsaved page. Non-save errors arising during an explicit close are logged;
+automatic terminal errors still use the acknowledgment path.
+
+The matching 4 December `standby-cold-init` driver's `ButtonMonitor` only
+guarantees a drain after continuity loss (including a gap > 3000 ms). Short
+dialogs alone do not establish that condition. The frontend extends only the
+physical-sensor pause until 3100 ms after the last completed requested sensor
+poll, and ignores a result from a poll overlapping a dialog. This uses the
+existing driver drain and requires no driver modification. GUI commands and
+presence/standby polling remain unaffected; after a brief dialog, repeat a
+press if necessary. Separate acknowledgment tracking prevents a persistent
+polling error suppressed during a dialog from staying hidden or repeatedly
+opening an already acknowledged message.
+
+The simulation suite exercises a short modal interruption with two retained
+endpoint reports and a subsequent new press, persistent polling failure and
+recovery, signal-driven rejection of staged settings/overwrite confirmation,
+and close during a failed save followed by a successful retry.
+
+Validation: Release build on Debian 13 with Qt 6.8.2 and SANE 1.2.1;
+all eight CTest suites passed (86.90 s) with the matching 4 December
+simulation backend, including `gui_offline` and `simulation_integration`.
+No hardware or native Mint desktop checks were performed.
+
 ## Footer text and file sizes — 0.1.51
 
 The owner reported missing visible underscores in both scan progress and saved
@@ -310,7 +345,9 @@ cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure
 ```
 
-The default CTest suite is independent of scanner hardware. Display sampling
+The default CTest suite is independent of scanner hardware. `gui_offline`
+uses an isolated configuration and injects a missing backend before calling
+SANE's loader, so it runs even without a simulation driver. Display sampling
 tests exercise RGB, Gray and packed mono, bounded dimensions, immutable
 snapshots and all rotation policies against full-resolution output. It also covers
 frame conversion, rotation and metadata, last-page deletion, Unix permissions and format-specific lowest-free-number discovery across prefixes, extension aliases, case and widths, including multiple gaps, oversized suffixes and occupied non-file names, path validation, file encoding and no-replace publication,
@@ -321,6 +358,9 @@ file if encoding fails.
 For integration with the separately supplied **simulation** backend:
 
 ```sh
+cmake -S . -B build -DOPTICBOOK4800_SIMULATION_DRIVER=/path/to/opticbook4800-linux
+ctest --test-dir build --output-on-failure
+# Or run the integration suite alone:
 bash tools/test_simulation.sh /path/to/opticbook4800-linux build
 ```
 

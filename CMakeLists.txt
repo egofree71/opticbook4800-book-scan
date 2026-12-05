@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(OpticBook4800Scanner VERSION 0.1.55 LANGUAGES CXX)
+project(OpticBook4800Scanner VERSION 0.1.56 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -58,6 +58,8 @@ if(BUILD_TESTING)
     # GUI-only SANE call instrumentation and fault fixtures.
     target_link_options(gui_smoke PRIVATE -Wl,--wrap=sane_control_option -Wl,--wrap=sane_start
         -Wl,--wrap=sane_get_devices -Wl,--wrap=sane_open -Wl,--wrap=sane_exit)
+    add_test(NAME gui_offline COMMAND bash ${CMAKE_SOURCE_DIR}/tools/test_simulation.sh --offline ${CMAKE_BINARY_DIR})
+    set_tests_properties(gui_offline PROPERTIES TIMEOUT 60)
     set(OPTICBOOK4800_SIMULATION_DRIVER "" CACHE PATH "Path to the driver source for isolated integration tests")
     add_test(NAME simulation_integration COMMAND bash ${CMAKE_SOURCE_DIR}/tools/test_simulation.sh
         --ctest "${OPTICBOOK4800_SIMULATION_DRIVER}" ${CMAKE_BINARY_DIR})

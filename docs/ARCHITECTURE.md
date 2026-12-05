@@ -113,6 +113,13 @@ exit. Before Qt starts any
 threads, SIGINT, SIGTERM and SIGHUP are blocked and routed through a Linux
 `signalfd` and `QSocketNotifier` to the existing deferred close path. This
 keeps SANE cleanup on its owner thread and preserves the unsaved-page policy.
+`beginDialog`/`endDialog` retain the shared modal interlock and track a
+`QPointer<QDialog>` for explicit close. Rejecting a dialog runs its normal
+completion path; staged changes and overwrite consent are not committed.
+The queued Settings reservation has no dialog yet and observes the close flag.
+Non-save errors during explicit exit are logged instead of opening another
+modal; automatic terminal errors still require acknowledgment. A save failure
+always retains the pending page until retry or explicit discard.
 Forced termination (SIGKILL) and power loss cannot be intercepted.
 
 The controller has stopping, ready, scanning, returning, saving,
@@ -121,6 +128,18 @@ reconnectable offline state. Ready permits offline editing, independently of
 scanner availability. No scan queue. Physical button sensors are
 polled approximately every 220 ms while ready, with at most one queued poll.
 The backend owns its endpoint caching, stale-event draining and HOME return.
+The GUI suspends sensor polling while a dialog is active and discards any
+in-flight result that overlapped the dialog, even if it arrives after dismissal.
+On the current backend, a gap exceeding 3000 ms between successful sensor
+refreshes triggers a stale-event drain. After a short dialog, sensor polling
+therefore resumes no earlier than 3100 ms after completion of the last
+requested sensor poll (a conservative bound); ordinary GUI commands and
+presence/standby polling are not delayed. A press made before the drain may
+need to be repeated. No new backend option or hardware command is required.
+Polling-error logging and acknowledgment are tracked separately: a persistent
+error first encountered during a dialog can be shown later, but identical
+acknowledged errors remain suppressed until a successful sensor poll or a
+different error. Presence-only success cannot establish sensor recovery.
 After a cancelled or failed acquisition, a completed preview, successful save,
 or explicit discard after save failure, the GUI enters Returning, querying
 only `scan-busy` until false. The spinner remains visible throughout Scanning,

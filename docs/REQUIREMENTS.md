@@ -122,6 +122,8 @@ first-release requirements. Do not add a separate B&W brightness control.
   new acquisition; Cancel leaves committed adjustments unchanged. A saved page and its file must never be reprocessed; a successful automatic
   preview replaces the displayed page without changing the saved file.
   No acquisition or button-triggered action while the dialog is open.
+  Discard retained panel presses and results from in-flight polling that
+  overlaps any modal dialog before accepting new button-triggered actions.
 - Before each final acquisition, discover
   the lowest unoccupied positive number for the exact prefix and selected format
   across number widths and extension case. PNG, JPEG and TIFF have independent
@@ -170,14 +172,18 @@ first-release requirements. Do not add a separate B&W brightness control.
   throughout preparation, acquisition, saving, cancellation and backend
   release, as well as during other active operations. Stop it when idle or
   when waiting for a save retry/discard decision. Suspend view navigation during acquisition, saving and interrupted return.
-  Show a dismissible dialog for operation errors. Suppress repeated
-  identical polling errors until a successful poll or a different error.
+  Show a dismissible dialog for operation errors. Defer polling errors while
+  another dialog is active; report persistent errors when eligible. Suppress
+  repeated acknowledged polling errors until a successful sensor poll or a
+  different error. During explicit shutdown log non-save errors rather than
+  requiring another acknowledgment.
 - After any acquisition, disable scan and file commands and ignore physical
   buttons until the backend worker is no longer busy. A successful return
   needs no extra message besides the existing spinner. No cancellation popup, queued scan or
   fixed return delay.
 - Handle SIGINT, SIGTERM and SIGHUP through orderly cancellation and shutdown,
-  preserving the explicit save retry/discard policy.
+  rejecting active dialogs without committing staged edits or overwrite
+  approval, and preserving the explicit save retry/discard policy.
 - Store output, rotation, crop, acquisition settings and window geometry
   using QSettings. Start with PNG and 300 dpi per mode; derive the next number
   from the files rather than persisting a stale global counter.

@@ -137,7 +137,13 @@ driver has released its worker. The spinner disappears when the acquisition
 and any saving are finished and the driver has released its worker. Successful
 return leaves the finished image and its metadata visible without an extra message. Panel presses during that interval are
 ignored; cancellation itself is not an error. Ctrl+C, SIGTERM and SIGHUP
-request the same orderly close as the window close button. If the scanner is switched off during an open session, a scan
+request the same orderly close as the window close button. Open dialogs are
+rejected on exit; unaccepted edits and overwrite confirmations are discarded.
+A failed save still requires retry or explicit discard. Physical buttons are
+suspended during dialogs; after a brief dialog they may remain suspended for
+approximately three seconds to allow the backend to discard retained presses.
+The on-screen commands remain available after the dialog closes.
+If the scanner is switched off during an open session, a scan
 request racing disconnection reports an error; while absence is detected,
 scan and preview commands are disabled. Image/file operations remain available.
 After power-on, scanning can normally resume without restarting or acquiring
@@ -148,7 +154,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.55**. All three editable resolution lists offer
+The current version is **0.1.56**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.

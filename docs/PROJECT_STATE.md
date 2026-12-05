@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Current as of 5 December 2026 — version 0.1.55.** Read this first;
+**Current as of 5 December 2026 — version 0.1.56.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -197,9 +197,28 @@ until backend release. See the architecture document for thread contracts.
 - Scan/file actions and physical buttons remain disabled until `scan-busy`
   clears after acquisition, including success. No queued scan or voluntary
   cancellation dialog. Errors are reported. SIGINT/SIGTERM/SIGHUP use the
-  ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
+  ordinary orderly close path; active dialogs are rejected, staged edits
+  and overwrite approval are not committed, and the pending-page save policy
+  is preserved. New non-save errors during explicit shutdown are logged
+  without introducing a new acknowledgment barrier. Panel sensor polling
+  remains suspended during dialogs. A short dialog extends the interruption
+  until the driver's >3 s stale-event drain is guaranteed; GUI commands and
+  presence/standby checks are not delayed. In-flight panel results overlapping
+  a dialog are discarded. Persistent polling errors are reported when eligible,
+  once per episode, until a successful sensor poll or a different error.
+  SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.56: Resolved the About audit's D1/T1 test issues and generalized
+  dialog shutdown, retained-panel-event handling and polling-error reporting
+  (R1/R2/R4). Release build on Debian 13 / Qt 6.8.2 / SANE 1.2.1;
+  all eight CTest suites passed (86.90 s), including the complete isolated
+  simulation suite using the supplied 4 December `standby-cold-init` backend.
+  Offline GUI coverage is now a separate CTest entry. No driver source changes
+  or physical scanner tests. Native desktop dialog behavior and the short
+  post-dialog button-pause experience remain to be confirmed on Mint.
+  Publication URLs and the contact address still require owner confirmation.
 
 - 0.1.55: Declared GPL-3.0-or-later in the README and About, restored the
   official SANE HTTP link and aligned the section headings and disclaimer.

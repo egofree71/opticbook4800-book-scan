@@ -58,6 +58,8 @@ std::atomic<int> scanStarts{0}, discoveryCalls{0}, openAttempts{0}, saneExits{0}
 std::atomic<bool> missingBackend{false}, deferOpeningFailure{false},
     openingFailureWaiting{false}, releaseOpeningFailure{false};
 std::atomic<int> busyReads{0}, buttonReads{0}, previewRequests{0};
+std::atomic<bool> panelFault{false}, holdPanelFault{false}, panelFaultWaiting{false};
+std::atomic<int> panelFailures{0};
 std::atomic<int> adaptiveSets{0}, thresholdSets{0}, lastAdaptive{-1}, lastThreshold{-1};
 std::atomic<int> armAttempts{0}, disarmAttempts{0}, armSuccess{0}, coldArmFailures{0};
 std::atomic<int> busyArmRemaining{0}, standbyGets{0};
@@ -128,6 +130,17 @@ extern "C" SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int i
             return rc;
         }
     }
+    if(d && d->name && action==SANE_ACTION_GET_VALUE && std::strncmp(d->name,"button-",7)==0) {
+        ++buttonReads;
+        if(panelFault) {
+            panelFaultWaiting=true;
+            const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+            while(holdPanelFault && std::chrono::steady_clock::now()<deadline)
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            ++panelFailures;
+            return SANE_STATUS_IO_ERROR;
+        }
+    }
     const auto status = __real_sane_control_option(handle, index, action, value, info);
     if (status == SANE_STATUS_GOOD && action == SANE_ACTION_SET_VALUE && value && index > 0) {
         const auto* descriptor=sane_get_option_descriptor(handle,index);
@@ -147,8 +160,6 @@ extern "C" SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int i
             if (std::strcmp(descriptor->name, "scan-busy") == 0) {
                 if (holdBusy.load()) *static_cast<SANE_Word*>(value) = SANE_TRUE;
                 ++busyReads;
-            } else if (std::strncmp(descriptor->name, "button-", 7) == 0) {
-                ++buttonReads;
             }
         }
     }
@@ -299,7 +310,9 @@ int main(int argc,char** argv) try {
         return 0;
     }
     failDisarm.store(args.contains("--standby-disarm-fault"));
-    missingBackend.store(args.contains("--startup-no-backend"));
+    const bool offlineDialogClose=args.contains("--close-about") || args.contains("--close-jpeg") ||
+        args.contains("--close-tiff") || args.contains("--close-folder");
+    missingBackend.store(args.contains("--startup-no-backend") || offlineDialogClose);
     deferOpeningFailure.store(args.contains("--startup-dialog-error"));
     failOpening.store(args.contains("--startup-open-error") || deferOpeningFailure);
     legacyColdArm.store(args.contains("--standby-legacy-cold"));
@@ -358,7 +371,9 @@ int main(int argc,char** argv) try {
     auto* about=toolbarButton(window,"about");
     auto checkAbout=[&]{
         require(about->isEnabled(), "About unavailable in Ready");
-        const int starts=scanStarts.load(), reads=buttonReads.load();
+        const bool online=color->isEnabled();
+        if(online) until([&]{return buttonReads>0;},"Online About fixture did not poll buttons");
+        const int starts=scanStarts.load();
         about->click();
         auto* dialog=window.findChild<QDialog*>("aboutDialog");
         require(dialog && dialog->isVisible() && QApplication::activeModalWidget()==dialog &&
@@ -411,9 +426,14 @@ int main(int argc,char** argv) try {
                         "About column alignment");
             }
         }
+        // Allow the already queued poll to finish, then span several full
+        // polling periods. No further sensor read (even a failed one) is allowed.
         QTest::qWait(300);
-        // A previously queued poll may finish; no acquisition may be started.
-        require(scanStarts==starts && buttonReads<=reads+4, "About started an acquisition or continued polling");
+        const int reads=buttonReads.load();
+        // Online, also outlast the post-dialog continuity gap: it must not
+        // mask a regression in the modal interlock itself.
+        QTest::qWait(online?3500:700);
+        require(scanStarts==starts && buttonReads==reads, "About started an acquisition or continued polling");
         auto* buttons=dialog->findChild<QDialogButtonBox*>();
         require(buttons && buttons->button(QDialogButtonBox::Close), "Missing About Close button");
         buttons->button(QDialogButtonBox::Close)->click();
@@ -437,6 +457,69 @@ int main(int argc,char** argv) try {
         until([&]{return handled && color->isEnabled();},"Settings did not open or release controls");
     };
     auto file=[&](int n){return QDir(output).filePath(QString("scan_%1.png").arg(n,4,10,QChar('0')));};
+    auto terminateDialog=[&](const std::function<void()>& open,
+                             const std::function<void(QDialog*)>& edit,
+                             int signal) {
+        bool seen=false, fallback=false;
+        QTimer inspect, fallbackTimer;
+        fallbackTimer.setSingleShot(true);
+        QPointer<QDialog> target;
+        QObject::connect(&fallbackTimer,&QTimer::timeout,&window,[&]{
+            if(target && target->isVisible()) { fallback=true; target->reject(); }
+        });
+        inspect.setInterval(10);
+        QObject::connect(&inspect,&QTimer::timeout,&window,[&]{
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if(!dialog) return;
+            inspect.stop();
+            seen=true;
+            edit(dialog);
+            // Bound the synchronous exec() even if signal shutdown regresses.
+            target=dialog;
+            fallbackTimer.start(2000);
+            require(kill(getpid(),signal)==0,"Send dialog termination signal");
+        });
+        inspect.start();
+        open();
+        until([&]{return !exit.isEmpty();},"Termination during dialog did not finish");
+        require(seen && !fallback && !window.isVisible() && exit.size()==1 &&
+                exit.at(0).at(0).toInt()==0,"Dialog termination required manual dismissal");
+    };
+    if(offlineDialogClose) {
+        until([&]{return saneExits>=1;},"Missing-backend fixture did not settle");
+        if(args.contains("--close-about")) {
+            terminateDialog([&]{about->click();},[&](QDialog* dialog){
+                require(dialog->objectName()=="aboutDialog","Expected About");
+            },SIGTERM);
+        } else if(args.contains("--close-folder")) {
+            terminateDialog([&]{widget<QPushButton>(window,"chooseOutputFolder")->click();},[&](QDialog* dialog){
+                auto* chooser=qobject_cast<QFileDialog*>(dialog);
+                require(chooser && chooser->fileMode()==QFileDialog::Directory,"Expected folder chooser");
+                chooser->selectFile(dir.path());
+            },SIGHUP);
+            require(QSettings().value("folder").toString()==output,"Shutdown committed a folder edit");
+        } else {
+            const bool jpeg=args.contains("--close-jpeg");
+            format->setCurrentIndex(format->findData(jpeg?"jpg":"tif"));
+            terminateDialog([&]{widget<QPushButton>(window,"formatSettings")->click();},[&](QDialog* dialog){
+                require(dialog->objectName()=="formatSettingsDialog","Expected encoder settings");
+                if(jpeg) {
+                    auto* quality=dialog->findChild<QSpinBox*>("preferenceQuality");
+                    require(quality,"Missing JPEG quality");
+                    quality->setValue(73);
+                } else {
+                    auto* compression=dialog->findChild<QCheckBox*>("tiffCompression");
+                    require(compression,"Missing TIFF compression");
+                    compression->setChecked(false);
+                }
+            },SIGINT);
+            require(QSettings().value("quality").toInt()==95 &&
+                    QSettings().value("tiffCompression").toInt()==1,"Shutdown committed encoder edits");
+        }
+        require(scanStarts==0 && armAttempts==0 && discoveryCalls==0,"Offline dialog shutdown touched scanner");
+        std::cout<<"Offline dialog termination passed\n";
+        return 0;
+    }
     if(args.contains("--startup-dialog-error")) {
         until([&]{return saneExits>=1;},"Initial powered-off opening did not finish");
         require(!color->isEnabled() && !preferences->isEnabled(),"Offline acquisition enabled");
@@ -825,7 +908,88 @@ int main(int argc,char** argv) try {
     };
     requireZoomEnabled(false);
 
-    if (app.arguments().contains("--minimum-crop")) {
+    if(args.contains("--close-settings")) {
+        preview->click();
+        until([&]{return color->isEnabled();},"Settings preview failed");
+        const int gamma=QSettings().value("color/gamma",100).toInt();
+        terminateDialog([&]{preferences->click();},[&](QDialog* dialog){
+            require(dialog->windowTitle()=="Settings","Expected image settings");
+            auto* field=dialog->findChild<QDoubleSpinBox*>("colorGamma");
+            require(field,"Missing gamma field");
+            field->setValue(1.75);
+        },SIGTERM);
+        require(scanStarts==1 && QSettings().value("color/gamma").toInt()==gamma &&
+                QDir(output).entryList(QDir::Files).isEmpty(),"Shutdown committed image settings or started a scan");
+        return 0;
+    } else if(args.contains("--close-overwrite")) {
+        widget<QCheckBox>(window,"automaticNumbering")->setChecked(false);
+        prefix->setText("existing");
+        const auto path=QDir(output).filePath("existing.png");
+        QImage original(10,10,QImage::Format_RGB32);
+        original.fill(Qt::red);
+        require(original.save(path),"Existing file fixture");
+        terminateDialog([&]{color->click();},[&](QDialog* dialog){
+            require(dialog->objectName()=="confirmOverwrite","Expected overwrite confirmation");
+        },SIGTERM);
+        require(scanStarts==0 && QImage(path)==original,"Shutdown approved an overwrite");
+        return 0;
+    } else if(args.contains("--dialog-buttons")) {
+        // The real simulation endpoint returns the scripted presses on its
+        // next reads, modelling reports retained while no client listens.
+        until([&]{return buttonReads>=4;},"Initial button poll missing");
+        about->click();
+        auto* dialog=window.findChild<QDialog*>("aboutDialog");
+        require(dialog && dialog->isVisible(),"About not visible");
+        QTest::qWait(50);
+        dialog->reject();
+        until([&]{return buttonReads>=8;},"Button polling did not resume");
+        require(scanStarts==0 && next()==1,"A retained press started a scan after a short dialog");
+        QFile log(qEnvironmentVariable("OPTICBOOK4800_SIM_BUTTON_LOG"));
+        require(log.open(QIODevice::ReadOnly),"Button endpoint log missing");
+        const auto reads=log.readAll();
+        require(reads.contains("2 color\n") && reads.contains("3 delete\n") && reads.contains("4 none\n"),
+                "The driver did not drain both retained events");
+        until([&]{return next()==2 && color->isEnabled();},"New physical press after drain was not handled");
+        require(scanStarts==1 && QFile::exists(file(1)),"Unexpected acquisition after resuming buttons");
+        window.close();
+        until([&]{return !exit.isEmpty();},"Dialog button test did not shut down");
+        require(exit.size()==1 && exit.at(0).at(0).toInt()==0 && !window.isVisible(),"Dialog button shutdown failed");
+        std::cout<<"Short dialog retained button drain and new press passed\n";
+        return 0;
+    } else if(args.contains("--dialog-poll-error")) {
+        holdPanelFault=true;
+        panelFault=true;
+        until([&]{return panelFaultWaiting.load();},"Panel error fixture did not reach gate");
+        about->click();
+        auto* dialog=window.findChild<QDialog*>("aboutDialog");
+        require(dialog && dialog->isVisible(),"About not visible");
+        holdPanelFault=false;
+        until([&]{return panelFailures>=1;},"Panel fault not delivered");
+        QTest::qWait(100);
+        require(!window.findChild<QMessageBox*>("operationError"),"Panel error interrupted About");
+        dialog->reject();
+        until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},
+              "Persistent polling error lost after About");
+        window.findChild<QMessageBox*>("operationError")->accept();
+        const int faults=panelFailures.load();
+        until([&]{return panelFailures>faults;},"Panel polling did not resume after error");
+        QTest::qWait(300);
+        require(!window.findChild<QMessageBox*>("operationError"),"Persistent panel error opened duplicate dialog");
+        panelFault=false;
+        const int reads=buttonReads.load();
+        until([&]{return buttonReads>=reads+8;},"Successful panel polling did not resume");
+        panelFault=true;
+        until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},
+              "New polling error after recovery was suppressed");
+        panelFault=false;
+        window.findChild<QMessageBox*>("operationError")->accept();
+        require(scanStarts==0 && next()==1,"Polling error started a scan");
+        window.close();
+        until([&]{return !exit.isEmpty();},"Dialog error test did not shut down");
+        require(exit.size()==1 && exit.at(0).at(0).toInt()==0 && !window.isVisible(),"Dialog error shutdown failed");
+        std::cout<<"Deferred polling error, deduplication and recovery passed\n";
+        return 0;
+    } else if (app.arguments().contains("--minimum-crop")) {
         const auto restored=selectedCrop();
         require(qAbs(restored.width()-12.7)<1e-8 && qAbs(restored.height()-12.7)<1e-8,
                 "Legacy small crop did not grow to the minimum");
@@ -1142,7 +1306,6 @@ int main(int argc,char** argv) try {
                     "Failed preview reset crop or lost previous page");
         } else {
             window.close();
-            message->accept();
             until([&]{return !window.isVisible() && !exit.isEmpty();}, "Close request lost while dialog open");
             require(exit.size()==1 && exit.at(0).at(0).toInt()==0, "Normal shutdown exit code");
             std::cout << "Fault guidance and close during modal passed\n";
@@ -1726,6 +1889,11 @@ int main(int argc,char** argv) try {
         require(QDir().rmdir(failure),"Cannot remove fixture directory");
         until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Save failure did not show error dialog");
         require(!cancel->isVisible() && !cancel->isEnabled() && spinnerIdle() && retry->isVisible(),"Save error did not retain page or hide progress/cancel");
+        window.close();
+        until([&]{auto* warning=window.findChild<QMessageBox*>("operationError");
+                  return warning && warning->text().contains("Retry or discard");},
+              "Close during save error did not preserve the pending page");
+        require(window.isVisible() && exit.isEmpty() && retry->isVisible(),"Close abandoned an unsaved page");
         window.findChild<QMessageBox*>("operationError")->accept();
         require(next()==1 && !color->isEnabled(),"Save error advanced number or enabled scan");
         require(QDir().mkpath(failure),"Cannot repair failure fixture"); retry->click();

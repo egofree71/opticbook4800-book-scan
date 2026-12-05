@@ -317,6 +317,11 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
     // Recheck the state when consuming the result, not only when scheduling it.
     connect(worker_,&Worker::polled,this,[this](int button,int availability,QString error,QString standbyNotice){
         pollPending_=false;
+        const bool listened=panelPollPending_;
+        const bool discardEvent=discardPanelResult_;
+        if(listened) lastPanelPoll_.start();
+        panelPollPending_=false;
+        discardPanelResult_=false;
         const auto status=Worker::Availability(availability);
         scannerAvailable_=status==Worker::Availability::Present;
         QString message;
@@ -329,18 +334,26 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
         case Worker::Availability::Unknown:
             message=tr("Scanner status unavailable — check the connection."); break;
         }
-        if (!error.isEmpty() && error!=lastPollError_) {
-            lastPollError_=error;
-            qWarning() << error;
-            if (scannerAvailable_ && !closing_ && !modalOpen_ && state_==State::Ready) showError(error);
-        } else if (error.isEmpty()) lastPollError_.clear();
+        if (!error.isEmpty()) {
+            if(error!=lastPollError_) {
+                lastPollError_=error;
+                pollErrorShown_=false;
+                qWarning() << error;
+            }
+            if(!pollErrorShown_ && scannerAvailable_ && !closing_ && !modalOpen_ && state_==State::Ready) {
+                pollErrorShown_=true;
+                showError(error);
+            }
+        } else if(listened) {
+            // Presence-only checks do not establish recovery of the sensors.
+            lastPollError_.clear();
+            pollErrorShown_=false;
+        }
         scannerStatus_->setText(message);
         scannerStatus_->setVisible(!message.isEmpty());
         updateControls();
         if(state_!=State::Ready || closing_ || modalOpen_ || !scannerAvailable_) return;
-        if(!error.isEmpty()) {
-            return;
-        }
+        if(discardEvent || !error.isEmpty()) return;
         switch(Button(button)) {
         case Button::Color: startScan(Mode::Color); break;
         case Button::Gray: startScan(Mode::Gray); break;
@@ -702,9 +715,8 @@ void MainWindow::buildToolbar() {
 }
 void MainWindow::showAbout() {
     if (modalOpen_ || closing_ || state_ != State::Ready) return;
-    modalOpen_ = true;
-    updateControls();
     auto* dialog = new QDialog(this);
+    beginDialog(dialog);
     dialog->setObjectName("aboutDialog");
     dialog->setWindowTitle(tr("About OpticBook 4800 Book Scan"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -792,7 +804,7 @@ void MainWindow::showAbout() {
     layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
     connect(dialog, &QDialog::finished, this, [this]{
-        modalOpen_ = false;
+        endDialog();
         finishOrClose();
     });
     const int width = std::max(520, dialog->minimumSizeHint().width());
@@ -862,9 +874,8 @@ void MainWindow::showFormatSettings() {
     if(modalOpen_ || closing_ || state_!=State::Ready) return;
     const auto format=format_->currentData().toString();
     if(format!="jpg" && format!="tif") return;
-    modalOpen_=true;
-    updateControls();
     QDialog dialog(this);
+    beginDialog(&dialog);
     dialog.setObjectName("formatSettingsDialog");
     dialog.setWindowTitle(format=="jpg"?tr("JPEG settings"):tr("TIFF settings"));
     auto* layout=new QVBoxLayout(&dialog);
@@ -901,7 +912,7 @@ void MainWindow::showFormatSettings() {
     connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     dialog.setMinimumWidth(quality?420:310);
     const bool accepted=dialog.exec()==QDialog::Accepted;
-    modalOpen_=false;
+    endDialog();
     if(accepted) {
         if(quality) quality_=quality->value();
         if(compression) tiffCompression_=compression->isChecked()?1:0;
@@ -911,11 +922,10 @@ void MainWindow::showFormatSettings() {
 }
 void MainWindow::showPreferences() {
     if(modalOpen_ || closing_ || state_!=State::Ready) return;
-    modalOpen_=true;
-    updateControls();
     // Stage edits locally so Cancel and Restore Defaults do not immediately
     // mutate the session settings or trigger a scan.
     QDialog dialog(this);
+    beginDialog(&dialog);
     dialog.setWindowTitle(tr("Settings"));
     auto* layout=new QVBoxLayout(&dialog);
     auto* content=new QHBoxLayout;
@@ -1040,7 +1050,7 @@ void MainWindow::showPreferences() {
         grayPage->reset();
     });
     const bool accepted=dialog.exec()==QDialog::Accepted;
-    modalOpen_=false;
+    endDialog();
     if(accepted) {
         threshold_=threshold->value();
         if(adaptiveEditable) adaptiveThreshold_=automatic->isChecked();
@@ -1211,25 +1221,46 @@ void MainWindow::activity(QString text) {
     info_->setText(activityText_);
 }
 void MainWindow::showError(const QString& text) {
+    // An explicit exit must not create another acknowledgment barrier.
+    // A failed save is the exception: the user still owns an unsaved page.
+    if(explicitClose_ && state_!=State::SaveFailed) {
+        qWarning() << text;
+        return;
+    }
     if (modalOpen_) return;
-    modalOpen_=true;
     auto* message=new QMessageBox(QMessageBox::Warning,tr("OpticBook 4800 Book Scan"),text,QMessageBox::Ok,this);
+    beginDialog(message);
     message->setObjectName("operationError");
     message->setTextFormat(Qt::PlainText);
     message->setAttribute(Qt::WA_DeleteOnClose);
     connect(message,&QDialog::finished,this,[this]{
-        modalOpen_=false;
+        endDialog();
         finishOrClose();
     });
     message->open();
-    updateControls();
 }
 void MainWindow::chooseFolder() {
-    modalOpen_=true;
-    const auto path=QFileDialog::getExistingDirectory(this,tr("Destination folder"),folder_->text());
-    modalOpen_=false;
-    if(!path.isEmpty()) folder_->setText(path);
+    if(modalOpen_ || closing_ || state_!=State::Ready) return;
+    QFileDialog dialog(this,tr("Destination folder"),folder_->text());
+    dialog.setFileMode(QFileDialog::Directory);
+    dialog.setOption(QFileDialog::ShowDirsOnly);
+    beginDialog(&dialog);
+    const bool accepted=dialog.exec()==QDialog::Accepted;
+    endDialog();
+    if(accepted && !dialog.selectedFiles().isEmpty())
+        folder_->setText(dialog.selectedFiles().first());
     finishOrClose();
+}
+void MainWindow::beginDialog(QDialog* dialog) {
+    modalOpen_=true;
+    activeDialog_=dialog;
+    panelContinuityLost_=true;
+    if(panelPollPending_) discardPanelResult_=true;
+    updateControls();
+}
+void MainWindow::endDialog() {
+    activeDialog_.clear();
+    modalOpen_=false;
 }
 void MainWindow::tick() {
     if(!sessionOpened_) {
@@ -1259,7 +1290,15 @@ void MainWindow::tick() {
     // Bound queued polls to one even if the worker or GUI is temporarily slow.
     if((state_!=State::Ready && state_!=State::SaveFailed) || pollPending_ || closing_) return;
     pollPending_=true;
-    const bool listen=state_==State::Ready && !modalOpen_;
+    // The driver drains retained endpoint events after a gap > 3000 ms.
+    // For a short dialog, preserve that gap from the last completed sensor
+    // poll (including an in-flight one). Presence/standby checks continue.
+    constexpr qint64 panelDrainGapMs=3100;
+    const bool drainReady=!panelContinuityLost_ || !lastPanelPoll_.isValid() ||
+        lastPanelPoll_.elapsed()>=panelDrainGapMs;
+    const bool listen=state_==State::Ready && !modalOpen_ && drainReady;
+    panelPollPending_=listen;
+    if(listen) panelContinuityLost_=false;
     QMetaObject::invokeMethod(worker_,[w=worker_,listen]{w->pollIdle(listen);},Qt::QueuedConnection);
 }
 void MainWindow::startScan(Mode mode,bool preview) {
@@ -1291,8 +1330,6 @@ void MainWindow::startScan(Mode mode,bool preview) {
                     showError(tr("Destination is not a regular file."));
                     return;
                 }
-                modalOpen_=true;
-                updateControls();
                 QMessageBox confirm(QMessageBox::Question,tr("Replace file?"),
                     tr("The file already exists:\n%1\n\nReplace it with the new scan?").arg(path),
                     QMessageBox::Yes|QMessageBox::Cancel,this);
@@ -1300,8 +1337,9 @@ void MainWindow::startScan(Mode mode,bool preview) {
                 confirm.setTextFormat(Qt::PlainText);
                 confirm.setDefaultButton(QMessageBox::Cancel);
                 confirm.setEscapeButton(QMessageBox::Cancel);
+                beginDialog(&confirm);
                 pendingOverwrite_=confirm.exec()==QMessageBox::Yes;
-                modalOpen_=false;
+                endDialog();
                 finishOrClose();
                 if(!pendingOverwrite_ || closing_) return;
             }
@@ -1447,11 +1485,12 @@ void MainWindow::finishOrClose() {
         const auto error=openingError_;
         openingError_.clear();
         showError(error);
-        return;
+        if(modalOpen_) return;
     }
     settingsAfterPreview_=false;
     if(state_==State::SaveFailed) {
         closing_=false;
+        explicitClose_=false;
         updateControls();
         showError(tr("Saving failed. Retry or discard the unsaved page before closing."));
         return;
@@ -1480,6 +1519,10 @@ void MainWindow::closeEvent(QCloseEvent* e) {
     e->ignore();
     if(modalOpen_) {
         closing_=true;
+        explicitClose_=true;
+        // Reject staged edits and confirmations; their normal completion
+        // paths release the interlock. SaveFailed still protects the page.
+        if(activeDialog_) activeDialog_->reject();
         return;
     }
     if(state_==State::SaveFailed) {
@@ -1487,6 +1530,7 @@ void MainWindow::closeEvent(QCloseEvent* e) {
         return;
     }
     closing_=true;
+    explicitClose_=true;
     if(state_==State::Scanning) {
         cancelRequested_=true;
         worker_->cancel();

@@ -6,8 +6,9 @@
 #include <QTimer>
 #include <QSettings>
 #include <QElapsedTimer>
+#include <QPointer>
 #include <array>
-class QCheckBox; class QShortcut; class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
+class QDialog; class QCheckBox; class QShortcut; class QAction; class QSplitter; class QSpinBox; class QComboBox; class QLineEdit; class QPushButton; class QLabel; class QWidget;
 namespace book {
 class ActivitySpinner;
 /**
@@ -129,6 +130,10 @@ private:
     /// Open one asynchronous modal warning; ignore additional warnings while a dialog is open.
     void showError(const QString& text);
     void chooseFolder();
+    /// Interlock commands, invalidate in-flight panel events and track the dialog for shutdown.
+    void beginDialog(QDialog* dialog);
+    /// Release the dialog interlock before committing accepted edits or servicing shutdown.
+    void endDialog();
     /**
      * @brief Invalidate the eligible last-page target when the output sequence changes.
      * @param persist True to persist settings now; false to coalesce text edits.
@@ -154,8 +159,15 @@ private:
     QString previousInfo_; ///< Restore metadata if an operation is interrupted or fails.
     bool cancelRequested_=false; ///< Repeated until the acquisition result arrives.
     bool closing_=false; ///< Deferred close request; never abandons an unsaved page.
+    bool explicitClose_=false; ///< User or signal requested exit, rather than terminal error acknowledgment.
     bool modalOpen_=false; ///< Interlock for active dialogs and deferred Settings opening.
-    QString lastPollError_; ///< Suppress repeated identical polling errors until a successful poll.
+    QPointer<QDialog> activeDialog_; ///< Null during the queued Settings reservation.
+    bool panelPollPending_=false; ///< The outstanding idle poll includes panel sensors.
+    bool discardPanelResult_=false; ///< A dialog overlapped the outstanding sensor poll.
+    bool panelContinuityLost_=false; ///< Require the backend stale-event drain before listening again.
+    QElapsedTimer lastPanelPoll_; ///< Completion of the most recent requested sensor poll.
+    QString lastPollError_; ///< Most recent polling error, logged once per episode.
+    bool pollErrorShown_=false; ///< Acknowledgment was requested for this episode.
     bool restoring_=false, shutdownStarted_=false, shutdownComplete_=false;
     QRectF bounds_, crop_; ///< Physical platen and selection in millimeters.
     QImage page_, pending_; ///< Last saved page and unsaved acquisition; ImageView owns displayed pixels.
