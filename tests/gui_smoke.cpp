@@ -369,7 +369,10 @@ int main(int argc,char** argv) try {
         require(version && version->text()=="Version 9.8.7" && icon && !icon->pixmap().isNull(),
                 "About version or application icon");
         QStringList links;
+        bool preciseLicense = false;
         for (auto* label : dialog->findChildren<QLabel*>()) {
+            require(!label->text().contains("Designed for the Plustek"), "Redundant About description");
+            if (label->text().contains("GNU GPL v3.0 or later") && label->openExternalLinks()) preciseLicense = true;
             if (label->openExternalLinks()) {
                 require(label->text().contains(label->toolTip()), "About link target mismatch");
                 links << label->toolTip();
@@ -379,11 +382,35 @@ int main(int argc,char** argv) try {
             "https://github.com/egofree71/opticbook4800-book-scan",
             "https://www.gnu.org/licenses/gpl-3.0.html",
             "https://www.linkedin.com/in/philippe-de-pol/",
-            "https://github.com/egofree71/opticbook4800-book-scan/issues",
-            "mailto:opticbook4800@gmail.com",
-            "https://www.qt.io/", "https://www.sane-project.org/",
+            "mailto:opticbook4800.linux@gmail.com",
+            "https://www.qt.io/",
+            "http://www.sane-project.org/",
             "https://github.com/egofree71/opticbook4800-sane"};
-        require(links==expectedLinks, "Incorrect About links");
+        require(links==expectedLinks && preciseLicense, "Incorrect About links or license");
+        const auto groups = dialog->findChildren<QGroupBox*>();
+        require(groups.size()==2, "Unexpected About sections");
+        auto* projectForm = qobject_cast<QFormLayout*>(groups.at(0)->layout());
+        auto* technologyForm = qobject_cast<QFormLayout*>(groups.at(1)->layout());
+        require(projectForm && projectForm->rowCount()==5 && technologyForm &&
+                technologyForm->rowCount()==3, "Unexpected About rows");
+        const auto headings = dialog->findChildren<QLabel*>("aboutSectionTitle");
+        auto* disclaimer = dialog->findChild<QLabel*>("aboutDisclaimer");
+        require(headings.size()==2 && disclaimer && headings.at(0)->text()=="Project" &&
+                headings.at(1)->text()=="Technologies and related projects", "Missing About headings");
+        const auto left = [dialog](QWidget* widget){
+            return widget->mapTo(dialog, widget->contentsRect().topLeft()).x();
+        };
+        require(left(headings.at(0))==left(disclaimer) && left(headings.at(1))==left(disclaimer),
+                "About heading and disclaimer alignment");
+        const int labelLeft = left(projectForm->itemAt(0, QFormLayout::LabelRole)->widget());
+        const int valueLeft = left(projectForm->itemAt(0, QFormLayout::FieldRole)->widget());
+        for (auto* form : {projectForm, technologyForm}) {
+            for (int row=0; row<form->rowCount(); ++row) {
+                require(left(form->itemAt(row, QFormLayout::LabelRole)->widget())==labelLeft &&
+                        left(form->itemAt(row, QFormLayout::FieldRole)->widget())==valueLeft,
+                        "About column alignment");
+            }
+        }
         QTest::qWait(300);
         // A previously queued poll may finish; no acquisition may be started.
         require(scanStarts==starts && buttonReads<=reads+4, "About started an acquisition or continued polling");

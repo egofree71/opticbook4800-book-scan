@@ -731,17 +731,25 @@ void MainWindow::showAbout() {
     heading->addWidget(subtitle);
     header->addLayout(heading, 1);
     layout->addLayout(header);
-    auto* description = new QLabel(tr("Designed for the Plustek OpticBook 4800, with persistent scan area selection, automatic page numbering, alternating page rotation and support for the scanner's physical buttons."), dialog);
-    description->setWordWrap(true);
-    layout->addWidget(description);
 
     auto addSection = [&](const QString& title) {
-        auto* group = new QGroupBox(title, dialog);
+        auto* section = new QVBoxLayout;
+        section->setSpacing(4);
+        auto* headingLabel = new QLabel(title, dialog);
+        headingLabel->setObjectName("aboutSectionTitle");
+        auto headingFont = headingLabel->font();
+        headingFont.setWeight(QFont::DemiBold);
+        headingLabel->setFont(headingFont);
+        section->addWidget(headingLabel);
+        // Separate headings avoid the group-box title inset in the shared theme.
+        auto* group = new QGroupBox(dialog);
+        group->setObjectName("aboutSection");
         auto* form = new QFormLayout(group);
         form->setHorizontalSpacing(24);
         form->setVerticalSpacing(6);
         form->setLabelAlignment(Qt::AlignLeft);
-        layout->addWidget(group);
+        section->addWidget(group);
+        layout->addLayout(section);
         return form;
     };
     auto addLink = [&](QFormLayout* form, const QString& label, const QString& text, const QString& url) {
@@ -756,14 +764,13 @@ void MainWindow::showAbout() {
     auto* project = addSection(tr("Project"));
     project->addRow(tr("Created by"), new QLabel(QStringLiteral("Philippe De Pol"), dialog));
     addLink(project, tr("Source code"), tr("GitHub"), repository);
-    addLink(project, tr("License"), tr("GNU GPL v3"), QStringLiteral("https://www.gnu.org/licenses/gpl-3.0.html"));
+    addLink(project, tr("License"), tr("GNU GPL v3.0 or later"), QStringLiteral("https://www.gnu.org/licenses/gpl-3.0.html"));
     addLink(project, tr("Professional profile"), tr("LinkedIn"), QStringLiteral("https://www.linkedin.com/in/philippe-de-pol/"));
-    addLink(project, tr("Bug reports and feedback"), tr("GitHub Issues"), repository + QStringLiteral("/issues"));
-    const auto contact = QStringLiteral("opticbook4800@gmail.com");
+    const auto contact = QStringLiteral("opticbook4800.linux@gmail.com");
     addLink(project, tr("Contact"), contact, QStringLiteral("mailto:") + contact);
     auto* technologies = addSection(tr("Technologies and related projects"));
     addLink(technologies, tr("User interface"), tr("Qt 6"), QStringLiteral("https://www.qt.io/"));
-    addLink(technologies, tr("Scanner interface"), tr("SANE"), QStringLiteral("https://www.sane-project.org/"));
+    addLink(technologies, tr("Scanner interface"), tr("SANE"), QStringLiteral("http://www.sane-project.org/"));
     addLink(technologies, tr("Scanner driver"), tr("OpticBook 4800 SANE backend"), QStringLiteral("https://github.com/egofree71/opticbook4800-sane"));
     // Both sections share a label column, sized from the actual translated text.
     int labelWidth = 0;
@@ -778,6 +785,7 @@ void MainWindow::showAbout() {
             form->itemAt(row, QFormLayout::LabelRole)->widget()->setMinimumWidth(labelWidth);
     }
     auto* disclaimer = new QLabel(tr("This is an independent project and is not affiliated with or endorsed by Plustek."), dialog);
+    disclaimer->setObjectName("aboutDisclaimer");
     disclaimer->setWordWrap(true);
     layout->addWidget(disclaimer);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);

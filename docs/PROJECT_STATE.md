@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Current as of 5 December 2026 — version 0.1.53.** Read this first;
+**Current as of 5 December 2026 — version 0.1.55.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -79,7 +79,11 @@ until backend release. See the architecture document for thread contracts.
   modes; Delete; Image settings; About at the far right. About is available
   in Ready even offline, and uses the existing modal interlock to prevent scan
   commands and panel events. It shows the application icon, runtime version,
-  author, license, contact email and public project/technology links. The display name is
+  author, license, contact email and public project/technology links. The
+  license is GPL-3.0-or-later; the SANE link uses the official HTTP URL.
+  Section headings share the disclaimer’s left edge; both form columns are
+  aligned across sections. The header is limited to the short Linux subtitle.
+  The display name is
   OpticBook 4800 Book Scan; settings identity and launcher/executable IDs
   remain unchanged. The toolbar tooltips are “Preview” and
   “Image settings”; the Settings dialog title is unchanged. Preview and empty views disable all four zoom
@@ -197,11 +201,23 @@ until backend release. See the architecture document for thread contracts.
 
 ## Validation and evidence
 
-- 0.1.53: Added the dedicated Contact mailto link to About and its GUI
-  regression check. Address creation and availability remain to be confirmed
-  by the owner before publication. Build, six non-integration CTest suites
-  and missing-backend GUI smoke passed on Debian 13 / Qt 6.8.2. Full driver
-  integration and hardware tests were not repeated for this UI-only change.
+- 0.1.55: Declared GPL-3.0-or-later in the README and About, restored the
+  official SANE HTTP link and aligned the section headings and disclaimer.
+  Release build, all six non-integration CTest suites and the isolated
+  `--startup-no-backend` GUI scenario passed on Debian 13 / Qt 6.8.2 /
+  SANE 1.2.1. The GUI test verifies the license, links and alignment.
+  Full driver simulation and native Mint visual/physical validation were
+  not performed; no acquisition or file-operation logic changed.
+
+- 0.1.54: Simplified About by removing the feature description and separate
+  Issues link, retaining SANE as plain text and updating the dedicated Contact
+  mailto address to `opticbook4800.linux@gmail.com`. Address creation and
+  availability remain to be confirmed by the owner before publication.
+  The GUI regression checks the remaining links, plain SANE label and row counts.
+  Release build, six non-integration CTest suites and the injected missing-backend
+  GUI scenario passed on Debian 13 / Qt 6.8.2 / SANE 1.2.1. Full simulation
+  integration was skipped because the supplied driver is older than required;
+  no hardware test or native desktop visual check was performed.
 
 - 0.1.52: About dialog and user-visible application name only; no scanner or
   file-operation changes. Debian 13 / Qt 6.8.2 / SANE 1.2.1 build and all six

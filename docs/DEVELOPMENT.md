@@ -33,16 +33,27 @@ at the normal dialog size and after vertical resizing.
 The About dialog uses the inherited application icon and
 `QCoreApplication::applicationVersion()`. Its external links target the planned
 public application and driver repositories, not the private research repository.
-The Contact row uses a mailto link for the dedicated project email; GitHub
-Issues remains the public reporting channel.
+The Contact row uses a mailto link to `opticbook4800.linux@gmail.com`
+(address creation to be confirmed before publication). The dialog links to
+the application repository rather than a separate Issues URL. SANE links to
+its official HTTP site (`http://www.sane-project.org/`);
+HTTPS triggered a certificate warning on the owner’s browser. The license is
+explicitly GPL-3.0-or-later, as declared in the README. The header uses only
+the short Linux subtitle. Separate section headings align with the disclaimer
+without changing the shared group-box title style.
 The right-aligned action uses the existing modal interlock and deferred close
 path. GUI smoke verifies offline/online availability, version, icon, link targets,
-modal command interlocks and restoration after Close. On 5 December 2026,
-0.1.52 built on Debian 13 / Qt 6.8.2; all six non-integration CTest suites
+modal command interlocks and restoration after Close. The regression also
+checks the exact link targets, explicit license text,
+section row counts, heading/disclaimer and form column alignment, and rejects
+the removed feature description. On 5 December 2026,
+0.1.54 built on Debian 13 / Qt 6.8.2; all six non-integration CTest suites
 and the injected missing-backend GUI scenario passed. The full integration
 suite was skipped because the provided 29 November driver predates the
 required `scan-busy` capability and the December standby additions. The
 online About check is included for the matching simulation backend.
+Version 0.1.55 passed the same offline build and test set, including the
+new heading/disclaimer and form column geometry checks.
 
 ## Footer text and file sizes — 0.1.51
 
