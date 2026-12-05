@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Current as of 5 December 2026 — version 0.1.59.** Read this first;
+**Current as of 5 December 2026 — version 0.1.60.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -221,6 +221,28 @@ until backend release. See the architecture document for thread contracts.
 
 ## Validation and evidence
 
+- 0.1.60: Post-audit code/test consolidation (F-11, F-12, S-05), with no
+  functional or ergonomic change. Removed unused ScanPreview and rotatePage;
+  tests call the production rotation functions. The new isolated Scanner
+  validator covers 31 rejected acquisitions and successful RGB, gray and mono
+  streams, including cleanup and same-session recovery. One real simulation
+  GUI scenario also verifies that inconsistent post-start parameters cannot
+  publish or replace a page and that acquisition can resume. CTest registration
+  now uses individual names from the shell manifest and a single simulation
+  preparation fixture; each scenario has its own files, environment and timeout.
+  On Debian 13 / GCC 14.2 / Qt 6.8.2 / SANE 1.2.1, all seven unit executables
+  and all 52 individual scenarios (six offline, 46 simulation) passed in Release
+  and with frontend ASan/UBSan, using two concurrent script workers for the
+  scenarios. The original 0.1.59 baseline also passed its eight suite commands.
+  Compilation with `-Wall -Wextra -Wpedantic -Wshadow=local` was warning-free.
+  The direct runner continued after an intentional fixture failure and returned
+  nonzero; the preparation command reused the unchanged simulated library.
+  The relative footer alignment also passed at Qt scale factors 1.5 and 2.
+  CMake and CTest remained unavailable (not in the dependency archive);
+  configuration and fixture orchestration still require validation on Mint.
+  LeakSanitizer was blocked by ptrace restrictions. No driver changes or
+  physical scanner tests.
+
 - 0.1.59: Functional robustness corrections from the independent frontend
   audit (F-04, F-05, F-06, F-08, F-09 and F-10). On Debian 13 with GCC 14,
   Qt 6.8.2 and SANE 1.2.1, all targets compiled with the project's warning
@@ -235,7 +257,8 @@ until backend release. See the architecture document for thread contracts.
   Non-root permission tests, startup signals, maximum-length names, actual
   write and injected fsync failures, missing literal target/collision retry,
   crop repair, deferred close and already-absent deletion all passed.
-  No native desktop or physical scanner test was performed.
+  No native desktop or physical scanner test was performed during that
+  delivery; the owner subsequently validated and committed 0.1.59 on Mint.
 
 - 0.1.58: Added project copyright and SPDX headers to C++ sources, tests
   and shell scripts, centralized metadata for other project files in

@@ -31,8 +31,8 @@ int main() try {
         for (auto rotation:{Rotation::None,Rotation::Right,Rotation::Left,Rotation::Odd,Rotation::Even}) {
             for (int number:{1,2}) {
                 auto oriented=full;
-                rotatePage(oriented,rotation,number);
                 const int degrees=rotationDegrees(rotation,number);
+                rotateImage(oriented,degrees);
                 const auto display=preview.image().transformed(QTransform().rotate(degrees));
                 require(display.size()==oriented.size(),"Display orientation dimensions");
                 for (int y=0;y<display.height();++y) for(int x=0;x<display.width();++x)

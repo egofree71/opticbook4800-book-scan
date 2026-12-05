@@ -188,7 +188,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.59**. All three editable resolution lists offer
+The current version is **0.1.60**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.

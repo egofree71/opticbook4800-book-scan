@@ -17,6 +17,8 @@ ToneCurve::ToneCurve(ToneSettings s, bool color)
     identity_=s.gamma==100 && s.brightness==0 && s.contrast==0 && saturation_==0;
     // Match the reference adjustment scales and order, retaining fractional
     // contrast values until the final rounding to preserve tonal levels.
+    // The reference adds 0.5 before truncation toward zero, deliberately
+    // producing asymmetric offsets for negative and positive brightness.
     const int offset=static_cast<int>(s.brightness*255/100.0+0.5);
     const double gain=s.contrast==100 ? 0.0 : s.contrast>0
         ? 1.0/(1.0-s.contrast/100.0) : 1.0+s.contrast/100.0;

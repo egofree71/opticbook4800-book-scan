@@ -58,17 +58,17 @@ int main(int argc,char** argv) try {
         else image.setPixelColor(0,0,Qt::white);
         const auto first=image.pixel(0,0),last=image.pixel(4,2);
         require(first!=last,"Fixture is not asymmetric");
-        rotatePage(image,Rotation::Odd,2); require(image.pixel(0,0)==first,"Even page rotated");
-        rotatePage(image,Rotation::Odd,3); require(image.pixel(4,2)==first && image.pixel(0,0)==last,"Incorrect 180 degree rotation");
-        rotatePage(image,Rotation::Even,4); require(image.pixel(0,0)==first,"Even page not rotated");
-        rotatePage(image,Rotation::Right,1); require(image.size()==QSize(3,5),"90 degree dimensions");
+        rotateImage(image,rotationDegrees(Rotation::Odd,2)); require(image.pixel(0,0)==first,"Even page rotated");
+        rotateImage(image,rotationDegrees(Rotation::Odd,3)); require(image.pixel(4,2)==first && image.pixel(0,0)==last,"Incorrect 180 degree rotation");
+        rotateImage(image,rotationDegrees(Rotation::Even,4)); require(image.pixel(0,0)==first,"Even page not rotated");
+        rotateImage(image,rotationDegrees(Rotation::Right,1)); require(image.size()==QSize(3,5),"90 degree dimensions");
         require(image.pixel(2,0)==first,"90 degree orientation");
         require(qRound(image.dotsPerMeterX()*0.0254)==300,"DPI metadata lost");
         const auto landscape=image.copy();
-        rotatePage(image,Rotation::Odd,1);
+        rotateImage(image,rotationDegrees(Rotation::Odd,1));
         require(image==landscape.transformed(QTransform().rotate(180)),"180 degree rotation after landscape rotation");
-        rotatePage(image,Rotation::Odd,1);
-        rotatePage(image,Rotation::Left,1);
+        rotateImage(image,rotationDegrees(Rotation::Odd,1));
+        rotateImage(image,rotationDegrees(Rotation::Left,1));
         require(image.size()==QSize(5,3) && image.pixel(0,0)==first,"90 degree inverse");
     }
     QTemporaryDir dir; require(dir.isValid(),"Temporary directory");

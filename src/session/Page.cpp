@@ -48,9 +48,6 @@ int rotationDegrees(Rotation rotation, int number) {
     if (number > 0 && ((rotation == Rotation::Odd && number % 2) || (rotation == Rotation::Even && number % 2 == 0))) return 180;
     return 0;
 }
-void rotatePage(QImage& image, Rotation rotation, int number) {
-    rotateImage(image, rotationDegrees(rotation, number));
-}
 void rotateImage(QImage& image, int degrees) {
     if (degrees == 90 || degrees == -90) {
         const int dpm = image.dotsPerMeterX();

@@ -576,13 +576,13 @@ void MainWindow::buildUi() {
     // filename label, so toggling numbering cannot shift the output fields.
     prefixLabel_->setText(tr("File name"));
     int labelWidth=0;
-    for(auto* layout:{form,out}) {
-        layout->setRowWrapPolicy(QFormLayout::DontWrapRows);
-        layout->setLabelAlignment(Qt::AlignLeft);
-        layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-        layout->setHorizontalSpacing(6);
-        for(int row=0;row<layout->rowCount();++row) {
-            if(auto* item=layout->itemAt(row,QFormLayout::LabelRole)) {
+    for(auto* formLayout:{form,out}) {
+        formLayout->setRowWrapPolicy(QFormLayout::DontWrapRows);
+        formLayout->setLabelAlignment(Qt::AlignLeft);
+        formLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+        formLayout->setHorizontalSpacing(6);
+        for(int row=0;row<formLayout->rowCount();++row) {
+            if(auto* item=formLayout->itemAt(row,QFormLayout::LabelRole)) {
                 if(auto* label=qobject_cast<QLabel*>(item->widget())) {
                     label->ensurePolished();
                     labelWidth=std::max(labelWidth,label->sizeHint().width());
@@ -592,9 +592,9 @@ void MainWindow::buildUi() {
     }
     prefixLabel_->setText(tr("Prefix"));
     labelWidth=std::max(labelWidth,prefixLabel_->sizeHint().width());
-    for(auto* layout:{form,out}) {
-        for(int row=0;row<layout->rowCount();++row) {
-            if(auto* item=layout->itemAt(row,QFormLayout::LabelRole)) {
+    for(auto* formLayout:{form,out}) {
+        for(int row=0;row<formLayout->rowCount();++row) {
+            if(auto* item=formLayout->itemAt(row,QFormLayout::LabelRole)) {
                 if(auto* label=qobject_cast<QLabel*>(item->widget()))
                     label->setMinimumWidth(labelWidth);
             }

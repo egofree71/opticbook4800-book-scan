@@ -71,8 +71,9 @@ new heading/disclaimer and form column geometry checks.
 ## Dialog lifecycle and panel polling — 0.1.56
 
 The targeted 0.1.55 About audit found a permissive polling assertion (D1)
-and missing standalone CTest coverage (T1). `gui_offline` runs the injected
-missing-backend scenario and modal close tests independently of the driver.
+and missing standalone CTest coverage (T1). The offline GUI tests
+(`gui_offline.*` since 0.1.60) run the injected missing-backend scenario
+and modal close tests independently of the driver.
 The online About assertion waits for any outstanding poll, then verifies
 zero further sensor reads over multiple periods, including the continuity gap.
 
@@ -358,9 +359,17 @@ cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure
 ```
 
-The default CTest suite is independent of scanner hardware. `gui_offline`
-uses an isolated configuration and injects a missing backend before calling
-SANE's loader, so it runs even without a simulation driver. Display sampling
+The default CTest suite is independent of scanner hardware. The
+`gui_offline.*` scenarios use isolated configurations and inject a missing
+backend before calling SANE's loader, so they run even without a simulation
+driver. `scanner_validation_tests` compiles the production Scanner source
+with intercepted SANE session and acquisition calls: it checks RGB, grayscale
+and packed mono payloads, short reads, backend padding and aligned rows.
+Invalid dimensions, format, depth, frame count, stride, allocation size,
+read lengths, incomplete/extra data and missing EOF are rejected. The tests
+also verify SANE status propagation, option adjustment, acquisition cleanup,
+no completed frame on failure and successful acquisition on the same handle.
+No real backend is opened by this test. Display sampling
 tests exercise RGB, Gray and packed mono, bounded dimensions, immutable
 snapshots and all rotation policies against full-resolution output. It also covers
 frame conversion, rotation and metadata, last-page deletion, Unix permissions and format-specific lowest-free-number discovery across prefixes, extension aliases, case and widths, including multiple gaps, oversized suffixes and occupied non-file names, path validation, file encoding and no-replace publication,
@@ -376,14 +385,36 @@ For integration with the separately supplied **simulation** backend:
 
 ```sh
 cmake -S . -B build -DOPTICBOOK4800_SIMULATION_DRIVER=/path/to/opticbook4800-linux
+cmake --build build
 ctest --test-dir build --output-on-failure
-# Or run the integration suite alone:
+# Individual tests and the simulation group:
+ctest --test-dir build -R '^scanner_validation_tests$' --output-on-failure
+ctest --test-dir build -R '^simulation\.frame-parameters$' --output-on-failure
+ctest --test-dir build -L simulation --output-on-failure
+# List tests or run with two concurrent workers:
+ctest --test-dir build -N
+ctest --test-dir build -j2 --output-on-failure
+# Or run the integration suite directly:
 bash tools/test_simulation.sh /path/to/opticbook4800-linux build
+# Direct individual scenario (preparation is needed once):
+bash tools/test_simulation.sh --prepare /path/to/opticbook4800-linux
+bash tools/test_simulation.sh --list simulation
+bash tools/test_simulation.sh --run frame-parameters /path/to/opticbook4800-linux build
+bash tools/test_simulation.sh --run restore-crop "" build
 ```
 
-The script uses the driver's `build/simulation` library (building it with
-`--simulation` if missing), an isolated `dll.conf`, private state directories
-and the offscreen Qt platform. The simulation backend cannot operate USB
+CTest registers each offline GUI and simulation scenario independently from
+the script's manifest. The simulation preparation fixture runs once for
+the selected tests, building the driver's `build/simulation` library with
+`--simulation` only if missing. Without a configured driver, simulation
+scenarios return skip status 77. Each scenario has a separate process,
+isolated `dll.conf`, XDG configuration/data/cache/state/runtime locations,
+temporary directory, driver journal/lock and test files; inherited simulation
+fault settings are cleared. The direct full-suite command reports each
+result and continues after failures. Both runners have bounded scenario
+timeouts. The simultaneous script runs were exercised with two workers;
+CTest orchestration itself still requires local validation. The offscreen
+Qt platform is used. The simulation backend cannot operate USB
 hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
 run the integration executables directly against a hardware backend. The
@@ -391,6 +422,9 @@ robustness scenarios also verify both startup dialogs with all three
 termination signals, destination rejection before `sane_start`, revoked
 literal overwrite approval on retry, deferred close through save and return,
 and external deletion of an eligible page followed by same-number rescan.
+The `frame-parameters` scenario injects an inconsistent width after the real
+simulated start and verifies that no file is published, the previous page
+remains eligible and a subsequent scan succeeds in the same session.
 
 ## Tonal adjustments (0.1.37)
 

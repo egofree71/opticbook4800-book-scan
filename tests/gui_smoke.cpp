@@ -8,6 +8,7 @@
 #include "Appearance.h"
 #include "UnixSignals.h"
 #include <array>
+#include <atomic>
 #include <csignal>
 #include <cstring>
 #include <chrono>
@@ -71,6 +72,7 @@ std::atomic<int> panelFailures{0};
 std::atomic<int> adaptiveSets{0}, thresholdSets{0}, lastAdaptive{-1}, lastThreshold{-1};
 std::atomic<int> armAttempts{0}, disarmAttempts{0}, armSuccess{0}, coldArmFailures{0};
 std::atomic<int> busyArmRemaining{0}, standbyGets{0};
+std::atomic<bool> mismatchOnNextStart{false}, mismatchNextParameters{false};
 }
 // Global enumeration is never needed by this dedicated frontend. Refuse it
 // even in a regression, rather than accidentally probing installed backends.
@@ -95,7 +97,17 @@ extern "C" void __wrap_sane_exit() {
 extern "C" SANE_Status __real_sane_start(SANE_Handle);
 extern "C" SANE_Status __wrap_sane_start(SANE_Handle handle) {
     ++scanStarts;
-    return __real_sane_start(handle);
+    const auto status = __real_sane_start(handle);
+    if (status == SANE_STATUS_GOOD && mismatchOnNextStart.exchange(false))
+        mismatchNextParameters = true;
+    return status;
+}
+extern "C" SANE_Status __real_sane_get_parameters(SANE_Handle, SANE_Parameters*);
+extern "C" SANE_Status __wrap_sane_get_parameters(SANE_Handle handle, SANE_Parameters* parameters) {
+    const auto status = __real_sane_get_parameters(handle, parameters);
+    if (status == SANE_STATUS_GOOD && mismatchNextParameters.exchange(false))
+        ++parameters->pixels_per_line; // Alter metadata only, after the real simulated start.
+    return status;
 }
 extern "C" SANE_Status __real_sane_control_option(SANE_Handle, SANE_Int, SANE_Action, void*, SANE_Int*);
 extern "C" SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int index,
@@ -190,6 +202,88 @@ QToolButton* toolbarButton(book::MainWindow& window, const char* name) {
     require(button && button->defaultAction() == action, "Missing toolbar button");
     return button;
 }
+
+void checkFooterAlignment(book::MainWindow& window, QLabel* info) {
+    // The design aligns the footer text with the visible first toolbar icon,
+    // not with a hard-coded window margin or the tool button's border.
+    const auto* button = toolbarButton(window, "zoomIn");
+    const auto pixmap = button->icon().pixmap(button->iconSize(), button->devicePixelRatioF(), QIcon::Normal);
+    const auto artwork = pixmap.toImage();
+    int firstInk = artwork.width();
+    for (int y = 0; y < artwork.height(); ++y)
+        for (int x = 0; x < firstInk; ++x)
+            if (qAlpha(artwork.pixel(x, y)) >= 128) firstInk = x;
+    require(firstInk < artwork.width(), "Missing visible zoom icon artwork");
+    const double dpr = pixmap.devicePixelRatio();
+    const double iconLeft = button->mapTo(&window, QPoint(0, 0)).x() +
+        (button->width() - artwork.width() / dpr) / 2.0 + firstInk / dpr;
+    const int textLeft = info->mapTo(&window, info->contentsRect().topLeft()).x();
+    // Integer widget placement and rasterized artwork can round in opposite
+    // directions. Allow one logical pixel, not a theme-specific absolute inset.
+    require(std::abs(textLeft - iconLeft) <= 1.0, "Footer is not aligned with the first toolbar icon");
+}
+
+void testStartupSignals(const QTemporaryDir& dir) {
+    // Launch the actual executable only in the simulation suite. Both
+    // startup failures precede construction of MainWindow or any SANE call.
+    const auto config=dir.filePath("config");
+    const auto appConfig=QDir(config).filePath("OpticBook4800/OpticBook4800BookScan");
+    require(QDir().mkpath(appConfig),"Startup lock directory fixture");
+    QLockFile lock(QDir(appConfig).filePath("instance.lock"));
+    require(lock.tryLock(0),"Startup instance lock fixture");
+    const auto blocked=dir.filePath("not-a-directory");
+    QFile blocker(blocked);
+    require(blocker.open(QIODevice::WriteOnly),"Startup config failure fixture");
+    blocker.close();
+    for(const auto& configRoot:{config,blocked}) {
+        for(int signal:{SIGINT,SIGTERM,SIGHUP}) {
+            QProcess child;
+            auto env=QProcessEnvironment::systemEnvironment();
+            env.insert("XDG_CONFIG_HOME",configRoot);
+            child.setProcessEnvironment(env);
+            child.start(QCoreApplication::applicationDirPath()+"/opticbook4800-book-scan",QStringList{});
+            require(child.waitForStarted(2000),"Start application for signal test");
+            QTest::qWait(350);
+            require(child.state()==QProcess::Running,"Startup dialog did not stay open");
+            require(::kill(child.processId(),signal)==0,"Send startup termination signal");
+            if(!child.waitForFinished(2000)) {
+                child.kill();
+                child.waitForFinished(2000);
+                throw std::runtime_error("Startup dialog ignored termination signal");
+            }
+            require(child.exitStatus()==QProcess::NormalExit && child.exitCode()==1,
+                    "Startup error did not close through its normal exit path");
+        }
+    }
+    std::cout<<"All three termination signals closed both startup dialogs\n";
+}
+
+void testCropRestoration() {
+    missingBackend=true;
+    const qreal nan=std::numeric_limits<qreal>::quiet_NaN();
+    const qreal inf=std::numeric_limits<qreal>::infinity();
+    const qreal max=std::numeric_limits<qreal>::max();
+    const QRectF full(0,0,qRound(215.9*65536)/65536.0,qRound(297.18*65536)/65536.0);
+    const QRectF precise(1.123456,2.234567,30.345678,40.456789);
+    for(const auto& crop:{QRectF(nan,2,30,40),QRectF(1,inf,30,40),QRectF(1,2,inf,40),
+                         QRectF(max,2,max,40),QRectF(1,2,-30,40),QRectF(500,500,30,40),precise}) {
+        QSettings().setValue("crop",crop);
+        book::MainWindow session;
+        QSignalSpy closed(&session,&book::MainWindow::exitRequested);
+        auto* view=widget<book::ImageView>(session,"imageView");
+        const auto expected=crop==precise ? precise : full;
+        require(QSettings().value("crop").toRectF()==expected,"Invalid crop was not repaired or valid precision was lost");
+        require(widget<QAction>(session,"selectEntirePlaten")->isEnabled()==(expected!=full),
+                "Restored crop action eligibility");
+        require(!view->grab().isNull() && !widget<QLabel>(session,"imageInfo")->text().contains("nan",Qt::CaseInsensitive),
+                "Restored crop did not render");
+        session.close();
+        until([&]{return !closed.isEmpty();},"Crop restoration session did not close");
+    }
+    require(scanStarts==0,"Crop restoration started an acquisition");
+    std::cout<<"Invalid crop restoration and valid precision passed\n";
+}
+
 int main(int argc,char** argv) try {
     // A separate simulation state directory is mandatory. Never run this test on hardware.
     require(qEnvironmentVariableIsSet("OPTICBOOK4800_SIM_STATE_DIR"),"Simulation state directory required");
@@ -261,64 +355,11 @@ int main(int argc,char** argv) try {
     app.setQuitOnLastWindowClosed(false);
     const auto args=app.arguments();
     if(args.contains("--startup-signals")) {
-        // Launch the actual executable only in the simulation suite. Both
-        // startup failures precede construction of MainWindow or any SANE call.
-        const auto config=dir.filePath("config");
-        const auto appConfig=QDir(config).filePath("OpticBook4800/OpticBook4800BookScan");
-        require(QDir().mkpath(appConfig),"Startup lock directory fixture");
-        QLockFile lock(QDir(appConfig).filePath("instance.lock"));
-        require(lock.tryLock(0),"Startup instance lock fixture");
-        const auto blocked=dir.filePath("not-a-directory");
-        QFile blocker(blocked);
-        require(blocker.open(QIODevice::WriteOnly),"Startup config failure fixture");
-        blocker.close();
-        for(const auto& configRoot:{config,blocked}) {
-            for(int signal:{SIGINT,SIGTERM,SIGHUP}) {
-                QProcess child;
-                auto env=QProcessEnvironment::systemEnvironment();
-                env.insert("XDG_CONFIG_HOME",configRoot);
-                child.setProcessEnvironment(env);
-                child.start(QCoreApplication::applicationDirPath()+"/opticbook4800-book-scan",QStringList{});
-                require(child.waitForStarted(2000),"Start application for signal test");
-                QTest::qWait(350);
-                require(child.state()==QProcess::Running,"Startup dialog did not stay open");
-                require(::kill(child.processId(),signal)==0,"Send startup termination signal");
-                if(!child.waitForFinished(2000)) {
-                    child.kill();
-                    child.waitForFinished(2000);
-                    throw std::runtime_error("Startup dialog ignored termination signal");
-                }
-                require(child.exitStatus()==QProcess::NormalExit && child.exitCode()==1,
-                        "Startup error did not close through its normal exit path");
-            }
-        }
-        std::cout<<"All three termination signals closed both startup dialogs\n";
+        testStartupSignals(dir);
         return 0;
     }
     if(args.contains("--restore-crop")) {
-        missingBackend=true;
-        const qreal nan=std::numeric_limits<qreal>::quiet_NaN();
-        const qreal inf=std::numeric_limits<qreal>::infinity();
-        const qreal max=std::numeric_limits<qreal>::max();
-        const QRectF full(0,0,qRound(215.9*65536)/65536.0,qRound(297.18*65536)/65536.0);
-        const QRectF precise(1.123456,2.234567,30.345678,40.456789);
-        for(const auto& crop:{QRectF(nan,2,30,40),QRectF(1,inf,30,40),QRectF(1,2,inf,40),
-                             QRectF(max,2,max,40),QRectF(1,2,-30,40),QRectF(500,500,30,40),precise}) {
-            QSettings().setValue("crop",crop);
-            book::MainWindow session;
-            QSignalSpy closed(&session,&book::MainWindow::exitRequested);
-            auto* view=widget<book::ImageView>(session,"imageView");
-            const auto expected=crop==precise ? precise : full;
-            require(QSettings().value("crop").toRectF()==expected,"Invalid crop was not repaired or valid precision was lost");
-            require(widget<QAction>(session,"selectEntirePlaten")->isEnabled()==(expected!=full),
-                    "Restored crop action eligibility");
-            require(!view->grab().isNull() && !widget<QLabel>(session,"imageInfo")->text().contains("nan",Qt::CaseInsensitive),
-                    "Restored crop did not render");
-            session.close();
-            until([&]{return !closed.isEmpty();},"Crop restoration session did not close");
-        }
-        require(scanStarts==0,"Crop restoration started an acquisition");
-        std::cout<<"Invalid crop restoration and valid precision passed\n";
+        testCropRestoration();
         return 0;
     }
     if(args.contains("--resume-session")) {
@@ -910,14 +951,13 @@ int main(int argc,char** argv) try {
     require(browse->width()==browse->height() && browse->height()==folder->height() &&
             folder->width()>3*browse->width(), "Folder button is not compact or aligned");
     // Verify actual laid-out field edges, not merely the label minimum sizes.
-    const int fieldX=colorDpi->mapTo(&window,QPoint(0,0)).x();
+    const int mainFieldX=colorDpi->mapTo(&window,QPoint(0,0)).x();
     for(auto* field:std::array<QWidget*,7>{widget<QComboBox>(window,"dpi1"),
             widget<QComboBox>(window,"dpi2"),folder,prefix,format,
             widget<QComboBox>(window,"rotation"),widget<QCheckBox>(window,"automaticNumbering")}) {
-        require(field->mapTo(&window,QPoint(0,0)).x()==fieldX,"Main form field columns not aligned");
+        require(field->mapTo(&window,QPoint(0,0)).x()==mainFieldX,"Main form field columns not aligned");
     }
-    require(qAbs(info->mapTo(&window,info->contentsRect().topLeft()).x()-13)<=1,
-            "Footer left inset differs from 13 logical pixels");
+    checkFooterAlignment(window,info);
     if (app.arguments().size()==1) {
         // Verify the same directory chooser is reached without changing the output path on cancel.
         bool dialogSeen=false;
@@ -938,7 +978,7 @@ int main(int argc,char** argv) try {
     require(toolbar->iconSize()==QSize(40,40) && toolbar->toolButtonStyle()==Qt::ToolButtonIconOnly &&
             window.toolBarArea(toolbar)==Qt::TopToolBarArea && !toolbar->isMovable() && !toolbar->isFloatable() && !toolbar->toggleViewAction()->isVisible(),
             "Incorrect toolbar placement or style");
-    const QStringList expected{"zoomIn", "zoomOut", "zoomFit", "zoomActual", "|",
+    const QStringList expectedToolbarActions{"zoomIn", "zoomOut", "zoomFit", "zoomActual", "|",
                                "rotate0", "rotate1", "|", "acquirePreview", "scan0", "scan1", "scan2",
                                "|", "deleteLast", "|", "preferences", "aboutSpacer", "about"};
     QStringList names;
@@ -961,7 +1001,7 @@ int main(int argc,char** argv) try {
             require(action->toolTip()=="Image settings", "Incorrect image settings tooltip");
         require(!window.findChild<QPushButton*>(action->objectName()), "Duplicate legacy action button");
     }
-    require(names==expected, "Incorrect toolbar order or grouping");
+    require(names==expectedToolbarActions, "Incorrect toolbar order or grouping");
     if (args.size()==1) {
         checkAbout();
         require(color->isEnabled(), "About did not restore online scanning");
@@ -1017,6 +1057,33 @@ int main(int argc,char** argv) try {
         window.close(); until([&]{return !exit.isEmpty() && !window.isVisible();},"Destination check shutdown failed");
         require(exit.at(0).at(0).toInt()==0,"Destination check shutdown error");
         std::cout<<"Destination checked before SANE start; valid destination recovered\n";
+        return 0;
+    } else if(args.contains("--frame-parameters")) {
+        color->click();
+        until([&]{return next()==2 && color->isEnabled();},"Initial valid page not saved");
+        const QImage first(file(1));
+        const QString firstInfo=info->text();
+        const auto cropBefore=selectedCrop();
+        mismatchOnNextStart=true;
+        color->click();
+        until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},
+              "Inconsistent frame parameters not reported");
+        auto* error=window.findChild<QMessageBox*>("operationError");
+        require(error->text().contains("Backend frame dimensions differ") &&
+                !retry->isVisible() && next()==2 && !QFileInfo::exists(file(2)),
+                "Invalid frame published or entered save recovery");
+        error->accept();
+        until([&]{return color->isEnabled();},"Frame rejection did not restore Ready");
+        require(!first.isNull() && QImage(file(1))==first && info->text()==firstInfo &&
+                selectedCrop()==cropBefore && remove->isEnabled() && imageView->hasCachedImage(),
+                "Frame rejection discarded the previous eligible page");
+        color->click();
+        until([&]{return next()==3 && color->isEnabled();},"Acquisition after invalid frame failed");
+        require(scanStarts==3 && openAttempts==1 && !QImage(file(2)).isNull(),
+                "Recovery reopened the session or did not publish the next page");
+        std::cout<<"Invalid frame rejected without publication; same session recovered\n";
+        window.close(); until([&]{return !exit.isEmpty() && !window.isVisible();},"Frame validation shutdown failed");
+        require(exit.at(0).at(0).toInt()==0,"Frame validation shutdown error");
         return 0;
     } else if(args.contains("--literal-retry")) {
         widget<QCheckBox>(window,"automaticNumbering")->setChecked(false);
@@ -1641,7 +1708,6 @@ int main(int argc,char** argv) try {
         std::cout<<"Legacy or persisted B&W settings passed\n";
     } else {
         require(next()==1 && QDir(output).entryList(QDir::Files).isEmpty(),"Manual preview consumed a page number");
-        require(info->contentsMargins() == QMargins(9, 0, 0, 0), "Incorrect footer padding");
         auto* formLabel=qobject_cast<QLabel*>(resolutionForm->labelForField(colorDpi));
         require(formLabel!=nullptr,"Missing reference label");
         info->ensurePolished();

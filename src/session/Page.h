@@ -25,15 +25,7 @@ QImage toImage(Frame frame);
  * @throws std::runtime_error If pixels cannot be accessed.
  */
 void rotate180(QImage& image);
-/**
- * @brief Apply the selected orientation, retaining acquisition resolution.
- * @param image Acquired image; same supported formats as rotate180().
- * @param rotation Orientation policy.
- * @param number Positive output number, used only for Even/Odd.
- * @throws std::runtime_error If rotation fails.
- */
-void rotatePage(QImage& image, Rotation rotation, int number);
-/// Apply a resolved clockwise orientation (0, -90, 90 or 180 degrees).
+/// Apply a resolved clockwise orientation (0, -90, 90 or 180 degrees), retaining resolution.
 void rotateImage(QImage& image, int degrees);
 /**
  * @brief Construct an absolute output path without accessing the file contents.

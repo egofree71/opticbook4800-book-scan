@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 cmake_minimum_required(VERSION 3.20)
-project(OpticBook4800BookScan VERSION 0.1.59 LANGUAGES CXX)
+project(OpticBook4800BookScan VERSION 0.1.60 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -47,6 +47,20 @@ if(BUILD_TESTING)
     add_test(NAME scan_preview_tests COMMAND scan_preview_tests)
     add_executable(scanner_smoke tests/scanner_smoke.cpp)
     target_link_libraries(scanner_smoke PRIVATE scanner_core)
+    # Compile the same Scanner source into the test executable so wrapping
+    # cannot be bypassed by a shared scanner_core build.
+    add_executable(scanner_validation_tests tests/scanner_validation_tests.cpp src/sane/Scanner.cpp)
+    target_include_directories(scanner_validation_tests PRIVATE src/sane)
+    target_link_libraries(scanner_validation_tests PRIVATE PkgConfig::SANE Threads::Threads)
+    target_compile_options(scanner_validation_tests PRIVATE -Wall -Wextra -Wpedantic)
+    # Completely intercept SANE session and acquisition calls for defensive tests.
+    target_link_options(scanner_validation_tests PRIVATE
+        -Wl,--wrap=sane_init -Wl,--wrap=sane_exit -Wl,--wrap=sane_get_devices
+        -Wl,--wrap=sane_open -Wl,--wrap=sane_close -Wl,--wrap=sane_get_option_descriptor
+        -Wl,--wrap=sane_control_option -Wl,--wrap=sane_get_parameters
+        -Wl,--wrap=sane_start -Wl,--wrap=sane_read -Wl,--wrap=sane_cancel)
+    add_test(NAME scanner_validation_tests COMMAND scanner_validation_tests)
+    set_tests_properties(scanner_validation_tests PROPERTIES TIMEOUT 35)
     find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
     add_executable(appearance_tests tests/appearance_tests.cpp)
     target_link_libraries(appearance_tests PRIVATE scanner_ui Qt6::Test)
@@ -60,11 +74,34 @@ if(BUILD_TESTING)
     target_link_libraries(gui_smoke PRIVATE scanner_ui Qt6::Test)
     # GUI-only SANE call instrumentation and fault fixtures.
     target_link_options(gui_smoke PRIVATE -Wl,--wrap=sane_control_option -Wl,--wrap=sane_start
-        -Wl,--wrap=sane_get_devices -Wl,--wrap=sane_open -Wl,--wrap=sane_exit)
-    add_test(NAME gui_offline COMMAND bash ${CMAKE_SOURCE_DIR}/tools/test_simulation.sh --offline ${CMAKE_BINARY_DIR})
-    set_tests_properties(gui_offline PROPERTIES TIMEOUT 60)
+        -Wl,--wrap=sane_get_devices -Wl,--wrap=sane_open -Wl,--wrap=sane_exit -Wl,--wrap=sane_get_parameters)
     set(OPTICBOOK4800_SIMULATION_DRIVER "" CACHE PATH "Path to the driver source for isolated integration tests")
-    add_test(NAME simulation_integration COMMAND bash ${CMAKE_SOURCE_DIR}/tools/test_simulation.sh
-        --ctest "${OPTICBOOK4800_SIMULATION_DRIVER}" ${CMAKE_BINARY_DIR})
-    set_tests_properties(simulation_integration PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+    set(simulation_script "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_simulation.sh")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${simulation_script}")
+    if(OPTICBOOK4800_SIMULATION_DRIVER)
+        add_test(NAME simulation.prepare COMMAND bash "${simulation_script}"
+            --prepare "${OPTICBOOK4800_SIMULATION_DRIVER}")
+        set_tests_properties(simulation.prepare PROPERTIES
+            FIXTURES_SETUP simulation_backend TIMEOUT 180 LABELS simulation)
+    endif()
+    # Discover the manifest from the same script that supplies scenario fixtures.
+    foreach(kind IN ITEMS offline simulation)
+        execute_process(COMMAND bash "${simulation_script}" --list "${kind}"
+            OUTPUT_VARIABLE scenarios OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+        string(REPLACE "\n" ";" scenarios "${scenarios}")
+        foreach(scenario IN LISTS scenarios)
+            if(kind STREQUAL "offline")
+                set(test_name "gui_offline.${scenario}")
+            else()
+                set(test_name "simulation.${scenario}")
+            endif()
+            add_test(NAME "${test_name}" COMMAND bash "${simulation_script}" --run
+                "${scenario}" "${OPTICBOOK4800_SIMULATION_DRIVER}" "${CMAKE_CURRENT_BINARY_DIR}")
+            set_tests_properties("${test_name}" PROPERTIES LABELS "${kind}"
+                SKIP_RETURN_CODE 77 TIMEOUT 75)
+            if(kind STREQUAL "simulation" AND OPTICBOOK4800_SIMULATION_DRIVER)
+                set_tests_properties("${test_name}" PROPERTIES FIXTURES_REQUIRED simulation_backend)
+            endif()
+        endforeach()
+    endforeach()
 endif()

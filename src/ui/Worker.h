@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QRectF>
 #include <optional>
+#include <atomic>
 #include <QElapsedTimer>
 #include "LiveImage.h"
 #include "StandbyPolicy.h"
