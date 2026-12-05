@@ -114,7 +114,7 @@ run_scenario() {
             ;;
     esac
     case "$scenario" in
-        manual-preview-cancel|manual-preview-close|resume-session|startup-signals|destination-check|literal-retry|settings-preview-cancel|settings-preview-close|cancel-inflight|close-scan)
+        manual-preview-cancel|manual-preview-close|resume-session|startup-signals|destination-check|settings-preview-cancel|settings-preview-close|cancel-inflight|close-scan)
             export OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 ;;
         manual-preview-fault|fault) export OPTICBOOK4800_SIM_FAULT=main-disconnect:1 ;;
         progressive|progressive-fault|progressive-quarter|signal-*)

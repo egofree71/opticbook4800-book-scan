@@ -25,7 +25,7 @@ all hardware operations and scanner recovery.
   The backend standby capability uses the size-zero SANE BUTTON actions
   `standby-arm` and `standby-disarm` (SET with a null value), with no GET, and
   read-only `scanner-connection` (zero means absent). Older backends fall
-  back to the previous open-handle behavior (no periodic SANE discovery)
+  back to open-handle behavior (no periodic SANE discovery)
   and do not arm automatically. On open and new attachment Worker requests
   explicit disarm when supported, logging failures without blocking the UI.
 - `src/session/Tone`: pure C++17 tonal curve (brightness, contrast, gamma
@@ -59,8 +59,7 @@ all hardware operations and scanner recovery.
   selection path; rawPreview_ remains null until a real scan, and
   platenDisplayed_ indicates either kind of platen. The window uses the platen portrait
   ratio for its initial viewport, and stores subsequent user geometry and
-  splitter position. The two main forms share a font-dependent label width;
-  layout version 3 widens the output panel and migrates the saved window once.
+  splitter position. The two main forms share a font-dependent label width.
 - `src/ui/SettingsDialog` builds the content of the tracked QDialog from
   a snapshot of tone/threshold settings, adaptive capability and the real
   preview (if available), including physical crop/bounds. Its private
@@ -234,9 +233,8 @@ changes cancel stale retries. Non-busy refusals are terminal for that episode.
 Automatic failures use a nonmodal footer notice and a warning log, not a
 scan-error dialog. Software interactions and panel polling do not
 reset the timestamp. Opening and a changed USB attachment request
-explicit best-effort disarm. With standby-cold-init, exact cold HOME
-can arm through stationary E1 without acquiring; the earlier
-standby-audit backend may refuse cold arm until a scan.
+explicit best-effort disarm. The current backend can arm from recognized cold HOME without acquiring;
+older standby-capable backends may refuse cold arm until a scan.
 
 While absent, the GUI shows a right-aligned notice in the same full-width
 footer row as the left-aligned image metadata. Text remains single-line,
@@ -317,8 +315,7 @@ for grayscale the green channel approximates the hardware grayscale. These
 small samples and the bounded 100-dpi preview correction run on the GUI thread.
 On OK, only a currently displayed preview is refreshed from the original; a
 saved page remains unchanged. No corrections accumulate across edits. The same
-ToneCurve handles comparisons, the completed preview and final acquisitions. The 1–2 December image
-studies support retaining these independent manual corrections in the frontend;
+ToneCurve handles comparisons, the completed preview and final acquisitions. Independent reference comparisons support the manual correction scales;
 no proprietary tonal mapping or smoothing is required. Adaptive B&W
 thresholding belongs exclusively to the backend. The GUI stores its desired
 method independently of the manual threshold and of backend capability;

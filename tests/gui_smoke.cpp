@@ -73,6 +73,13 @@ std::atomic<int> adaptiveSets{0}, thresholdSets{0}, lastAdaptive{-1}, lastThresh
 std::atomic<int> armAttempts{0}, disarmAttempts{0}, armSuccess{0}, coldArmFailures{0};
 std::atomic<int> busyArmRemaining{0}, standbyGets{0};
 std::atomic<bool> mismatchOnNextStart{false}, mismatchNextParameters{false};
+// Test-only barrier: keep Scanner inside a successful simulated start until
+// the GUI has removed the prepared output directory. Bound failure cleanup.
+std::atomic<bool> holdStartReturn{false}, startReturnWaiting{false}, startGateTimedOut{false};
+struct StartReturnGate {
+    StartReturnGate() { holdStartReturn = true; }
+    ~StartReturnGate() { holdStartReturn = false; }
+};
 }
 // Global enumeration is never needed by this dedicated frontend. Refuse it
 // even in a regression, rather than accidentally probing installed backends.
@@ -100,6 +107,14 @@ extern "C" SANE_Status __wrap_sane_start(SANE_Handle handle) {
     const auto status = __real_sane_start(handle);
     if (status == SANE_STATUS_GOOD && mismatchOnNextStart.exchange(false))
         mismatchNextParameters = true;
+    if (status == SANE_STATUS_GOOD && holdStartReturn) {
+        startReturnWaiting = true;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+        while (holdStartReturn && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        if (holdStartReturn) startGateTimedOut = true;
+        startReturnWaiting = false;
+    }
     return status;
 }
 extern "C" SANE_Status __real_sane_get_parameters(SANE_Handle, SANE_Parameters*);
@@ -1097,10 +1112,15 @@ int main(int argc,char** argv) try {
             auto* dialog=window.findChild<QMessageBox*>("confirmOverwrite");
             if(dialog) { confirmed=true; dialog->button(QMessageBox::Yes)->click(); }
         });
-        gray->click();
-        until([&]{return info->text().startsWith("Scanning literal.png");},"Literal path not prepared");
-        require(confirmed && QFile::remove(path),"Remove approved target during acquisition");
+        {
+            StartReturnGate gate;
+            gray->click();
+            until([&]{return startReturnWaiting && info->text().startsWith("Scanning literal.png");},
+                  "Literal path not prepared at scan gate", 10000);
+            require(confirmed && QFile::remove(path),"Remove approved target during acquisition");
+        }
         until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Missing approved target not reported");
+        require(!startGateTimedOut,"Scan gate timed out before literal target removal");
         auto* warning=window.findChild<QMessageBox*>("operationError");
         require(warning->text().contains("Approved destination no longer exists") && retry->isVisible(),
                 "Missing approved target did not enter safe retry state");
@@ -2100,10 +2120,16 @@ int main(int argc,char** argv) try {
         prefix->setText("scan_"); require(next()==5,"Returning to an existing prefix did not discover next number");
         colorDpi->setCurrentIndex(colorDpi->findText("300"));
         const auto failure=dir.filePath("failure"); require(QDir().mkpath(failure),"Failure fixture directory");
-        folder->setText(failure); require(next()==1,"New folder did not reset numbering"); color->click();
-        until([&]{return info->text().contains("scan_0001.png");}, "Output path not prepared");
-        require(QDir().rmdir(failure),"Cannot remove fixture directory");
+        folder->setText(failure); require(next()==1,"New folder did not reset numbering");
+        {
+            StartReturnGate gate;
+            color->click();
+            until([&]{return startReturnWaiting && info->text().contains("scan_0001.png");},
+                  "Output path not prepared at scan gate", 10000);
+            require(QDir().rmdir(failure),"Cannot remove fixture directory");
+        } // Release the frontend before it reads the frame or starts saving.
         until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Save failure did not show error dialog");
+        require(!startGateTimedOut,"Scan gate timed out before destination removal");
         require(!cancel->isVisible() && !cancel->isEnabled() && spinnerIdle() && retry->isVisible(),"Save error did not retain page or hide progress/cancel");
         window.close();
         until([&]{auto* warning=window.findChild<QMessageBox*>("operationError");

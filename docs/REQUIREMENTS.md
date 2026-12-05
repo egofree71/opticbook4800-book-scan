@@ -66,7 +66,7 @@ first-release requirements. Do not add a separate B&W brightness control.
   three resolution controls Color, Grayscale and Black and white under a
   shared Scan resolution (dpi) heading. Align both main forms, widen the
   panel without sacrificing preview space where possible, and align the
-  footer and first toolbar drawing (13-logical-pixel text contents inset). Match the footer
+  footer text with the visible first toolbar icon. Match the footer
   typography and colour to the right-panel labels. Use a recognizable scanner icon for
   the application window and desktop launcher.
 - Zoom and pan only in page view. Disable all four zoom actions in preview
@@ -75,8 +75,8 @@ first-release requirements. Do not add a separate B&W brightness control.
   unrotated, independent of output rotation. In page view, provide scroll bars
   only on overflowing axes, synchronized with zoom and mouse panning. Clamp
   panning to the image bounds and center any axis that fits. Hide scroll bars
-  for Fit, preview, empty and transient acquisition views. Adjusting preferences
-  never triggers a scan or changes an already acquired page.
+  for Fit, preview, empty and transient acquisition views. Editing preferences never triggers an additional scan or changes an already
+  acquired page; opening Settings may acquire the preview described below.
 - Output settings: existing destination directory, prefix or literal filename,
   optional automatic numbering (four digits minimum), PNG/JPEG/optional TIFF, rotation. The destination
   chooser uses a compact, accessible folder icon beside the editable path.
@@ -160,7 +160,7 @@ first-release requirements. Do not add a separate B&W brightness control.
   Preserve eligibility for genuine removal failures. The next
   scan rediscovers the lowest free number in the selected format, reusing the
   deleted number unless a lower gap exists. Rotation follows the actual number. Preserve the crop and scan settings.
-- Initial implementation: only the most recent file from the current output
+- Only the most recent file from the current output
   sequence and running session is eligible for deletion. Changing the folder,
   prefix, numbering or format clears that target. Do not infer
   deletion targets from existing files in a directory or after restart.

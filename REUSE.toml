@@ -1,6 +1,5 @@
 version = 1
 
-# Central metadata for project-owned documentation, build metadata and artwork.
 # C++ sources, tests and shell scripts carry their own SPDX headers.
 [[annotations]]
 path = [
@@ -10,10 +9,14 @@ path = [
     "docs/*.md",
     "resources/*.desktop",
     "resources/*.qrc",
-    "resources/icons/*.svg",
-    "resources/icons/*.png",
     "resources/styles/*.qss",
-    "resources/styles/*.png",
 ]
 SPDX-FileCopyrightText = "2026 Philippe De Pol"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# License any rights held in the artwork under the project license without
+# asserting that each individual asset is protected by copyright.
+[[annotations]]
+path = ["resources/icons/*.svg", "resources/icons/*.png", "resources/styles/*.png"]
+SPDX-FileCopyrightText = "NOASSERTION"
 SPDX-License-Identifier = "GPL-3.0-or-later"
