@@ -16,6 +16,7 @@
 #include <cerrno>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/syscall.h>
@@ -131,18 +132,30 @@ int discoverNextNumber(const QString& folder, const QString& prefix, const QStri
     return next;
 }
 PageDestination preparePage(const OutputSettings& output) {
-    if (!QFileInfo(output.folder).isDir()) throw std::runtime_error("Destination folder does not exist");
+    const auto folder = QFile::encodeName(output.folder);
+    struct stat directory{};
+    if (::stat(folder.constData(), &directory) != 0)
+        throw std::runtime_error(std::string("Cannot access destination folder: ") + std::strerror(errno));
+    if (!S_ISDIR(directory.st_mode)) throw std::runtime_error("Destination is not a directory");
+    // Best-effort access check only: publication still has to handle concurrent
+    // permission changes, exhausted space and storage failures.
+    if (::access(folder.constData(), W_OK | X_OK) != 0)
+        throw std::runtime_error(std::string("Cannot write to destination folder: ") + std::strerror(errno));
     const int next = output.numbering ? discoverNextNumber(output.folder, output.prefix, output.format) : 0;
     if (next >= 999999998) throw std::runtime_error("Page number limit reached");
     const auto path = pagePath(output.folder, output.prefix, next, output.format);
-    const QFileInfo target(path);
-    if (target.exists() || target.isSymLink()) {
+    struct stat target{};
+    if (::lstat(QFile::encodeName(path).constData(), &target) == 0) {
         if (output.numbering || !output.overwrite)
             throw std::runtime_error("Destination file already exists; retry the scan");
-        if (!target.isFile() || target.isSymLink())
+        if (!S_ISREG(target.st_mode))
             throw std::runtime_error("Destination is not a regular file");
-    } else if (output.overwrite) {
-        throw std::runtime_error("Approved destination no longer exists; retry the scan");
+    } else {
+        const int error = errno;
+        if (error != ENOENT)
+            throw std::runtime_error(std::string("Cannot access destination file: ") + std::strerror(error));
+        if (output.overwrite)
+            throw std::runtime_error("Approved destination no longer exists; retry the scan");
     }
     return {path, next};
 }
@@ -158,24 +171,64 @@ bool syncDirectory(const QString& path) {
     ::close(fd);
     return result == 0;
 }
-void encodePage(QTemporaryFile& temp, const QImage& image, const QString& format, int quality, int tiffCompression, mode_t mode) {
-    if (!temp.open()) throw std::runtime_error(temp.errorString().toStdString());
+// Keep the first short/failed write even when an image plugin reports only
+// an unspecified encoder error or attempts further writes after the failure.
+class ImageTemporaryFile : public QTemporaryFile {
+public:
+    explicit ImageTemporaryFile(const QString& path)
+        : QTemporaryFile(QDir(QFileInfo(path).absolutePath()).filePath(".opticbook-XXXXXX")) {}
+    QString writeFailure() const { return writeFailure_; }
+protected:
+    qint64 writeData(const char* data, qint64 size) override {
+        errno = 0;
+        const qint64 written = QTemporaryFile::writeData(data, size);
+        const int writeError = errno;
+        if (written != size && writeFailure_.isEmpty()) {
+            if (error() != QFileDevice::NoError) writeFailure_ = errorString();
+            else if (writeError) writeFailure_ = QString::fromLocal8Bit(std::strerror(writeError));
+            else writeFailure_ = QStringLiteral("Incomplete write");
+        }
+        return written;
+    }
+private:
+    QString writeFailure_;
+};
+void encodePage(ImageTemporaryFile& temp, const QImage& image, const QString& format, int quality, int tiffCompression, mode_t mode) {
+    // Unbuffered writes expose device errors during encoding instead of
+    // deferring them to an unrelated encoder diagnostic.
+    if (!static_cast<QFile&>(temp).open(QIODevice::ReadWrite | QIODevice::Unbuffered))
+        throw std::runtime_error("Cannot create temporary image: " + temp.errorString().toStdString());
     QImageWriter writer(&temp, format.toLatin1());
     if (format == "jpg") writer.setQuality(quality);
     // Qt's TIFF plugin uses compression value 1 for lossless LZW.
     if (format == "tif") writer.setCompression(tiffCompression);
-    if (!writer.write(image)) throw std::runtime_error(writer.errorString().toStdString());
+    const bool encoded = writer.write(image);
+    if (!temp.writeFailure().isEmpty())
+        throw std::runtime_error("Cannot write temporary image: " + temp.writeFailure().toStdString());
+    if (temp.error() != QFileDevice::NoError)
+        throw std::runtime_error("Cannot write temporary image: " + temp.errorString().toStdString());
+    if (!encoded)
+        throw std::runtime_error("Cannot encode " + format.toUpper().toStdString() + " image: " + writer.errorString().toStdString());
     // QTemporaryFile starts private (0600); apply the intended final mode
     // before publication, while failures can still leave the target untouched.
-    if (::fchmod(temp.handle(), mode) != 0) throw std::runtime_error("Cannot set image permissions");
-    if (!temp.flush() || ::fsync(temp.handle()) != 0) throw std::runtime_error("Cannot flush image to disk");
+    if (::fchmod(temp.handle(), mode) != 0)
+        throw std::runtime_error(std::string("Cannot set image permissions: ") + std::strerror(errno));
+    if (!temp.flush())
+        throw std::runtime_error("Cannot flush image: " + temp.errorString().toStdString());
+    int synced;
+    do { synced = ::fsync(temp.handle()); } while (synced < 0 && errno == EINTR);
+    if (synced != 0)
+        throw std::runtime_error(std::string("Cannot synchronize image to disk: ") + std::strerror(errno));
 }
-mode_t regularFileMode(const QByteArray& path) {
+std::optional<mode_t> regularFileMode(const QByteArray& path) {
     struct stat actual{};
-    if (::lstat(path.constData(), &actual) != 0)
-        throw std::runtime_error(std::string("Cannot access last page: ") + std::strerror(errno));
+    if (::lstat(path.constData(), &actual) != 0) {
+        const int error = errno;
+        if (error == ENOENT) return std::nullopt;
+        throw std::runtime_error(std::string("Cannot access page: ") + std::strerror(error));
+    }
     if (!S_ISREG(actual.st_mode))
-        throw std::runtime_error("Last page is not a regular file");
+        throw std::runtime_error("Page target is not a regular file");
     return actual.st_mode & 0777;
 }
 }
@@ -190,13 +243,13 @@ void removePage(const QString& path) {
     const auto target = QFile::encodeName(path);
     // Dedicated-folder policy: validate the file type, not its identity.
     // The session owns the path; replacing its contents externally is unsupported.
-    regularFileMode(target);
-    if (::unlink(target.constData()) != 0)
+    if (!regularFileMode(target)) return;
+    if (::unlink(target.constData()) != 0 && errno != ENOENT)
         throw std::runtime_error(std::string("Cannot delete page: ") + std::strerror(errno));
 }
 bool savePage(const QImage& image, const QString& path, const QString& format, int quality, int tiffCompression) {
     if (QFile::exists(path)) throw std::runtime_error("Destination file already exists");
-    QTemporaryFile temp(path+".partial.XXXXXX");
+    ImageTemporaryFile temp(path);
     encodePage(temp, image, format, quality, tiffCompression, newPageMode);
     // Atomic no-replace publication also works on filesystems without hard links
     // when renameat2 is supported. Never fall back to an overwriting rename.
@@ -218,11 +271,12 @@ bool savePage(const QImage& image, const QString& path, const QString& format, i
 bool replacePage(const QImage& image, const QString& path, const QString& format, int quality, int tiffCompression) {
     const auto target = QFile::encodeName(path);
     const auto mode = regularFileMode(target);
-    QTemporaryFile temp(path+".partial.XXXXXX");
-    encodePage(temp, image, format, quality, tiffCompression, mode);
+    if (!mode) throw MissingPage();
+    ImageTemporaryFile temp(path);
+    encodePage(temp, image, format, quality, tiffCompression, *mode);
     // The caller has authorized this path. Keep the original readable until
     // a complete replacement is ready; do not recreate a missing target.
-    regularFileMode(target);
+    if (!regularFileMode(target)) throw MissingPage();
     const auto source=QFile::encodeName(temp.fileName());
     if (::rename(source.constData(),target.constData()) != 0)
         throw std::runtime_error(std::string("Cannot replace page: ")+std::strerror(errno));

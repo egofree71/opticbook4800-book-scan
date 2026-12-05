@@ -122,7 +122,7 @@ private:
     /// Keep commands disabled and the spinner active until backend release.
     void waitForRelease(bool interrupted);
     /// Commit display/eligibility on success; otherwise keep pending pixels for retry/discard.
-    void onSaved(QString error);
+    void onSaved(QString error, bool overwrite);
     /// Queue deletion of the sole eligible page from this session, without confirmation.
     void deleteLast();
     /// Clear the displayed page only after successful removal.

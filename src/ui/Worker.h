@@ -51,7 +51,8 @@ public:
      * @param quality JPEG quality, 1–100.
      * @param tiffCompression Original TIFF compression.
      * @param overwrite Explicit approval for the prepared literal path.
-     * Failed publication keeps the preceding eligible target.
+     * Failed publication keeps the preceding eligible target. A missing
+     * approved target revokes overwrite approval in the result signal.
      */
     void save(QImage image, QString path, QString format, int quality, int tiffCompression, bool overwrite);
     /** Remove the last eligible published page by its recorded path. */
@@ -85,8 +86,8 @@ signals:
     void scanProgress(QImage image, int percent);
     /// Complete image on success; null image on failure; cancelled marks SANE cancellation.
     void acquired(QImage image, QString error, bool cancelled);
-    /// Nonempty error means publication failed; otherwise the page is committed.
-    void saved(QString error);
+    /// Nonempty error means publication failed; overwrite is the remaining approval for a retry.
+    void saved(QString error, bool overwrite);
     /// Publication succeeded but directory synchronization failed; do not retry.
     void publicationWarning(QString message);
     /// Nonempty error means the eligible target could not be removed.

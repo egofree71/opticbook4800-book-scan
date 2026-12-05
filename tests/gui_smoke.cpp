@@ -12,6 +12,9 @@
 #include <cstring>
 #include <chrono>
 #include <thread>
+#include <limits>
+#include <cmath>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <QApplication>
 #include <QAction>
@@ -32,6 +35,8 @@
 #include <QFileDialog>
 #include <QImageReader>
 #include <QLineEdit>
+#include <QLockFile>
+#include <QProcess>
 #include <QListWidget>
 #include <QStackedWidget>
 #include <QLabel>
@@ -255,6 +260,67 @@ int main(int argc,char** argv) try {
     }
     app.setQuitOnLastWindowClosed(false);
     const auto args=app.arguments();
+    if(args.contains("--startup-signals")) {
+        // Launch the actual executable only in the simulation suite. Both
+        // startup failures precede construction of MainWindow or any SANE call.
+        const auto config=dir.filePath("config");
+        const auto appConfig=QDir(config).filePath("OpticBook4800/OpticBook4800BookScan");
+        require(QDir().mkpath(appConfig),"Startup lock directory fixture");
+        QLockFile lock(QDir(appConfig).filePath("instance.lock"));
+        require(lock.tryLock(0),"Startup instance lock fixture");
+        const auto blocked=dir.filePath("not-a-directory");
+        QFile blocker(blocked);
+        require(blocker.open(QIODevice::WriteOnly),"Startup config failure fixture");
+        blocker.close();
+        for(const auto& configRoot:{config,blocked}) {
+            for(int signal:{SIGINT,SIGTERM,SIGHUP}) {
+                QProcess child;
+                auto env=QProcessEnvironment::systemEnvironment();
+                env.insert("XDG_CONFIG_HOME",configRoot);
+                child.setProcessEnvironment(env);
+                child.start(QCoreApplication::applicationDirPath()+"/opticbook4800-book-scan",QStringList{});
+                require(child.waitForStarted(2000),"Start application for signal test");
+                QTest::qWait(350);
+                require(child.state()==QProcess::Running,"Startup dialog did not stay open");
+                require(::kill(child.processId(),signal)==0,"Send startup termination signal");
+                if(!child.waitForFinished(2000)) {
+                    child.kill();
+                    child.waitForFinished(2000);
+                    throw std::runtime_error("Startup dialog ignored termination signal");
+                }
+                require(child.exitStatus()==QProcess::NormalExit && child.exitCode()==1,
+                        "Startup error did not close through its normal exit path");
+            }
+        }
+        std::cout<<"All three termination signals closed both startup dialogs\n";
+        return 0;
+    }
+    if(args.contains("--restore-crop")) {
+        missingBackend=true;
+        const qreal nan=std::numeric_limits<qreal>::quiet_NaN();
+        const qreal inf=std::numeric_limits<qreal>::infinity();
+        const qreal max=std::numeric_limits<qreal>::max();
+        const QRectF full(0,0,qRound(215.9*65536)/65536.0,qRound(297.18*65536)/65536.0);
+        const QRectF precise(1.123456,2.234567,30.345678,40.456789);
+        for(const auto& crop:{QRectF(nan,2,30,40),QRectF(1,inf,30,40),QRectF(1,2,inf,40),
+                             QRectF(max,2,max,40),QRectF(1,2,-30,40),QRectF(500,500,30,40),precise}) {
+            QSettings().setValue("crop",crop);
+            book::MainWindow session;
+            QSignalSpy closed(&session,&book::MainWindow::exitRequested);
+            auto* view=widget<book::ImageView>(session,"imageView");
+            const auto expected=crop==precise ? precise : full;
+            require(QSettings().value("crop").toRectF()==expected,"Invalid crop was not repaired or valid precision was lost");
+            require(widget<QAction>(session,"selectEntirePlaten")->isEnabled()==(expected!=full),
+                    "Restored crop action eligibility");
+            require(!view->grab().isNull() && !widget<QLabel>(session,"imageInfo")->text().contains("nan",Qt::CaseInsensitive),
+                    "Restored crop did not render");
+            session.close();
+            until([&]{return !closed.isEmpty();},"Crop restoration session did not close");
+        }
+        require(scanStarts==0,"Crop restoration started an acquisition");
+        std::cout<<"Invalid crop restoration and valid precision passed\n";
+        return 0;
+    }
     if(args.contains("--resume-session")) {
         auto runSession=[&](int number,const QImage& previous){
             book::MainWindow session;
@@ -927,6 +993,68 @@ int main(int argc,char** argv) try {
         require(scanStarts==1 && QSettings().value("color/gamma").toInt()==gamma &&
                 QDir(output).entryList(QDir::Files).isEmpty(),"Shutdown committed image settings or started a scan");
         return 0;
+    } else if(args.contains("--destination-check")) {
+        const auto restricted=dir.filePath("restricted");
+        require(QDir().mkpath(restricted),"Destination access fixture");
+        if(::geteuid()!=0) {
+            require(::chmod(QFile::encodeName(restricted).constData(),0555)==0,"Read-only destination fixture");
+            folder->setText(restricted);
+        } else {
+            folder->setText(dir.filePath("absent"));
+        }
+        color->click();
+        until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Destination failure not reported");
+        require(scanStarts==0 && !retry->isVisible() && spinnerIdle(),
+                "Unusable destination started an acquisition or entered save recovery");
+        if(::geteuid()!=0)
+            require(::chmod(QFile::encodeName(restricted).constData(),0700)==0,"Restore destination access");
+        window.findChild<QMessageBox*>("operationError")->accept();
+        until([&]{return color->isEnabled();},"Destination failure did not restore Ready");
+        folder->setText(output);
+        color->click();
+        until([&]{return next()==2 && color->isEnabled();},"Valid destination did not recover");
+        require(scanStarts==1,"Unexpected acquisition count");
+        window.close(); until([&]{return !exit.isEmpty() && !window.isVisible();},"Destination check shutdown failed");
+        require(exit.at(0).at(0).toInt()==0,"Destination check shutdown error");
+        std::cout<<"Destination checked before SANE start; valid destination recovered\n";
+        return 0;
+    } else if(args.contains("--literal-retry")) {
+        widget<QCheckBox>(window,"automaticNumbering")->setChecked(false);
+        prefix->setText("literal");
+        const auto path=QDir(output).filePath("literal.png");
+        QImage original(20,20,QImage::Format_RGB888);
+        original.fill(Qt::red);
+        require(original.save(path),"Literal target fixture");
+        bool confirmed=false;
+        QTimer::singleShot(0,&window,[&]{
+            auto* dialog=window.findChild<QMessageBox*>("confirmOverwrite");
+            if(dialog) { confirmed=true; dialog->button(QMessageBox::Yes)->click(); }
+        });
+        gray->click();
+        until([&]{return info->text().startsWith("Scanning literal.png");},"Literal path not prepared");
+        require(confirmed && QFile::remove(path),"Remove approved target during acquisition");
+        until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Missing approved target not reported");
+        auto* warning=window.findChild<QMessageBox*>("operationError");
+        require(warning->text().contains("Approved destination no longer exists") && retry->isVisible(),
+                "Missing approved target did not enter safe retry state");
+        require(original.save(path),"Recreated literal target fixture");
+        warning->accept();
+        until([&]{return !window.findChild<QMessageBox*>("operationError");},"Dismiss missing-target error");
+        retry->click();
+        until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Retry overwrote a recreated target");
+        require(QImage(path).convertToFormat(original.format())==original && retry->isVisible(),
+                "Replacement approval was not revoked");
+        require(QFile::remove(path),"Clear recreated target");
+        window.findChild<QMessageBox*>("operationError")->accept();
+        until([&]{return !window.findChild<QMessageBox*>("operationError");},"Dismiss collision error");
+        retry->click();
+        until([&]{return color->isEnabled() && QFile::exists(path);},"No-replace retry failed");
+        require(scanStarts==1 && QImage(path).size()==QSize(354,472) && remove->isEnabled(),
+                "Retry reacquired or lost the pending page");
+        window.close(); until([&]{return !exit.isEmpty() && !window.isVisible();},"Literal retry shutdown failed");
+        require(exit.at(0).at(0).toInt()==0,"Literal retry shutdown error");
+        std::cout<<"Missing literal target revoked overwrite and retried safely\n";
+        return 0;
     } else if(args.contains("--close-overwrite")) {
         widget<QCheckBox>(window,"automaticNumbering")->setChecked(false);
         prefix->setText("existing");
@@ -1264,12 +1392,19 @@ int main(int argc,char** argv) try {
         require(!cancel->isVisible() && !cancel->isEnabled() && spinnerActive(), "Incorrect saving controls");
         QTest::keyClick(&window,Qt::Key_Escape);
         require(!cancel->isVisible(), "Escape exposed cancellation during saving");
+        holdBusy.store(true);
         window.close();
+        require(info->text().startsWith("Closing after the current operation"),"Deferred save closure not shown");
+        const int reads=busyReads.load();
+        until([&]{return busyReads.load()>reads && QFile::exists(file(1));},"Save did not enter held return");
+        require(window.isVisible() && exit.isEmpty() && info->text().startsWith("Closing after the current operation"),
+                "Deferred closure indication was lost during return");
+        holdBusy.store(false);
         until([&]{return !window.isVisible() && !exit.isEmpty();}, "Close during save failed");
         require(exit.size()==1 && exit.at(0).at(0).toInt()==0, "Normal shutdown exit code");
         // Simulation full-platen dimensions at 600 dpi, not a physical measurement.
         require(QImageReader(file(1)).size() == QSize(5100, 7020), "Close during save lost or truncated page");
-        require(QDir(output).entryList(QDir::Files).size()==1, "Temporary file left after close");
+        require(QDir(output).entryList(QDir::Files|QDir::Hidden).size()==1, "Temporary file left after close");
         std::cout << "Close during save passed\n";
         return 0;
     } else if (app.arguments().contains("--fault") || app.arguments().contains("--power")) {
@@ -1856,6 +1991,15 @@ int main(int argc,char** argv) try {
         require(QImage(file(4))==first && next()==3,"Delete removed a higher-numbered file");
         bw->click(); until([&]{return QFile::exists(file(3)) && color->isEnabled();},"Gap rescan failed");
         require(next()==5 && QImage(file(3))==mono,"Gap rescan changed orientation or numbering");
+        require(QFile::remove(file(3)),"External deletion of eligible page fixture");
+        remove->click();
+        until([&]{return color->isEnabled();},"Already removed page did not return to Ready");
+        require(!window.findChild<QMessageBox*>("operationError") && !remove->isEnabled() &&
+                !rotateRight->isEnabled() && !imageView->hasCachedImage() && selectedCrop()==edited &&
+                next()==3 && QImage(file(4))==first,"External deletion did not clear eligibility or preserved state");
+        bw->click();
+        until([&]{return QFile::exists(file(3)) && color->isEnabled();},"Externally deleted page number was not reused");
+        require(next()==5 && QImage(file(3))==mono,"External deletion/rescan changed rotation or number");
         require(QFile::copy(file(1),file(8)),"External higher-number fixture");
         color->click(); until([&]{return QFile::exists(file(5)) && color->isEnabled();},"Lowest free number not used after gap");
         require(QImage(file(1))==first && QImage(file(8))==first && next()==6,"Existing file overwritten or stale counter used");

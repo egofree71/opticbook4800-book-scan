@@ -30,16 +30,23 @@ int main(int argc,char** argv) try {
     QCoreApplication::setApplicationVersion(QStringLiteral(OPTICBOOK_BOOK_SCAN_VERSION));
     app.setApplicationDisplayName(QStringLiteral("OpticBook 4800 Book Scan"));
     app.setDesktopFileName(QStringLiteral("opticbook4800-book-scan"));
+    // No SANE handle exists during either startup error. Use the same signal
+    // bridge to dismiss the modal dialog rather than leaving signals pending.
+    const auto startupError = [&termination](QMessageBox::Icon icon, const QString& text) {
+        QMessageBox dialog(icon, QObject::tr("OpticBook 4800 Book Scan"), text, QMessageBox::Ok);
+        termination.watch(dialog);
+        dialog.exec();
+    };
     const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     if (config.isEmpty() || !QDir().mkpath(config)) {
-        QMessageBox::critical(nullptr, QObject::tr("OpticBook 4800 Book Scan"), QObject::tr("Cannot create the application configuration directory."));
+        startupError(QMessageBox::Critical, QObject::tr("Cannot create the application configuration directory."));
         return 1;
     }
     QLockFile lock(QDir(config).filePath("instance.lock"));
     // Do not declare a long-running scanning session stale based on lock age.
     lock.setStaleLockTime(0);
     if (!lock.tryLock(0)) {
-        QMessageBox::warning(nullptr, QObject::tr("OpticBook 4800 Book Scan"), QObject::tr("Another instance is running or the application lock is unavailable."));
+        startupError(QMessageBox::Warning, QObject::tr("Another instance is running or the application lock is unavailable."));
         return 1;
     }
     // Exit only after the controller has closed SANE on its owner thread.

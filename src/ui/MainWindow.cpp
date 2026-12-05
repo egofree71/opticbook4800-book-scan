@@ -852,7 +852,11 @@ void MainWindow::requestPreferences() {
 void MainWindow::setPlatenBounds(QRectF bounds) {
     const bool fullPlaten=!bounds_.isEmpty() && crop_==bounds_;
     bounds_=bounds;
-    crop_=fullPlaten ? bounds_ : crop_.intersected(bounds_);
+    // Invalid stored geometry must never reach the view or a scan request.
+    const bool finite=std::isfinite(crop_.x()) && std::isfinite(crop_.y()) &&
+        std::isfinite(crop_.width()) && std::isfinite(crop_.height()) &&
+        std::isfinite(crop_.right()) && std::isfinite(crop_.bottom());
+    crop_=fullPlaten || !finite || !crop_.isValid() ? bounds_ : crop_.intersected(bounds_);
     if(crop_.isEmpty()) crop_=bounds_;
     else {
         // Enlarge older undersized selections and shift them inside the platen.
@@ -1217,6 +1221,10 @@ void MainWindow::updateControls() {
     const bool canZoom = hasInteractiveImage && !platenDisplayed_;
     for(auto* action:navigationActions_) action->setEnabled(canZoom);
     view_->setInteractionEnabled(hasInteractiveImage);
+    // Keep the notification visible through intermediate page/return updates.
+    if(explicitClose_ && closing_ && !shutdownStarted_ &&
+       (state_==State::Saving || state_==State::Returning || state_==State::Removing || state_==State::Rotating))
+        info_->setText(tr("Closing after the current operation…"));
 }
 void MainWindow::updateCropInfo() {
     if (platenDisplayed_)
@@ -1408,7 +1416,8 @@ void MainWindow::savePending() {
         worker->save(image,path,format,quality,compression,overwrite);
     },Qt::QueuedConnection);
 }
-void MainWindow::onSaved(QString error) {
+void MainWindow::onSaved(QString error, bool overwrite) {
+    pendingOverwrite_=overwrite;
     view_->clearAcquisition();
     if(!error.isEmpty()) {
         // Keep the uncommitted page visible and prevent further acquisitions

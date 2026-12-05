@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 cmake_minimum_required(VERSION 3.20)
-project(OpticBook4800BookScan VERSION 0.1.58 LANGUAGES CXX)
+project(OpticBook4800BookScan VERSION 0.1.59 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -40,6 +40,7 @@ if(BUILD_TESTING)
     add_test(NAME tone_tests COMMAND tone_tests)
     add_executable(page_tests tests/page_tests.cpp)
     target_link_libraries(page_tests PRIVATE page_core)
+    target_link_options(page_tests PRIVATE -Wl,--wrap=fsync)
     add_test(NAME page_tests COMMAND page_tests)
     add_executable(scan_preview_tests tests/scan_preview_tests.cpp)
     target_link_libraries(scan_preview_tests PRIVATE scanner_ui)

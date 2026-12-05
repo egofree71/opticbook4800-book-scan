@@ -365,8 +365,12 @@ tests exercise RGB, Gray and packed mono, bounded dimensions, immutable
 snapshots and all rotation policies against full-resolution output. It also covers
 frame conversion, rotation and metadata, last-page deletion, Unix permissions and format-specific lowest-free-number discovery across prefixes, extension aliases, case and widths, including multiple gaps, oversized suffixes and occupied non-file names, path validation, file encoding and no-replace publication,
 including simultaneous attempts to publish the same path. Manual replacement
-tests cover repeated rotations, replacement of externally changed pages, missing/non-regular targets and preserving the original
-file if encoding fails.
+tests cover repeated rotations, replacement of externally changed pages,
+missing rotation targets, already-absent deletion targets and non-regular
+targets, and preserving the original file if encoding fails. Regression
+coverage includes maximum-length names, destination permissions (non-root),
+real bounded-file write failure, injected file/directory fsync failures and
+invalid persisted crop geometry.
 
 For integration with the separately supplied **simulation** backend:
 
@@ -382,7 +386,11 @@ The script uses the driver's `build/simulation` library (building it with
 and the offscreen Qt platform. The simulation backend cannot operate USB
 hardware. The application is linked against standard libsane; the loader
 selects the simulation backend through the isolated environment. Do not
-run the integration executables directly against a hardware backend.
+run the integration executables directly against a hardware backend. The
+robustness scenarios also verify both startup dialogs with all three
+termination signals, destination rejection before `sane_start`, revoked
+literal overwrite approval on retry, deferred close through save and return,
+and external deletion of an eligible page followed by same-number rescan.
 
 ## Tonal adjustments (0.1.37)
 

@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Current as of 5 December 2026 — version 0.1.58.** Read this first;
+**Current as of 5 December 2026 — version 0.1.59.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -111,7 +111,8 @@ until backend release. See the architecture document for thread contracts.
   rectangle; edit it in millimeters via the image. A preview-only context action
   selects the full platen without another acquisition. Each
   dimension must be at least 12.7 mm (half an inch); older undersized stored
-  crops are enlarged and shifted inward as needed.
+  crops are enlarged and shifted inward as needed. Invalid or non-finite
+  persisted rectangles are restored as the full platen.
   Preview always fits the platen, including on resize; no wheel zoom or
   panning. Left drag moves/resizes the selection. Page view has horizontal
   and vertical scroll bars on overflowing axes, synchronized with zoom and
@@ -162,7 +163,10 @@ until backend release. See the architecture document for thread contracts.
   digits. Disable it to use a literal filename (extension supplied by format),
   with explicit confirmation before replacing an existing regular file.
   Numbered acquisitions never overwrite a file. Retry keeps the prepared path
-  and replacement approval.
+  and replacement approval unless the approved literal target is observed
+  missing; in that case approval is revoked and retry is strictly no-replace.
+  The worker checks destination write/search access and the final path before
+  acquisition; storage errors can still occur afterward.
   Rotation parity follows that number, including across restarts; the policy is
   persisted. Modes are none, ±90°, 180° odd/even. Disabling numbering disables
   odd/even rotation and resets an alternating choice to None.
@@ -173,7 +177,8 @@ until backend release. See the architecture document for thread contracts.
   displayed), clears the display and preserves the crop. It targets the last
   acquisition, not the highest number. The next scan reuses the lowest gap.
   Output folder/prefix/format/numbering changes invalidate the target. External
-  deletion between scans is supported; external replacement/editing of the
+  deletion between scans is supported; deleting an already-absent eligible page
+  clears the normal last-page state. External replacement/editing of the
   eligible last page is unsupported.
 - PNG default, JPEG and optional TIFF. The gear beside Format opens a modal
   for JPEG quality (linked slider and percentage field, 95% default) or TIFF compression (None or LZW, default LZW)
@@ -183,7 +188,9 @@ until backend release. See the architecture document for thread contracts.
   focus is indicated at the category list border.
   Atomic no-replace publication
   via renameat2 or hard link; directory sync failure after commit is a warning.
-  Preserve permission policy. Save failure retains pixels for retry or
+  Short independent temporary names avoid consuming the final name's length
+  budget. Actual write, encoder, flush and file-sync failures include their
+  available diagnostics. Preserve permission policy. Save failure retains pixels for retry or
   discard; no further scans until resolved. Discard restores the last saved
   page or an empty view, not an earlier preview.
 - Progressive display uses immutable snapshots at most 1200 px on either
@@ -199,7 +206,9 @@ until backend release. See the architecture document for thread contracts.
 - Scan/file actions and physical buttons remain disabled until `scan-busy`
   clears after acquisition, including success. No queued scan or voluntary
   cancellation dialog. Errors are reported. SIGINT/SIGTERM/SIGHUP use the
-  ordinary orderly close path; active dialogs are rejected, staged edits
+  ordinary orderly close path, including dismissal of the two startup error
+  dialogs. A deferred close during file work or return is indicated in the
+  footer. Active dialogs are rejected, staged edits
   and overwrite approval are not committed, and the pending-page save policy
   is preserved. New non-save errors during explicit shutdown are logged
   without introducing a new acknowledgment barrier. Panel sensor polling
@@ -211,6 +220,22 @@ until backend release. See the architecture document for thread contracts.
   SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.59: Functional robustness corrections from the independent frontend
+  audit (F-04, F-05, F-06, F-08, F-09 and F-10). On Debian 13 with GCC 14,
+  Qt 6.8.2 and SANE 1.2.1, all targets compiled with the project's warning
+  flags. All eight suite commands passed in Release (also on the unmodified
+  0.1.58 baseline) and with frontend AddressSanitizer/UndefinedBehaviorSanitizer;
+  CMake/CTest were unavailable, so the equivalent targets and commands were
+  built/run directly with Qt moc/rcc. LeakSanitizer could not run under the
+  environment's ptrace restrictions. The supplied 4 December driver was built
+  unmodified with `--simulation`. An isolated 2 MiB tmpfs reproduced the
+  original PNG save diagnostic; the corrected PNG, JPEG and TIFF saves all
+  reported ENOSPC, left no partial file and succeeded on a larger tmpfs.
+  Non-root permission tests, startup signals, maximum-length names, actual
+  write and injected fsync failures, missing literal target/collision retry,
+  crop repair, deferred close and already-absent deletion all passed.
+  No native desktop or physical scanner test was performed.
 
 - 0.1.58: Added project copyright and SPDX headers to C++ sources, tests
   and shell scripts, centralized metadata for other project files in

@@ -146,21 +146,27 @@ first-release requirements. Do not add a separate B&W brightness control.
   file on ordinary errors. Treat the output directory as dedicated to the
   scanning session; external deletion between scans is supported, but replacing
   or editing the eligible last page externally is not supported and does not
-  prevent explicit deletion or rotation. Refuse missing or non-regular targets.
+  prevent explicit deletion or rotation. Refuse non-regular targets and
+  missing rotation targets.
 - Never overwrite an existing file in numbered mode. In literal-name mode,
   replace only an explicitly approved regular file, after a complete successful
-  acquisition and encoding. Manual rotation is an explicit replacement of the
+  acquisition and encoding. If the approved target is observed missing during
+  publication, revoke the approval and allow only a no-replace retry.
+  Manual rotation is an explicit replacement of the
   eligible page only. An acquisition cancellation or failure consumes no number.
 - Delete (physical or GUI) permanently removes the last successfully saved
   eligible page by its recorded path (even while a preview is displayed) and clears
-  the display only on successful removal. The next
+  the display only on successful removal (including a target already absent).
+  Preserve eligibility for genuine removal failures. The next
   scan rediscovers the lowest free number in the selected format, reusing the
   deleted number unless a lower gap exists. Rotation follows the actual number. Preserve the crop and scan settings.
 - Initial implementation: only the most recent file from the current output
   sequence and running session is eligible for deletion. Changing the folder,
   prefix, numbering or format clears that target. Do not infer
   deletion targets from existing files in a directory or after restart.
-- Save failure: retain the oriented image in memory, block new acquisitions,
+- Check destination access and the prepared filename before final acquisition,
+  as a best-effort check without reserving the path. Save failure: retain the
+  oriented image in memory, block new acquisitions, report the observed cause,
   offer retry at the same path or explicit discard. No number is consumed.
 - Keep zoom and manual rotation controls in the toolbar.
   The idle footer shows live selection dimensions in millimeters for a preview,
@@ -176,17 +182,20 @@ first-release requirements. Do not add a separate B&W brightness control.
   another dialog is active; report persistent errors when eligible. Suppress
   repeated acknowledged polling errors until a successful sensor poll or a
   different error. During explicit shutdown log non-save errors rather than
-  requiring another acknowledgment.
+  requiring another acknowledgment. Indicate a deferred close in the footer
+  while the current operation settles.
 - After any acquisition, disable scan and file commands and ignore physical
   buttons until the backend worker is no longer busy. A successful return
   needs no extra message besides the existing spinner. No cancellation popup, queued scan or
   fixed return delay.
 - Handle SIGINT, SIGTERM and SIGHUP through orderly cancellation and shutdown,
   rejecting active dialogs without committing staged edits or overwrite
-  approval, and preserving the explicit save retry/discard policy.
+  approval, and preserving the explicit save retry/discard policy. The two
+  startup error dialogs must also dismiss on these signals.
 - Store output, rotation, crop, acquisition settings and window geometry
   using QSettings. Start with PNG and 300 dpi per mode; derive the next number
-  from the files rather than persisting a stale global counter.
+  from the files rather than persisting a stale global counter. Restore
+  invalid or non-finite crop geometry as the full platen.
 - Automatic standby with a compatible backend, no user setting; arm
   after five minutes of material inactivity and immediately on normal
   close, without restarting an existing arm or attempting to wake an absent scanner.

@@ -10,7 +10,7 @@ if [[ ${1:-} == --offline ]]; then
     trap 'rm -rf "$work"' EXIT
     : > "$work/dll.conf"
     export SANE_CONFIG_DIR="$work" QT_QPA_PLATFORM=offscreen OPTICBOOK4800_SIM_BUTTONS=''
-    for scenario in startup-no-backend close-about close-jpeg close-tiff close-folder; do
+    for scenario in startup-no-backend close-about close-jpeg close-tiff close-folder restore-crop; do
         mkdir -m 700 "$work/$scenario"
         OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" "$build/gui_smoke" "--$scenario"
     done
@@ -75,6 +75,11 @@ OPTICBOOK4800_SIM_STATE_DIR="$work/manual-preview-fault" OPTICBOOK4800_SIM_BUTTO
 for scenario in legacy-threshold legacy-default-threshold persisted-manual persisted-automatic legacy-tone persisted-tone minimum-crop output-settings; do
     mkdir -m 700 "$work/$scenario"
     OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' "$build/gui_smoke" "--$scenario"
+done
+for scenario in startup-signals destination-check literal-retry; do
+    mkdir -m 700 "$work/$scenario"
+    OPTICBOOK4800_SIM_STATE_DIR="$work/$scenario" OPTICBOOK4800_SIM_BUTTONS='' \
+        OPTICBOOK4800_SIM_FIRST_MAIN_BULK_MS=500 "$build/gui_smoke" "--$scenario"
 done
 mkdir -m 700 "$work/settings-preview-cancel" "$work/settings-preview-fault"
 OPTICBOOK4800_SIM_STATE_DIR="$work/settings-preview-cancel" OPTICBOOK4800_SIM_BUTTONS='' \

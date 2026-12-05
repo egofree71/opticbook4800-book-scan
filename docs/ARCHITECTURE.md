@@ -113,6 +113,9 @@ exit. Before Qt starts any
 threads, SIGINT, SIGTERM and SIGHUP are blocked and routed through a Linux
 `signalfd` and `QSocketNotifier` to the existing deferred close path. This
 keeps SANE cleanup on its owner thread and preserves the unsaved-page policy.
+Before MainWindow exists, the same notifier dismisses either startup error
+dialog; neither branch has a SANE session. The footer indicates deferred
+closure while saving, returning, removing or rotating.
 `beginDialog`/`endDialog` retain the shared modal interlock and track a
 `QPointer<QDialog>` for explicit close. Rejecting a dialog runs its normal
 completion path; staged changes and overwrite consent are not committed.
@@ -275,14 +278,20 @@ is persisted; external deletions between acquisitions are discovered automatical
 Automatic numbering uses a minimum width of four digits; disabling it uses
 the literal name and the format extension. The GUI validates and confirms
 an existing regular destination before queuing a scan. The worker checks
-the destination again; a new destination is still published without replacement.
+the destination again, including a best-effort write/search permission check
+and a filesystem lookup of the final name; a new destination is still
+published without replacement. This does not reserve the destination.
 An approved replacement uses the existing atomic replacement path and preserves
 permission bits. No inode identity guarantee is added to the dedicated-folder
 policy. Alternating rotation is disabled without a page number. Save retries
-retain the prepared path, approval, orientation and encoding settings.
+retain the prepared path, orientation and encoding settings. If the approved
+target is observed missing during replacement, the worker reports the
+failure and revokes approval; subsequent retries cannot replace a new entry.
 
-The writer encodes into a temporary file in the destination directory,
-flushes it, and publishes with Linux `renameat2(RENAME_NOREPLACE)` or a
+The writer encodes into a short, independent temporary name in the destination
+directory. Unbuffered encoding preserves the first write failure and device
+diagnostic even if the encoder reports a generic error. It flushes and
+synchronizes the file, and publishes with Linux `renameat2(RENAME_NOREPLACE)` or a
 hard-link fallback. Either primitive rejects a concurrently created target.
 If neither is supported, saving fails rather than using an unsafe rename.
 The temporary file is cleaned up on ordinary failures. This is atomic
@@ -299,7 +308,8 @@ Manual rotation keeps the original page in memory until the rotated image has
 been encoded and published. The worker retains the path, format, JPEG quality and TIFF compression
 of the eligible saved file. The output directory is dedicated to the scanning
 session; deletion and rotation operate on this recorded path without comparing
-inode, timestamp or contents. Missing or non-regular targets are refused.
+inode, timestamp or contents. Non-regular targets are refused; a missing
+rotation target is refused, while a missing deletion target is already removed.
 Replacement is atomic and encoded from the cached acquisition, including for
 JPEG, so repeated rotations do not accumulate JPEG recompression losses. The
 number and automatic rotation settings do not change. External deletion between

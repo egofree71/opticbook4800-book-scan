@@ -188,8 +188,12 @@ void Worker::save(QImage image, QString path, QString format, int quality, int t
         lastPage_ = LastPage{path, format, quality, tiffCompression};
         if (!directorySynced)
             emit publicationWarning(tr("Page saved, but the directory could not be synchronized. Check the storage before continuing."));
-        emit saved({});
-    } catch (const std::exception& e) { emit saved(QString::fromUtf8(e.what())); }
+        emit saved({}, overwrite);
+    } catch (const MissingPage&) {
+        // A missing approved target revokes replacement approval permanently
+        // for this acquisition, even if another file later appears at the path.
+        emit saved(tr("Approved destination no longer exists. Retry to save without replacing any file."), false);
+    } catch (const std::exception& e) { emit saved(QString::fromUtf8(e.what()), overwrite); }
 }
 void Worker::remove() {
     try {

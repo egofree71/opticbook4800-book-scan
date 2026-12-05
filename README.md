@@ -89,14 +89,14 @@ the scanner. Use GitHub Issues for technical reports and feedback.
    are recognized, regardless of case.
 2. The black startup platen shows the stored selection; scan directly or use **Preview** (the eye icon in the toolbar) to acquire the entire platen in color at 100 dpi.
    All previews preserve the selection. Move or resize the single rectangle as needed (at least 12.7 mm wide and high); right-click the preview and choose **Select entire platen** to reset it without scanning.
-   Its dimensions in millimeters appear in the footer. The selection is reused across scans and restarts.
+   Its dimensions in millimeters appear in the footer. The selection is reused across scans and restarts; invalid stored geometry falls back to the full platen.
 3. Press Color, Gray or B/W on the scanner (or in the application). A page
    is acquired, oriented, saved automatically and displayed. The file number
    is based on the files actually saved, not a manually editable counter. Alternating
    rotation follows this number and the persisted rotation policy, including after restarting.
 4. Press Delete to permanently remove the most recent eligible file from this
    session. The next scan fills the lowest available number, which may be an earlier gap. The image display becomes empty; the crop
-   remains available for the next scan.
+   remains available for the next scan. If the eligible file was already deleted externally, Delete clears the same state without an error.
 
 The top icon toolbar groups zoom, two manual quarter-turns, preview and three scan modes, Delete
 and Image settings, with 40-logical-pixel icons. Hover over an icon for its action name. The right panel keeps
@@ -152,13 +152,16 @@ available. Numbered acquisitions never overwrite existing files. Unnumbered
 acquisitions require confirmation before replacing an existing regular file;
 Cancel leaves it unchanged and does not start a scan. Retry a scan after
 a collision; numbering will be rediscovered when enabled. A failed save retains the acquired
-page for retry at its original path or explicit discard.
+page for retry at its original path or explicit discard. Destination access is checked before
+acquisition, but storage errors can still occur during saving. If an approved literal target
+has disappeared, retry can publish the retained page only without replacing any file.
 The image appears progressively in fit mode during acquisition, including
 full-platen preview and the selected automatic page orientation. The footer
 shows the operation name and received-row progress until the complete image
 is available. A small translucent, animated spinner stays centered over the
 image during preparation, progressive receipt, saving and backend release.
-It also indicates other active operations; operation failures appear in a dialog. View navigation and crop editing
+It also indicates other active operations; operation failures appear in a dialog. A deferred close
+is indicated in the footer until the operation finishes. View navigation and crop editing
 are unavailable during acquisition, saving and interrupted-scan return.
 Cancellation or acquisition failure restores the preceding cached view;
 only the complete validated frame is saved. The idle footer shows the scan area in preview mode and file metadata in page mode. Filenames retain their literal characters, and sizes use decimal KB below 1 MB and MB with one decimal above that threshold.
@@ -169,6 +172,7 @@ return leaves the finished image and its metadata visible without an extra messa
 ignored; cancellation itself is not an error. Ctrl+C, SIGTERM and SIGHUP
 request the same orderly close as the window close button. Open dialogs are
 rejected on exit; unaccepted edits and overwrite confirmations are discarded.
+The startup configuration and instance-lock error dialogs also close on these signals.
 A failed save still requires retry or explicit discard. Physical buttons are
 suspended during dialogs; after a brief dialog they may remain suspended for
 approximately three seconds to allow the backend to discard retained presses.
@@ -184,7 +188,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.58**. All three editable resolution lists offer
+The current version is **0.1.59**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.

@@ -17,10 +17,32 @@
 #include <thread>
 #include <iostream>
 #include <stdexcept>
+#include <cerrno>
+#include <csignal>
+#include <cstring>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 using namespace book;
 void require(bool ok,const char* message) { if(!ok) throw std::runtime_error(message); }
+template<class Operation>
+std::string failure(Operation operation) {
+    try { operation(); } catch(const std::exception& e) { return e.what(); }
+    throw std::runtime_error("Expected operation to fail");
+}
+namespace {
+int syncFailure = 0;
+bool failDirectorySync = false;
+}
+extern "C" int __real_fsync(int);
+extern "C" int __wrap_fsync(int fd) {
+    struct stat info{};
+    if (syncFailure && ::fstat(fd, &info) == 0 && bool(S_ISDIR(info.st_mode)) == failDirectorySync) {
+        errno = syncFailure;
+        return -1;
+    }
+    return __real_fsync(fd);
+}
 int main(int argc,char** argv) try {
     // Deterministic synthetic permission fixture: 0666 & ~0022 = 0644.
     ::umask(0022);
@@ -129,14 +151,19 @@ int main(int argc,char** argv) try {
     require(!QFile::exists(path),"Eligible changed page not deleted");
     rejected=false; try {replacePage(image,path,"png",95);} catch(const std::exception&) {rejected=true;}
     require(rejected && !QFile::exists(path),"Missing page was recreated");
-    rejected=false; try {removePage(path);} catch(const std::exception&) {rejected=true;}
-    require(rejected,"Missing page deletion reported success");
+    removePage(path);
+    require(!QFile::exists(path),"Missing page deletion did not remain absent");
     require(QDir().mkpath(path),"Create non-file target fixture");
     rejected=false; try {replacePage(image,path,"png",95);} catch(const std::exception&) {rejected=true;}
     require(rejected && QFileInfo(path).isDir(),"Non-file target replaced");
     rejected=false; try {removePage(path);} catch(const std::exception&) {rejected=true;}
     require(rejected && QFileInfo(path).isDir(),"Non-file target deleted");
     require(QDir().rmdir(path),"Clean non-file fixture");
+    require(::symlink("missing.png", QFile::encodeName(path).constData())==0, "Dangling symlink fixture");
+    failure([&]{removePage(path);});
+    failure([&]{replacePage(image,path,"png",95);});
+    require(QFileInfo(path).isSymLink(), "Dangling symlink was removed or replaced");
+    require(QFile::remove(path), "Remove symlink fixture");
     rejected=false; try {pagePath(dir.path(),"../bad",1,"png");} catch(const std::exception&) {rejected=true;} require(rejected,"Unsafe prefix accepted");
     rejected=false; try {savePage(image,dir.path()+"/missing/test.png","png",95);} catch(const std::exception&) {rejected=true;} require(rejected,"Missing directory accepted");
     // Two writers contend for an unreserved name; no-replace publication
@@ -146,6 +173,76 @@ int main(int argc,char** argv) try {
     auto writeRace=[&]{try {savePage(image,race,"png",95); ++successes;} catch(const std::exception&) {}};
     std::thread a(writeRace),b(writeRace); a.join(); b.join();
     require(successes==1 && !QImage(race).isNull(),"Concurrent publication must have exactly one winner");
+    // A legal final name must not lose usable bytes to the temporary suffix.
+    const long nameMax=::pathconf(QFile::encodeName(dir.path()).constData(),_PC_NAME_MAX);
+    if(nameMax>=250 && nameMax<4096) {
+        const OutputSettings longName{dir.path(),QString(int(nameMax)-8,'p'),"png",true};
+        const auto destination=preparePage(longName);
+        savePage(image,destination.path,"png",95);
+        replacePage(gapImage,destination.path,"png",95);
+        require(QImage(destination.path).pixelColor(0,0)==gapImage.pixelColor(0,0),"Maximum-length filename failed");
+        auto tooLong=longName;
+        tooLong.prefix+='p';
+        require(failure([&]{preparePage(tooLong);}).find(std::strerror(ENAMETOOLONG))!=std::string::npos,
+                "Overlong destination was not diagnosed before acquisition");
+        removePage(destination.path);
+    }
+    if(::geteuid()!=0) {
+        QTemporaryDir restricted;
+        require(restricted.isValid(),"Restricted directory fixture");
+        const auto restrictedPath=QFile::encodeName(restricted.path());
+        const auto target=restricted.filePath("page.png");
+        savePage(image,target,"png",95);
+        require(::chmod(restrictedPath.constData(),0555)==0,"Read-only directory fixture");
+        const auto denied=failure([&]{preparePage({restricted.path(),"scan_","png",true});});
+        failure([&]{removePage(target);});
+        require(::chmod(restrictedPath.constData(),0000)==0,"Inaccessible directory fixture");
+        failure([&]{removePage(target);});
+        require(::chmod(restrictedPath.constData(),0700)==0,"Restore directory access");
+        require(denied.find(std::strerror(EACCES))!=std::string::npos && QFile::exists(target),
+                "Access failure was not diagnosed or page removed");
+    }
+    // Real write failure, independent of free disk space. A bounded file
+    // size forces the encoder's writes to fail without altering the filesystem.
+    struct rlimit originalLimit{};
+    require(::getrlimit(RLIMIT_FSIZE,&originalLimit)==0,"Read file-size limit");
+    if(originalLimit.rlim_cur>4096) {
+        const auto previousHandler=std::signal(SIGXFSZ,SIG_IGN);
+        auto limit=originalLimit;
+        limit.rlim_cur=4096;
+        require(::setrlimit(RLIMIT_FSIZE,&limit)==0,"Limit file size");
+        QImage noisy(200,200,QImage::Format_RGB888);
+        unsigned value=17;
+        for(int y=0;y<noisy.height();++y)
+            for(int x=0;x<noisy.width()*3;++x) {
+                value=value*1664525u+1013904223u;
+                noisy.scanLine(y)[x]=value>>24;
+            }
+        const auto writeTarget=dir.filePath("write-failure.png");
+        std::string writeError;
+        try { savePage(noisy,writeTarget,"png",95); }
+        catch(const std::exception& e) { writeError=e.what(); }
+        require(::setrlimit(RLIMIT_FSIZE,&originalLimit)==0,"Restore file-size limit");
+        std::signal(SIGXFSZ,previousHandler);
+        require(writeError.find("Cannot write temporary image")!=std::string::npos &&
+                !QFile::exists(writeTarget) && QDir(dir.path()).entryList({".opticbook-*"},QDir::Files|QDir::Hidden).isEmpty(),
+                "Write failure not reported precisely or left a partial image");
+        savePage(noisy,writeTarget,"png",95);
+        require(QImage(writeTarget).convertToFormat(noisy.format())==noisy,"Retry after write failure lost pixels");
+    }
+    const auto syncTarget=dir.filePath("sync.png");
+    syncFailure=EIO;
+    const auto syncError=failure([&]{savePage(image,syncTarget,"png",95);});
+    syncFailure=0;
+    require(syncError.find("Cannot synchronize image to disk")!=std::string::npos &&
+            syncError.find(std::strerror(EIO))!=std::string::npos && !QFile::exists(syncTarget),
+            "Image synchronization failure published a page or hid the cause");
+    syncFailure=EIO;
+    failDirectorySync=true;
+    const bool synced=savePage(image,syncTarget,"png",95);
+    syncFailure=0;
+    failDirectorySync=false;
+    require(!synced && !QImage(syncTarget).isNull(),"Post-publication directory sync failure was not a warning");
     // Literal naming neither allocates a number nor applies alternating rotation.
     OutputSettings literal{dir.path(),"W1a","png",false};
     const auto named=preparePage(literal);

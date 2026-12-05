@@ -5,6 +5,7 @@
 #include "Scanner.h"
 #include <QImage>
 #include <QString>
+#include <stdexcept>
 
 namespace book {
 /// Right/Left are 90-degree turns; Even/Odd select 180 degrees by output number.
@@ -65,11 +66,12 @@ struct PageDestination {
     int number; ///< Positive page number for alternating rotation; zero for a literal name.
 };
 /**
- * @brief Resolve the next filename before scanning, without creating a file.
- * @throws std::runtime_error If the directory is missing, numbers are exhausted
- * or the chosen path exists without explicit approval.
+ * @brief Resolve the next filename and check destination access before scanning.
+ * @throws std::runtime_error If the directory is missing or inaccessible,
+ * numbers are exhausted or the chosen path is invalid or occupied without approval.
  * @throws std::invalid_argument For invalid naming settings.
- * A concurrent writer can still claim a new path; savePage() must not replace it.
+ * Access and availability may change; savePage() must not replace an entry
+ * created concurrently at the prepared path.
  */
 PageDestination preparePage(const OutputSettings& output);
 /// Capture 0666 masked by the process umask; call once before starting threads.
@@ -78,7 +80,8 @@ void initializePagePermissions();
  * @pre The caller owns the target path for the current scanning session.
  * @warning External deletions between scans are supported; a replaced regular
  * file at this path is deliberately deleted. No protection from concurrent path changes.
- * @throws std::runtime_error If the target is missing, not a regular file or cannot be removed.
+ * A missing target is already removed.
+ * @throws std::runtime_error If the target is not a regular file or cannot be removed.
  */
 void removePage(const QString& path);
 /** Encode and publish atomically without replacing an existing file.
@@ -91,6 +94,11 @@ void removePage(const QString& path);
  * @throws std::runtime_error On publication failure.
  */
 bool savePage(const QImage& image, const QString& path, const QString& format, int quality, int tiffCompression = 1);
+/// The approved replacement target was observed missing; no replacement committed.
+class MissingPage : public std::runtime_error {
+public:
+    MissingPage() : std::runtime_error("Destination file no longer exists") {}
+};
 /** Atomically replace an explicitly approved destination or the eligible last page.
  * Preserve ordinary permission bits (0777); do not compare the file's identity or contents.
  * @param image Cached acquired pixels, already rotated as requested.
@@ -102,7 +110,8 @@ bool savePage(const QImage& image, const QString& path, const QString& format, i
  * The regular-file checks are not atomic with replacement.
  * @pre The caller owns the target path or has explicit overwrite approval.
  * @return True if the directory was synchronized; false if replacement succeeded but synchronization failed.
- * @throws std::runtime_error If the target is missing, not a regular file or replacement fails.
+ * @throws MissingPage If the target is observed missing.
+ * @throws std::runtime_error If the target is not a regular file or replacement fails.
  */
 bool replacePage(const QImage& image, const QString& path, const QString& format, int quality, int tiffCompression = 1);
 }
