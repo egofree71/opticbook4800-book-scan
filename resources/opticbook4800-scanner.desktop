@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=OpticBook 4800 Scanner
+Name=OpticBook 4800 Book Scan
 Comment=Scan books with the Plustek OpticBook 4800
 Exec=opticbook4800-scanner
 Icon=opticbook4800-scanner

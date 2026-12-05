@@ -409,7 +409,7 @@ MainWindow::~MainWindow() {
 }
 void MainWindow::buildUi() {
     initializeToolbarResources();
-    setWindowTitle(tr("OpticBook 4800 Scanner"));
+    setWindowTitle(tr("OpticBook 4800 Book Scan"));
     resize(900,760);
     auto* central=new QWidget(this);
     auto* layout=new QVBoxLayout(central);
@@ -694,6 +694,100 @@ void MainWindow::buildToolbar() {
     toolbar->addSeparator();
     settingsAction_ = addAction("preferences", "settings", tr("Image settings"));
     connect(settingsAction_, &QAction::triggered, this, &MainWindow::requestPreferences);
+    auto* spacer = new QWidget(toolbar);
+    spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    toolbar->addWidget(spacer)->setObjectName("aboutSpacer");
+    aboutAction_ = addAction("about", "about", tr("About"));
+    connect(aboutAction_, &QAction::triggered, this, &MainWindow::showAbout);
+}
+void MainWindow::showAbout() {
+    if (modalOpen_ || closing_ || state_ != State::Ready) return;
+    modalOpen_ = true;
+    updateControls();
+    auto* dialog = new QDialog(this);
+    dialog->setObjectName("aboutDialog");
+    dialog->setWindowTitle(tr("About OpticBook 4800 Book Scan"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    auto* layout = new QVBoxLayout(dialog);
+    layout->setContentsMargins(20, 20, 20, 16);
+    layout->setSpacing(12);
+    auto* header = new QHBoxLayout;
+    auto* icon = new QLabel(dialog);
+    icon->setObjectName("aboutIcon");
+    icon->setPixmap(windowIcon().pixmap(QSize(80, 80), dialog->devicePixelRatioF()));
+    header->addWidget(icon);
+    auto* heading = new QVBoxLayout;
+    auto* name = new QLabel(tr("OpticBook 4800 Book Scan"), dialog);
+    auto font = name->font();
+    font.setBold(true);
+    font.setPointSizeF(font.pointSizeF() * 1.4);
+    name->setFont(font);
+    heading->addWidget(name);
+    auto* version = new QLabel(tr("Version %1").arg(QCoreApplication::applicationVersion()), dialog);
+    version->setObjectName("aboutVersion");
+    heading->addWidget(version);
+    auto* subtitle = new QLabel(tr("Free and open-source book scanning software for Linux."), dialog);
+    subtitle->setWordWrap(true);
+    heading->addWidget(subtitle);
+    header->addLayout(heading, 1);
+    layout->addLayout(header);
+    auto* description = new QLabel(tr("Designed for the Plustek OpticBook 4800, with persistent scan area selection, automatic page numbering, alternating page rotation and support for the scanner's physical buttons."), dialog);
+    description->setWordWrap(true);
+    layout->addWidget(description);
+
+    auto addSection = [&](const QString& title) {
+        auto* group = new QGroupBox(title, dialog);
+        auto* form = new QFormLayout(group);
+        form->setHorizontalSpacing(24);
+        form->setVerticalSpacing(6);
+        form->setLabelAlignment(Qt::AlignLeft);
+        layout->addWidget(group);
+        return form;
+    };
+    auto addLink = [&](QFormLayout* form, const QString& label, const QString& text, const QString& url) {
+        auto* link = new QLabel(QStringLiteral(R"(<a href="%1" style="color:#286b9f">%2</a>)").arg(url.toHtmlEscaped(), text.toHtmlEscaped()), dialog);
+        link->setTextFormat(Qt::RichText);
+        link->setTextInteractionFlags(Qt::TextBrowserInteraction);
+        link->setOpenExternalLinks(true);
+        link->setToolTip(url);
+        form->addRow(label, link);
+    };
+    const auto repository = QStringLiteral("https://github.com/egofree71/opticbook4800-book-scan");
+    auto* project = addSection(tr("Project"));
+    project->addRow(tr("Created by"), new QLabel(QStringLiteral("Philippe De Pol"), dialog));
+    addLink(project, tr("Source code"), tr("GitHub"), repository);
+    addLink(project, tr("License"), tr("GNU GPL v3"), QStringLiteral("https://www.gnu.org/licenses/gpl-3.0.html"));
+    addLink(project, tr("Professional profile"), tr("LinkedIn"), QStringLiteral("https://www.linkedin.com/in/philippe-de-pol/"));
+    addLink(project, tr("Bug reports and feedback"), tr("GitHub Issues"), repository + QStringLiteral("/issues"));
+    auto* technologies = addSection(tr("Technologies and related projects"));
+    addLink(technologies, tr("User interface"), tr("Qt 6"), QStringLiteral("https://www.qt.io/"));
+    addLink(technologies, tr("Scanner interface"), tr("SANE"), QStringLiteral("https://www.sane-project.org/"));
+    addLink(technologies, tr("Scanner driver"), tr("OpticBook 4800 SANE backend"), QStringLiteral("https://github.com/egofree71/opticbook4800-sane"));
+    // Both sections share a label column, sized from the actual translated text.
+    int labelWidth = 0;
+    for (auto* form : {project, technologies}) {
+        for (int row = 0; row < form->rowCount(); ++row) {
+            auto* label = form->itemAt(row, QFormLayout::LabelRole)->widget();
+            labelWidth = std::max(labelWidth, label->sizeHint().width());
+        }
+    }
+    for (auto* form : {project, technologies}) {
+        for (int row = 0; row < form->rowCount(); ++row)
+            form->itemAt(row, QFormLayout::LabelRole)->widget()->setMinimumWidth(labelWidth);
+    }
+    auto* disclaimer = new QLabel(tr("This is an independent project and is not affiliated with or endorsed by Plustek."), dialog);
+    disclaimer->setWordWrap(true);
+    layout->addWidget(disclaimer);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(dialog, &QDialog::finished, this, [this]{
+        modalOpen_ = false;
+        finishOrClose();
+    });
+    const int width = std::max(520, dialog->minimumSizeHint().width());
+    dialog->resize(width, layout->totalHeightForWidth(width));
+    dialog->open();
 }
 void MainWindow::compactInitialLayout() {
     // Preserve the height; size the initial viewport to a portrait platen.
@@ -1088,6 +1182,7 @@ void MainWindow::updateControls() {
     retry_->setVisible(state_==State::SaveFailed);
     discard_->setVisible(state_==State::SaveFailed);
     settingsAction_->setEnabled(ready && scannerAvailable_);
+    aboutAction_->setEnabled(ready);
     for(auto* action:rotationActions_) action->setEnabled(ready && !platenDisplayed_ && !page_.isNull() && lastPageEligible_);
     const bool canInteract=state_!=State::Scanning && state_!=State::Saving &&
         !(state_==State::Returning && interruptedReturn_);
@@ -1108,7 +1203,7 @@ void MainWindow::activity(QString text) {
 void MainWindow::showError(const QString& text) {
     if (modalOpen_) return;
     modalOpen_=true;
-    auto* message=new QMessageBox(QMessageBox::Warning,tr("OpticBook 4800 Scanner"),text,QMessageBox::Ok,this);
+    auto* message=new QMessageBox(QMessageBox::Warning,tr("OpticBook 4800 Book Scan"),text,QMessageBox::Ok,this);
     message->setObjectName("operationError");
     message->setTextFormat(Qt::PlainText);
     message->setAttribute(Qt::WA_DeleteOnClose);

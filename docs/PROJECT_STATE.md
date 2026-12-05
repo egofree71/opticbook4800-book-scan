@@ -1,6 +1,6 @@
-# Project state — OpticBook 4800 Scanner
+# Project state — OpticBook 4800 Book Scan
 
-**Current as of 4 December 2026 — version 0.1.51.** Read this first;
+**Current as of 5 December 2026 — version 0.1.52.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -76,7 +76,12 @@ until backend release. See the architecture document for thread contracts.
   confirmation of the exact footer alignment remains open.
 - Fixed top toolbar, 40-logical-pixel icons with SVG/96-pixel PNG fallbacks:
   zoom in/out, Fit, actual size; two quarter-turns; Preview and three scan
-  modes; Delete; Image settings. The toolbar tooltips are “Preview” and
+  modes; Delete; Image settings; About at the far right. About is available
+  in Ready even offline, and uses the existing modal interlock to prevent scan
+  commands and panel events. It shows the application icon, runtime version,
+  author, license and public project/technology links. The display name is
+  OpticBook 4800 Book Scan; settings identity and launcher/executable IDs
+  remain unchanged. The toolbar tooltips are “Preview” and
   “Image settings”; the Settings dialog title is unchanged. Preview and empty views disable all four zoom
   actions. No manual half-turn button (two quarter-turns remain available); automatic half-turn unchanged.
 - Default light appearance: Qt Fusion and the owner-approved modern-light
@@ -191,6 +196,17 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.52: About dialog and user-visible application name only; no scanner or
+  file-operation changes. Debian 13 / Qt 6.8.2 / SANE 1.2.1 build and all six
+  non-integration CTest suites passed. The GUI smoke `--startup-no-backend`
+  scenario passed with an injected missing backend and isolated SANE config;
+  it checks the About content, modal interlock and offline command restoration.
+  Actual offscreen dialog rendering was inspected. Full driver simulation and
+  online About regression remain to be run with the matching December backend
+  (the supplied driver archive is from 29 November). No hardware testing.
+  Public repository links are planned addresses until the repositories are
+  published. The existing GPL v3 license file is unchanged.
 
 - 0.1.51: footer-only changes following the owner's report that literal
   underscores in filenames were missing visually during and after scans,

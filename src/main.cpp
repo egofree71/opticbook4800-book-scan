@@ -14,7 +14,7 @@
 #include <QStandardPaths>
 int main(int argc,char** argv) try {
     if(argc==2 && std::string_view(argv[1])=="--version") {
-        std::cout<<"OpticBook 4800 Scanner "<<OPTICBOOK_SCANNER_VERSION<<'\n';
+        std::cout<<"OpticBook 4800 Book Scan "<<OPTICBOOK_SCANNER_VERSION<<'\n';
         return 0;
     }
     book::UnixSignals termination;
@@ -25,17 +25,18 @@ int main(int argc,char** argv) try {
     QCoreApplication::setOrganizationName("OpticBook4800");
     QCoreApplication::setApplicationName("OpticBook4800Scanner");
     QCoreApplication::setApplicationVersion(QStringLiteral(OPTICBOOK_SCANNER_VERSION));
+    app.setApplicationDisplayName(QStringLiteral("OpticBook 4800 Book Scan"));
     app.setDesktopFileName(QStringLiteral("opticbook4800-scanner"));
     const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     if (config.isEmpty() || !QDir().mkpath(config)) {
-        QMessageBox::critical(nullptr, QObject::tr("OpticBook 4800 Scanner"), QObject::tr("Cannot create the application configuration directory."));
+        QMessageBox::critical(nullptr, QObject::tr("OpticBook 4800 Book Scan"), QObject::tr("Cannot create the application configuration directory."));
         return 1;
     }
     QLockFile lock(QDir(config).filePath("instance.lock"));
     // Do not declare a long-running scanning session stale based on lock age.
     lock.setStaleLockTime(0);
     if (!lock.tryLock(0)) {
-        QMessageBox::warning(nullptr, QObject::tr("OpticBook 4800 Scanner"), QObject::tr("Another instance is running or the application lock is unavailable."));
+        QMessageBox::warning(nullptr, QObject::tr("OpticBook 4800 Book Scan"), QObject::tr("Another instance is running or the application lock is unavailable."));
         return 1;
     }
     // Exit only after the controller has closed SANE on its owner thread.

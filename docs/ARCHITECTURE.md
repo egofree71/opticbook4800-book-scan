@@ -63,8 +63,11 @@ all hardware operations and scanner recovery.
   dialog after backend release. A recoverable
   failure, cancellation or detected scanner absence opens Settings without a sample (after acknowledgment
   of any error); shutdown takes precedence over the deferred dialog.
-  The fixed top `QToolBar` uses 40-logical-pixel icons and owns twelve `QAction` objects for zoom, manual
-  quarter-turns, preview acquisition, scan modes, deletion and preferences. `updateControls()` remains the single
+  The fixed top `QToolBar` uses 40-logical-pixel icons and owns twelve primary `QAction` objects for zoom, manual
+  quarter-turns, preview acquisition, scan modes, deletion and preferences,
+  plus the right-aligned About action. About is enabled in Ready regardless
+  of scanner availability and uses the same modal interlock and deferred
+  close path; it performs no acquisition. `updateControls()` remains the single
   source of their eligibility. The supplied SVG artwork and raster fallbacks
   are embedded through Qt resources. The right panel contains scan/output
   settings, conditional Cancel and save recovery. `updateControls()` shows

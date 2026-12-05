@@ -18,7 +18,8 @@ window is created. Qt Fusion and `resources/styles/modern-light.qss` define
 the light theme; `resources/styles.qrc` embeds the stylesheet and its five
 PNG arrows plus the `:/application/` scanner SVG and PNG. The application
 icon is set before windows are created. The desktop launcher ID is
-`opticbook4800-scanner`; the application name used for settings is unchanged.
+`opticbook4800-scanner`; the application name used for settings is unchanged. The display name is
+`OpticBook 4800 Book Scan`.
 CMake installs the launcher and both icon formats into the standard share
 subdirectories. Use `:/styles/` resource URLs rather than working-directory
 paths. Changes to the embedded theme require a rebuild. No external
@@ -28,6 +29,18 @@ the category list serving as the page heading. The Color and Grayscale
 comparison panels use the remaining page height instead of a trailing spacer.
 GUI smoke checks verify that their bottom edges align with the category list
 at the normal dialog size and after vertical resizing.
+
+The About dialog uses the inherited application icon and
+`QCoreApplication::applicationVersion()`. Its external links target the planned
+public application and driver repositories, not the private research repository.
+The right-aligned action uses the existing modal interlock and deferred close
+path. GUI smoke verifies offline/online availability, version, icon, link targets,
+modal command interlocks and restoration after Close. On 5 December 2026,
+0.1.52 built on Debian 13 / Qt 6.8.2; all six non-integration CTest suites
+and the injected missing-backend GUI scenario passed. The full integration
+suite was skipped because the provided 29 November driver predates the
+required `scan-busy` capability and the December standby additions. The
+online About check is included for the matching simulation backend.
 
 ## Footer text and file sizes — 0.1.51
 

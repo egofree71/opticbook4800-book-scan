@@ -179,6 +179,7 @@ int main(int argc,char** argv) try {
     QApplication app(argc,argv);
     book::applyDefaultAppearance(app);
     QCoreApplication::setOrganizationName("OpticBook4800Test"); QCoreApplication::setApplicationName("GuiSmoke");
+    QCoreApplication::setApplicationVersion("9.8.7");
     QTemporaryDir dir; require(dir.isValid(),"Temporary directory");
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
@@ -354,6 +355,43 @@ int main(int argc,char** argv) try {
     auto* rotateLeft=toolbarButton(window,"rotate0");
     auto* rotateRight=toolbarButton(window,"rotate1");
     auto* preferences=toolbarButton(window,"preferences");
+    auto* about=toolbarButton(window,"about");
+    auto checkAbout=[&]{
+        require(about->isEnabled(), "About unavailable in Ready");
+        const int starts=scanStarts.load(), reads=buttonReads.load();
+        about->click();
+        auto* dialog=window.findChild<QDialog*>("aboutDialog");
+        require(dialog && dialog->isVisible() && QApplication::activeModalWidget()==dialog &&
+                !about->isEnabled() && !color->isEnabled() && !preview->isEnabled() && !prefix->isEnabled(),
+                "About modal interlock");
+        auto* version=dialog->findChild<QLabel*>("aboutVersion");
+        auto* icon=dialog->findChild<QLabel*>("aboutIcon");
+        require(version && version->text()=="Version 9.8.7" && icon && !icon->pixmap().isNull(),
+                "About version or application icon");
+        QStringList links;
+        for (auto* label : dialog->findChildren<QLabel*>()) {
+            if (label->openExternalLinks()) {
+                require(label->text().contains(label->toolTip()), "About link target mismatch");
+                links << label->toolTip();
+            }
+        }
+        const QStringList expectedLinks{
+            "https://github.com/egofree71/opticbook4800-book-scan",
+            "https://www.gnu.org/licenses/gpl-3.0.html",
+            "https://www.linkedin.com/in/philippe-de-pol/",
+            "https://github.com/egofree71/opticbook4800-book-scan/issues",
+            "https://www.qt.io/", "https://www.sane-project.org/",
+            "https://github.com/egofree71/opticbook4800-sane"};
+        require(links==expectedLinks, "Incorrect About links");
+        QTest::qWait(300);
+        // A previously queued poll may finish; no acquisition may be started.
+        require(scanStarts==starts && buttonReads<=reads+4, "About started an acquisition or continued polling");
+        auto* buttons=dialog->findChild<QDialogButtonBox*>();
+        require(buttons && buttons->button(QDialogButtonBox::Close), "Missing About Close button");
+        buttons->button(QDialogButtonBox::Close)->click();
+        until([&]{return !window.findChild<QDialog*>("aboutDialog");}, "About dialog not destroyed");
+        require(about->isEnabled() && prefix->isEnabled() && scanStarts==starts, "About did not restore controls");
+    };
     // Settings may open synchronously from cache or after a worker release.
     auto openPreferences=[&](const std::function<void(QDialog*)>& inspect){
         bool handled=false;
@@ -442,6 +480,8 @@ int main(int argc,char** argv) try {
                 isPreview() && selectedCrop()==QRectF(1,2,30,40) &&
                 imageView->grab().toImage().pixelColor(imageView->rect().center())==QColor(Qt::black),
                 "Offline startup controls or stored crop");
+        checkAbout();
+        require(!color->isEnabled() && !preferences->isEnabled(), "About enabled offline scan commands");
         fullArea->trigger();
         const auto edited=selectedCrop();
         require(edited.width()>215 && edited.height()>297,"Offline full-platen selection");
@@ -717,7 +757,7 @@ int main(int argc,char** argv) try {
             "Incorrect toolbar placement or style");
     const QStringList expected{"zoomIn", "zoomOut", "zoomFit", "zoomActual", "|",
                                "rotate0", "rotate1", "|", "acquirePreview", "scan0", "scan1", "scan2",
-                               "|", "deleteLast", "|", "preferences"};
+                               "|", "deleteLast", "|", "preferences", "aboutSpacer", "about"};
     QStringList names;
     for (auto* action : toolbar->actions()) {
         if (action->isSeparator()) {
@@ -725,6 +765,11 @@ int main(int argc,char** argv) try {
             continue;
         }
         names << action->objectName();
+        if (action->objectName()=="aboutSpacer") {
+            require(toolbar->widgetForAction(action)->sizePolicy().horizontalPolicy()==QSizePolicy::Expanding,
+                    "About spacer does not expand");
+            continue;
+        }
         require(!action->toolTip().isEmpty() && !action->icon().pixmap(40,40).isNull() &&
                 !action->icon().pixmap(40,40,QIcon::Disabled).isNull(), "Missing toolbar artwork or tooltip");
         if (action->objectName()=="acquirePreview")
@@ -734,6 +779,10 @@ int main(int argc,char** argv) try {
         require(!window.findChild<QPushButton*>(action->objectName()), "Duplicate legacy action button");
     }
     require(names==expected, "Incorrect toolbar order or grouping");
+    if (args.size()==1) {
+        checkAbout();
+        require(color->isEnabled(), "About did not restore online scanning");
+    }
     require(!window.findChild<QPushButton*>("previewButton") &&
             !window.findChild<QAction*>("rotate2") &&
             !window.findChild<QPushButton*>("cropView") && !window.findChild<QPushButton*>("pageView") &&

@@ -51,6 +51,8 @@ private:
     void buildUi();
     /// Install the fixed toolbar after constructing the image view.
     void buildToolbar();
+    /// Show project information offline, interlocking scan and panel commands.
+    void showAbout();
     /// Restore and sanitize persisted settings without acquiring an image.
     void restoreSettings();
     /// Apply the initial portrait layout or widen a legacy window once; skip maximized/fullscreen.
@@ -180,6 +182,7 @@ private:
     QString activityText_; ///< Current operation name, used for row-progress text.
     QSplitter* splitter_;
     QAction* settingsAction_;
+    QAction* aboutAction_;
     QAction* deleteAction_;
     QAction* previewAction_;
     QAction* fullAreaAction_; ///< Platen-only context action; does not acquire pixels.

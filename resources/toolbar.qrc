@@ -1,5 +1,7 @@
 <RCC>
     <qresource prefix="/toolbar">
+        <file alias="about.png">icons/about.png</file>
+        <file alias="about.svg">icons/about.svg</file>
         <file alias="delete.png">icons/delete.png</file>
         <file alias="delete.svg">icons/delete.svg</file>
         <file alias="folder-open.png">icons/folder-open.png</file>

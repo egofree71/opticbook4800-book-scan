@@ -1,4 +1,4 @@
-# OpticBook 4800 Scanner
+# OpticBook 4800 Book Scan
 
 A native Linux desktop application for scanning books with the Plustek
 OpticBook 4800. It uses Qt 6 Widgets and the SANE API directly, with the
@@ -38,6 +38,8 @@ explains how to wake or connect the scanner; opening the dedicated backend
 is retried approximately every 2.5 seconds without enumerating other SANE backends. Selection, scan resolution and output controls remain
 editable offline; toolbar Settings requires a connected scanner. Genuine opening
 or compatibility errors still show a diagnostic and close after acknowledgment.
+The About button at the right of the toolbar shows the application version,
+project links, license and technology references, even without the scanner.
 
 ## Workflow
 
@@ -139,7 +141,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.51**. All three editable resolution lists offer
+The current version is **0.1.52**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.
