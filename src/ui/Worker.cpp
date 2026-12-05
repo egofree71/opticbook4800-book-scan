@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Philippe De Pol
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /** @file
  * @brief Worker-thread operations and error translation for the GUI.
  */

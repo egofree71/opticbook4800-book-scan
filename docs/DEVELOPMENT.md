@@ -33,6 +33,15 @@ comparison panels use the remaining page height instead of a trailing spacer.
 GUI smoke checks verify that their bottom edges align with the category list
 at the normal dialog size and after vertical resizing.
 
+Project-owned C++ sources, tests and shell scripts carry SPDX copyright
+and GPL-3.0-or-later notices. CMake retains a license identifier; copyright
+for build metadata, documentation, configuration and artwork is centralized
+along with license metadata in the root `REUSE.toml`. Artwork and the GPL
+license text are unchanged. Preserve third-party license and copyright
+notices when adding external material. SPDX metadata does not change the
+licenses of external dependencies or establish the copyright status of
+individual assets.
+
 The About dialog uses the inherited application icon and
 `QCoreApplication::applicationVersion()`. Its external links target the planned
 public application and driver repositories, not the private research repository.
@@ -42,7 +51,8 @@ the application repository rather than a separate Issues URL. SANE links to
 its official HTTP site (`http://www.sane-project.org/`);
 HTTPS triggered a certificate warning on the owner’s browser. The license is
 explicitly GPL-3.0-or-later, as declared in the README. The header uses only
-the short Linux subtitle. Separate section headings align with the disclaimer
+the short Linux subtitle. The footer includes the project copyright notice.
+Separate section headings align with the copyright and disclaimer
 without changing the shared group-box title style.
 The right-aligned action uses the existing modal interlock and deferred close
 path. GUI smoke verifies offline/online availability, version, icon, link targets,

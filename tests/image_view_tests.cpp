@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Philippe De Pol
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * @file
  * @brief Exercises fitted previews and bounded page navigation without SANE.

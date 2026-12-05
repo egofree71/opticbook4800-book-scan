@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Philippe De Pol
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /**
  * @file
  * @brief Offline image and file-policy tests using synthetic frames and temporary files.

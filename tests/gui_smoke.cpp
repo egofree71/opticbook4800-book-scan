@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Philippe De Pol
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /** @file
  * @brief Exercises the real GUI workflow against the isolated simulation backend.
  */
@@ -410,13 +413,16 @@ int main(int argc,char** argv) try {
                 technologyForm->rowCount()==3, "Unexpected About rows");
         const auto headings = dialog->findChildren<QLabel*>("aboutSectionTitle");
         auto* disclaimer = dialog->findChild<QLabel*>("aboutDisclaimer");
+        auto* copyright = dialog->findChild<QLabel*>("aboutCopyright");
+        require(copyright && copyright->text()==QStringLiteral("Copyright © 2026 Philippe De Pol"),
+                "Missing About copyright notice");
         require(headings.size()==2 && disclaimer && headings.at(0)->text()=="Project" &&
                 headings.at(1)->text()=="Technologies and related projects", "Missing About headings");
         const auto left = [dialog](QWidget* widget){
             return widget->mapTo(dialog, widget->contentsRect().topLeft()).x();
         };
-        require(left(headings.at(0))==left(disclaimer) && left(headings.at(1))==left(disclaimer),
-                "About heading and disclaimer alignment");
+        require(left(headings.at(0))==left(disclaimer) && left(headings.at(1))==left(disclaimer) &&
+                left(copyright)==left(disclaimer), "About heading and footer alignment");
         const int labelLeft = left(projectForm->itemAt(0, QFormLayout::LabelRole)->widget());
         const int valueLeft = left(projectForm->itemAt(0, QFormLayout::FieldRole)->widget());
         for (auto* form : {projectForm, technologyForm}) {

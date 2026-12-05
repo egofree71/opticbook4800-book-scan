@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Philippe De Pol
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 /** @file @brief Fake-clock tests of the frontend idle policy; no Qt or hardware needed. */
 #include "StandbyPolicy.h"
 #include <chrono>

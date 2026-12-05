@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Current as of 5 December 2026 — version 0.1.57.** Read this first;
+**Current as of 5 December 2026 — version 0.1.58.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -79,7 +79,7 @@ until backend release. See the architecture document for thread contracts.
   modes; Delete; Image settings; About at the far right. About is available
   in Ready even offline, and uses the existing modal interlock to prevent scan
   commands and panel events. It shows the application icon, runtime version,
-  author, license, contact email and public project/technology links. The
+  author, copyright, license, contact email and public project/technology links. The
   license is GPL-3.0-or-later; the SANE link uses the official HTTP URL.
   Section headings share the disclaimer’s left edge; both form columns are
   aligned across sections. The header is limited to the short Linux subtitle.
@@ -211,6 +211,20 @@ until backend release. See the architecture document for thread contracts.
   SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.58: Added project copyright and SPDX headers to C++ sources, tests
+  and shell scripts, centralized metadata for other project files in
+  `REUSE.toml`, and added the About copyright line. CMake retains its SPDX
+  license identifier. The GPL v3 text and artwork are unchanged. Release build on Debian 13 / Qt 6.8.2 / SANE 1.2.1;
+  all eight CTest suites passed (87.91 s) on the initial 0.1.58 candidate,
+  including integration with the supplied 4 December driver simulation.
+  After simplifying the SPDX metadata, the Release rebuild and all seven
+  standalone CTest suites passed (4.75 s); integration was not repeated
+  because the application and test code were unchanged. The offline GUI test checks the
+  copyright text and its alignment; an offscreen Qt capture was inspected.
+  No acquisition logic or driver changes, no physical or native Mint test.
+  SPDX coverage was checked locally; full REUSE certification and legal
+  provenance review were not performed.
 
 - 0.1.57: Harmonized the application, CMake, executable, launcher, icon and
   settings identifiers. Release build on Debian 13 / Qt 6.8.2 / SANE 1.2.1;

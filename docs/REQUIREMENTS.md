@@ -55,7 +55,7 @@ first-release requirements. Do not add a separate B&W brightness control.
 - Keep the twelve primary actions in a top icon toolbar: zoom in/out, fit,
   actual size, two manual quarter-turns, preview, three scan modes, deletion
   and Image settings. Add a right-aligned About action, available in Ready
-  even offline, with the application icon, version, author, license, contact email
+  even offline, with the application icon, version, author, copyright, license, contact email
   and public project/technology links.
   Use tooltips and preserve the existing command interlocks. Keep scan/output
   settings, cancellation and save recovery in the right panel. Show Cancel scan

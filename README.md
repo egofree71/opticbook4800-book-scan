@@ -7,9 +7,17 @@ scanner frontend.
 
 ## License
 
+Copyright © 2026 Philippe De Pol.
+
 This project is licensed under the GNU General Public License, version 3.0
 or (at your option) any later version (SPDX: `GPL-3.0-or-later`).
-See [LICENSE](LICENSE) for the GPL v3 text.
+See [LICENSE](LICENSE) for the GPL v3 text. The software is provided
+without warranty, as described in the license.
+
+C++ sources, tests and shell scripts carry SPDX copyright and license notices.
+Other project files are covered by the central metadata in
+[REUSE.toml](REUSE.toml). External dependencies, including Qt and libsane,
+retain their own licenses.
 
 ## Build and run
 
@@ -67,7 +75,7 @@ is retried approximately every 2.5 seconds without enumerating other SANE backen
 editable offline; toolbar Settings requires a connected scanner. Genuine opening
 or compatibility errors still show a diagnostic and close after acknowledgment.
 The About button at the right of the toolbar shows the application version,
-project links, license, contact email and technology references, even without
+project links, copyright, license, contact email and technology references, even without
 the scanner. Use GitHub Issues for technical reports and feedback.
 
 ## Workflow
@@ -176,7 +184,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.57**. All three editable resolution lists offer
+The current version is **0.1.58**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.
