@@ -20,14 +20,36 @@ sudo apt install build-essential cmake pkg-config qt6-base-dev libsane-dev qt6-i
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure
-./build/opticbook4800-scanner --version
-./build/opticbook4800-scanner
+./build/opticbook4800-book-scan --version
+./build/opticbook4800-book-scan
 ```
 
 The application uses an embedded flatbed scanner icon even when run directly
 from the build directory. Optional installation with `cmake --install build`
 (with appropriate permissions for the installation prefix) also installs a
 Linux desktop launcher and its SVG/PNG icons.
+
+### Upgrading from development versions through 0.1.56
+
+The executable, desktop launcher and application icon ID are now
+`opticbook4800-book-scan`. The Qt settings identity is now
+`OpticBook4800BookScan` (organization `OpticBook4800`). Existing settings
+are not migrated automatically. To retain them, close both versions of the
+application before copying the old configuration, and do so before starting
+version 0.1.57 for the first time:
+
+```sh
+config="${XDG_CONFIG_HOME:-$HOME/.config}/OpticBook4800"
+cp -n -- "$config/OpticBook4800Scanner.conf" "$config/OpticBook4800BookScan.conf"
+```
+
+Skip the copy if the old file does not exist or if you prefer fresh defaults.
+The copy does not overwrite an existing new configuration. The per-user
+instance lock also moves to the new application configuration directory;
+do not run the old and new versions concurrently. If upgrading an installed
+copy, uninstall the old executable, launcher and icons using its original
+installation manifest (review the paths first), then install the new version.
+A build-directory-only copy can simply use a fresh build directory.
 
 The TIFF image plugin is optional. Install the OpticBook 4800 SANE backend
 separately and use its ordinary-user setup. Version 0.1.4 and later require the driver
@@ -154,7 +176,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.56**. All three editable resolution lists offer
+The current version is **0.1.57**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.

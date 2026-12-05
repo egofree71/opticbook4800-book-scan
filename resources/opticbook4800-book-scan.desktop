@@ -2,8 +2,8 @@
 Type=Application
 Name=OpticBook 4800 Book Scan
 Comment=Scan books with the Plustek OpticBook 4800
-Exec=opticbook4800-scanner
-Icon=opticbook4800-scanner
+Exec=opticbook4800-book-scan
+Icon=opticbook4800-book-scan
 Terminal=false
 Categories=Graphics;Scanning;
-StartupWMClass=OpticBook4800Scanner
+StartupWMClass=OpticBook4800BookScan

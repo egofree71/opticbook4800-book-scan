@@ -18,8 +18,11 @@ window is created. Qt Fusion and `resources/styles/modern-light.qss` define
 the light theme; `resources/styles.qrc` embeds the stylesheet and its five
 PNG arrows plus the `:/application/` scanner SVG and PNG. The application
 icon is set before windows are created. The desktop launcher ID is
-`opticbook4800-scanner`; the application name used for settings is unchanged. The display name is
-`OpticBook 4800 Book Scan`.
+`opticbook4800-book-scan`, matching the executable and installed icon ID.
+The CMake project and Qt settings identity are `OpticBook4800BookScan`; the
+organization remains `OpticBook4800`. The display name is
+`OpticBook 4800 Book Scan`. See the README for manual migration of pre-0.1.57
+settings and removal of old installed artifacts.
 CMake installs the launcher and both icon formats into the standard share
 subdirectories. Use `:/styles/` resource URLs rather than working-directory
 paths. Changes to the embedded theme require a rebuild. No external
@@ -231,7 +234,7 @@ No new production changes or repeat of B0 are needed.
 The standalone C++17 Scanner adapter smoke passes with current,
 previous standby-audit (COLD arm refused) and legacy no-standby simulation
 backends. The fake-clock standby-policy test also passes. Check
-`./build/opticbook4800-scanner --version` reports 0.1.48 before testing.
+`./build/opticbook4800-book-scan --version` reports the current version before testing.
 
 ### Previous policy and tests (0.1.46)
 

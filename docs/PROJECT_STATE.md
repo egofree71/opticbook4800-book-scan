@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Current as of 5 December 2026 — version 0.1.56.** Read this first;
+**Current as of 5 December 2026 — version 0.1.57.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -84,8 +84,10 @@ until backend release. See the architecture document for thread contracts.
   Section headings share the disclaimer’s left edge; both form columns are
   aligned across sections. The header is limited to the short Linux subtitle.
   The display name is
-  OpticBook 4800 Book Scan; settings identity and launcher/executable IDs
-  remain unchanged. The toolbar tooltips are “Preview” and
+  OpticBook 4800 Book Scan; the executable, launcher and installed icon ID
+  are `opticbook4800-book-scan`. The CMake project and Qt settings identity
+  are `OpticBook4800BookScan`. Older settings can be copied manually as
+  described in the README; the instance-lock directory changes as well. The toolbar tooltips are “Preview” and
   “Image settings”; the Settings dialog title is unchanged. Preview and empty views disable all four zoom
   actions. No manual half-turn button (two quarter-turns remain available); automatic half-turn unchanged.
 - Default light appearance: Qt Fusion and the owner-approved modern-light
@@ -209,6 +211,18 @@ until backend release. See the architecture document for thread contracts.
   SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.57: Harmonized the application, CMake, executable, launcher, icon and
+  settings identifiers. Release build on Debian 13 / Qt 6.8.2 / SANE 1.2.1;
+  all seven standalone CTest suites passed (4.85 s), and isolated integration
+  with the supplied 4 December driver simulation passed (83.19 s).
+  Temporary-prefix installation produced the four renamed artifacts. The
+  installed executable reported 0.1.57, opened offline with a manually
+  copied configuration, preserved a JPEG quality setting, used the new
+  instance-lock path and released the lock on SIGTERM. The old configuration
+  was unchanged. The 0.1.56 owner reported testing and committing that release.
+  No scanner behavior changed; native desktop launcher grouping and physical
+  hardware were not tested for 0.1.57.
 
 - 0.1.56: Resolved the About audit's D1/T1 test issues and generalized
   dialog shutdown, retained-panel-event handling and polling-error reporting
