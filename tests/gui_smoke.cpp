@@ -380,6 +380,7 @@ int main(int argc,char** argv) try {
             "https://www.gnu.org/licenses/gpl-3.0.html",
             "https://www.linkedin.com/in/philippe-de-pol/",
             "https://github.com/egofree71/opticbook4800-book-scan/issues",
+            "mailto:opticbook4800@gmail.com",
             "https://www.qt.io/", "https://www.sane-project.org/",
             "https://github.com/egofree71/opticbook4800-sane"};
         require(links==expectedLinks, "Incorrect About links");

@@ -759,6 +759,8 @@ void MainWindow::showAbout() {
     addLink(project, tr("License"), tr("GNU GPL v3"), QStringLiteral("https://www.gnu.org/licenses/gpl-3.0.html"));
     addLink(project, tr("Professional profile"), tr("LinkedIn"), QStringLiteral("https://www.linkedin.com/in/philippe-de-pol/"));
     addLink(project, tr("Bug reports and feedback"), tr("GitHub Issues"), repository + QStringLiteral("/issues"));
+    const auto contact = QStringLiteral("opticbook4800@gmail.com");
+    addLink(project, tr("Contact"), contact, QStringLiteral("mailto:") + contact);
     auto* technologies = addSection(tr("Technologies and related projects"));
     addLink(technologies, tr("User interface"), tr("Qt 6"), QStringLiteral("https://www.qt.io/"));
     addLink(technologies, tr("Scanner interface"), tr("SANE"), QStringLiteral("https://www.sane-project.org/"));

@@ -33,6 +33,8 @@ at the normal dialog size and after vertical resizing.
 The About dialog uses the inherited application icon and
 `QCoreApplication::applicationVersion()`. Its external links target the planned
 public application and driver repositories, not the private research repository.
+The Contact row uses a mailto link for the dedicated project email; GitHub
+Issues remains the public reporting channel.
 The right-aligned action uses the existing modal interlock and deferred close
 path. GUI smoke verifies offline/online availability, version, icon, link targets,
 modal command interlocks and restoration after Close. On 5 December 2026,

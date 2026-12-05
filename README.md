@@ -39,7 +39,8 @@ is retried approximately every 2.5 seconds without enumerating other SANE backen
 editable offline; toolbar Settings requires a connected scanner. Genuine opening
 or compatibility errors still show a diagnostic and close after acknowledgment.
 The About button at the right of the toolbar shows the application version,
-project links, license and technology references, even without the scanner.
+project links, license, contact email and technology references, even without
+the scanner. Use GitHub Issues for technical reports and feedback.
 
 ## Workflow
 
@@ -141,7 +142,7 @@ packed black-and-white pages. New files respect the startup umask; rotation
 preserves existing Unix permission bits. At 1200 dpi, color can require over
 1 GiB of working memory (additional memory for 90-degree rotation).
 
-The current version is **0.1.52**. All three editable resolution lists offer
+The current version is **0.1.53**. All three editable resolution lists offer
 100, 200, 300, 400 and 600 dpi; any integer from 100 to 1200 dpi is accepted.
 The Settings dialog uses Color, Grayscale and Black and white pages.
 The selected category identifies the page without repeated headings.

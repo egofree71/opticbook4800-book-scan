@@ -1,6 +1,6 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Current as of 5 December 2026 — version 0.1.52.** Read this first;
+**Current as of 5 December 2026 — version 0.1.53.** Read this first;
 [requirements](REQUIREMENTS.md), [architecture](ARCHITECTURE.md) and
 [development/testing](DEVELOPMENT.md) describe the current implementation.
 Git retains the detailed history of earlier releases and artwork revisions.
@@ -79,7 +79,7 @@ until backend release. See the architecture document for thread contracts.
   modes; Delete; Image settings; About at the far right. About is available
   in Ready even offline, and uses the existing modal interlock to prevent scan
   commands and panel events. It shows the application icon, runtime version,
-  author, license and public project/technology links. The display name is
+  author, license, contact email and public project/technology links. The display name is
   OpticBook 4800 Book Scan; settings identity and launcher/executable IDs
   remain unchanged. The toolbar tooltips are “Preview” and
   “Image settings”; the Settings dialog title is unchanged. Preview and empty views disable all four zoom
@@ -196,6 +196,12 @@ until backend release. See the architecture document for thread contracts.
   ordinary orderly close path; SIGKILL and power loss cannot be intercepted.
 
 ## Validation and evidence
+
+- 0.1.53: Added the dedicated Contact mailto link to About and its GUI
+  regression check. Address creation and availability remain to be confirmed
+  by the owner before publication. Build, six non-integration CTest suites
+  and missing-backend GUI smoke passed on Debian 13 / Qt 6.8.2. Full driver
+  integration and hardware tests were not repeated for this UI-only change.
 
 - 0.1.52: About dialog and user-visible application name only; no scanner or
   file-operation changes. Debian 13 / Qt 6.8.2 / SANE 1.2.1 build and all six
