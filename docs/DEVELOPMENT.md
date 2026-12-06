@@ -215,9 +215,10 @@ not a claim of calibrated colorimetric reproduction.
 
 ## License metadata and release maintenance
 
-Preserve source SPDX notices and third-party notices when adding external
-material. Documentation, build metadata and graphical resources use the
-central `REUSE.toml` annotations. The GPL license text is available both in
+Keep SPDX license identifiers in original source files, tests and shell
+scripts; their copyright metadata is centralized in `REUSE.toml` along with
+documentation, build metadata and graphical resources. Preserve third-party
+notices when adding external material and adjust the annotation scope as needed. The GPL license text is available both in
 `LICENSE` and in `LICENSES/GPL-3.0-or-later.txt` for REUSE tools; keep them
 identical. The asset annotations grant the project license to the extent
 rights exist, without asserting individual copyright status. External Qt

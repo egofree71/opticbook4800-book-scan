@@ -171,6 +171,7 @@ Copyright © 2026 Philippe De Pol.
 OpticBook 4800 Book Scan is licensed under the GNU General Public License,
 version 3.0 or (at your option) any later version (`GPL-3.0-or-later`). See
 [LICENSE](LICENSE). The software is provided without warranty.
-Source notices and [REUSE.toml](REUSE.toml) describe the licensing metadata;
-external dependencies retain their own licenses. The license applies to
+Source files carry SPDX license identifiers; copyright metadata is centralized
+in [REUSE.toml](REUSE.toml).
+External dependencies retain their own licenses. The license applies to
 project materials to the extent that copyright rights exist and can be granted.

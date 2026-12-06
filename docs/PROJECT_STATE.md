@@ -29,6 +29,11 @@ activates the window and waits for editor focus. These test-only changes still
 require a Mint rerun; the failure causes have not been confirmed dynamically.
 Run the full suite before final physical qualification.
 
+Licensing metadata (6 December 2026): copyright for original sources, tests
+and scripts is centralized in `REUSE.toml`; per-file GPL-3.0-or-later
+identifiers and existing asset annotations remain. No behavior or version
+change.
+
 Read this file for the current project status. The [requirements](REQUIREMENTS.md)
 are the functional contract; [architecture](ARCHITECTURE.md) records ownership,
 concurrency and safety invariants; [development](DEVELOPMENT.md) covers builds

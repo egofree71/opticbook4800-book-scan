@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 Philippe De Pol
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Run only against the driver's isolated, synthetic backend, never the installed scanner.

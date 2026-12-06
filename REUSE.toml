@@ -1,6 +1,14 @@
 version = 1
 
-# C++ sources, tests and shell scripts carry their own SPDX headers.
+# C++ sources, tests and shell scripts retain SPDX license identifiers.
+# Copyright is centralized here; aggregate preserves any file-level notices.
+[[annotations]]
+path = ["src/**", "tests/**", "tools/**"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Philippe De Pol"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Other project files carry their metadata here.
 [[annotations]]
 path = [
     ".gitignore",
