@@ -75,7 +75,7 @@ manifest to remove a real installation.
 PNG is the default; JPEG quality (default 95%) and TIFF lossless LZW compression
 (default on) are configurable with the gear beside Format. Avoid JPEG for
 packed black-and-white pages. Each mode accepts integer resolutions from 100
-through 1200 dpi (presets 100, 200, 300, 400 and 600; default 300).
+through 1200 dpi (presets 100, 200, 300 and 600; default 300).
 
 Automatic numbering uses the lowest unused positive number for the selected
 folder, prefix and format, with at least four digits. PNG, JPEG and TIFF have

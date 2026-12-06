@@ -291,7 +291,7 @@ void MainWindow::buildUi() {
         dpi_[i]->setObjectName(QString("dpi%1").arg(i));
         dpi_[i]->setEditable(true);
         dpi_[i]->setInsertPolicy(QComboBox::NoInsert);
-        dpi_[i]->addItems({"100","200","300","400","600"});
+        dpi_[i]->addItems({"100","200","300","600"});
         auto* validator=new QIntValidator(100,1200,dpi_[i]);
         auto locale=QLocale::c();
         locale.setNumberOptions(QLocale::RejectGroupSeparator);

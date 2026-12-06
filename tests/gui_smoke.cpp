@@ -1783,11 +1783,11 @@ int main(int argc,char** argv) try {
                 info->font().italic()==formLabel->font().italic() &&
                 info->palette().color(QPalette::WindowText)==formLabel->palette().color(QPalette::WindowText),
                 "Footer typography differs from form labels");
-        const QStringList presets{"100", "200", "300", "400", "600"};
+        const QStringList presets{"100", "200", "300", "600"};
         for (int mode = 0; mode < 3; ++mode) {
             auto* dpi = widget<QComboBox>(window, qPrintable(QString("dpi%1").arg(mode)));
             require(dpi->currentText() == "300" && dpi->isEditable(), "Default resolution or editability");
-            for (const QString& custom : {QStringLiteral("150"), QStringLiteral("1200"), QStringLiteral("300")}) {
+            for (const QString& custom : {QStringLiteral("150"), QStringLiteral("400"), QStringLiteral("1200"), QStringLiteral("300")}) {
                 dpi->setEditText(custom);
                 require(dpi->lineEdit()->hasAcceptableInput(), "Valid custom DPI rejected");
                 require(QMetaObject::invokeMethod(dpi->lineEdit(), "editingFinished"), "Cannot commit DPI edit");

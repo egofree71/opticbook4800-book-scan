@@ -1,6 +1,14 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Version 0.1.63 — preparation for publication; final physical qualification pending.**
+**Version 0.1.64 — preparation for publication; final physical qualification pending.**
+
+Version 0.1.64 removes 400 dpi from the preset list for all three scan modes.
+The editable range remains 100–1200 dpi, including 400 dpi and previously
+saved custom values; the default remains 300 dpi. The GUI regression test
+now checks the new preset list and explicitly exercises custom 400 dpi.
+The change is UI-only; no acquisition or backend policy changes. The Qt
+build and GUI test remain to be run on Mint (Qt6/SANE development dependencies
+are unavailable in the delivery environment).
 
 Version 0.1.63 consumes the optional backend `last-cycle-failed` outcome
 after worker release. It retains a valid complete/saved image, shows the

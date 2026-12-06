@@ -31,7 +31,7 @@ first-release requirements. Do not add a separate B&W brightness control.
   restart only when the scanner is safe to use.
 - Expose independent 100–1200 dpi resolutions for color, grayscale and
   black-and-white, plus the backend's automatic/manual binary threshold. Provide
-  presets of 100, 200, 300, 400 and 600 dpi and allow entering any integer
+  presets of 100, 200, 300 and 600 dpi and allow entering any integer
   within the full supported range.
 - Preview on explicit request or automatically when Settings needs a real
   preview: color, 100 dpi, full platen, no file and no number consumed. All
