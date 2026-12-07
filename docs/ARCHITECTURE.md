@@ -44,6 +44,8 @@ all hardware operations and scanner recovery.
   discard. Number discovery examines names, not image contents. The worker
   owns one `LastPage` record; the GUI keeps display metadata and eligibility
   only. Output changes invalidate the worker target, never infer one from files.
+  `Page` also provides regular-file checks and bounded decoding for
+  startup restoration.
 - `src/ui/Worker`: owns Scanner on a QThread; performs acquisition, rotation,
   saving, manual rotation and deletion off the graphical thread.
 - `src/ui/MainWindow`: GUI-thread session controller. Serializes work, coordinates
@@ -114,13 +116,16 @@ SANE 1.06 §4.4. Shutdown waits asynchronously for work to finish and closes
 the handle on the worker thread before the window exits. The main window
 opens immediately with the selectable synthetic black platen at nominal
 OpticBook 4800 bounds (215.9 × 297.18 mm rounded to SANE fixed point).
-The worker opens SANE asynchronously. Until first successful opening,
+If the saved series matches, the worker first restores the one recorded page
+asynchronously; otherwise the platen remains. The worker then opens SANE
+asynchronously. Until first successful opening,
 `sessionOpened_` is false, `scannerAvailable_` is false and scan, preview
 and toolbar Settings are disabled. Direct backend opening is retried approximately every
 2.5 seconds, outside modal dialogs; there is no startup wait dialog. On
 success actual SANE bounds replace the nominal display bounds if different,
 and the latest selection is constrained to them. Scan resolution, crop and
-output controls remain editable offline; toolbar Settings requires scanner
+output controls remain editable offline once any startup restoration has
+settled; toolbar Settings requires scanner
 availability. Actual option support is checked before acquisition.
 After opening, the existing attachment polling, disarm and idle policy
 are unchanged. Other opening failures remain terminal after acknowledgment;
@@ -153,6 +158,7 @@ Ready commands even when the base state remains Ready.
 
 | State | Session-changing commands | Worker and transition |
 | --- | --- | --- |
+| Restoring | None; defer close until completion. | Decode the single matching saved page, then Ready and normal scanner opening. |
 | Ready | Resolution/output/crop editing, folder/About and JPEG/TIFF settings for the selected format; scan, Preview and Image settings only when available; delete eligible page, rotate only if its page view is shown. | Idle presence/standby and eligible sensor polling; startup retries before the first opening. |
 | Scanning | Cancel/Esc once, until cancellation or close is requested. | Prepare destination, acquire and deliver progress. Complete preview or failure/cancel enters Returning; complete final frame enters Saving. |
 | Saving | None; no cancellation of publication. | Commit enters Returning; failure retains pending pixels in SaveFailed. |
@@ -262,7 +268,8 @@ settings. The frontend shares a 12.7 mm minimum for both crop dimensions
 across mouse editing, preference restoration and SANE request validation.
 An intersecting undersized stored crop is expanded in place where possible,
 then shifted inside the platen; an empty intersection defaults to full area.
-Startup shows the synthetic black platen without acquiring; explicit and
+Startup shows the synthetic black platen or the verified saved page without
+acquiring; explicit and
 Settings-triggered full-platen previews preserve the selection. Only
 real acquired pixels populate rawPreview_. The platen context action selects the entire platen and
 persists the crop without acquiring pixels. Failed or cancelled previews
@@ -345,8 +352,8 @@ the destination again, including a best-effort write/search permission check
 and a filesystem lookup of the final name; a new destination is still
 published without replacement. This does not reserve the destination.
 An approved replacement uses the existing atomic replacement path and preserves
-permission bits. No inode identity guarantee is added to the dedicated-folder
-policy. Alternating rotation is disabled without a page number. Save retries
+permission bits. Fresh and restored pages use the same dedicated-folder policy.
+Alternating rotation is disabled without a page number. Save retries
 retain the prepared path, orientation and encoding settings. If the approved
 target is observed missing during replacement, the worker reports the
 failure and revokes approval; subsequent retries cannot replace a new entry.
@@ -368,14 +375,53 @@ JPEG quality uses the same slider/spin-box layout as the tonal controls.
 The TIFF checkbox maps directly onto the existing 0/1 compression setting.
 
 Manual rotation keeps the original page in memory until the rotated image has
-been encoded and published. The worker retains the path, format, JPEG quality and TIFF compression
-of the eligible saved file. The output directory is dedicated to the scanning
-session; deletion and rotation operate on this recorded path without comparing
-inode, timestamp or contents. Non-regular targets are refused; a missing
-rotation target is refused, while a missing deletion target is already removed.
-Replacement is atomic and encoded from the cached acquisition, including for
-JPEG, so repeated rotations do not accumulate JPEG recompression losses. The
-number and automatic rotation settings do not change. External deletion between
-scans is supported; replacing or editing the eligible file during a session is
-not supported. A modified or replaced regular file at the eligible path can
-be deleted or overwritten by these explicit commands.
+been encoded and published. The worker retains the path and format of the eligible saved file. Manual
+rotation uses the current JPEG quality or TIFF compression, passed by the GUI
+when the rotation is requested, for fresh and restored pages alike. Both use the path-based
+policy: non-regular targets and missing rotation targets are refused, while
+an already absent deletion target is removed logically. Replacement is atomic
+and encoded from cached pixels, avoiding repeated decode/re-encode during a
+session. The number and automatic rotation settings do not change. Do not edit
+or replace eligible files externally while the application is open.
+
+### Startup session restoration
+
+After publication, Worker sends MainWindow one `lastSavedPage` QVariantMap
+for QSettings. It contains the absolute file and directory paths, prefix,
+format and accepted physical scan rectangle (before image rotation). The path
+identifies the page; filesystem metadata is deliberately not persisted.
+The accepted scan request is frozen on successful acquisition and kept through
+save retries; Scanner rejects backend-adjusted options and reapplies the same
+SANE fixed-point conversion. Preview and later crop edits never change this
+record. MainWindow synchronizes current preferences and the record after each
+successful save and clears the record after successful deletion, even after a
+directory-sync warning. Rotation does not change the record.
+No counter or prior-page list is persisted. A settings write error is logged;
+there is no cross-file transaction or recovery journal.
+
+At construction, the GUI restores its normal settings and nominal crop, then
+compares the output triplet with the record. A matching valid crop queues one
+worker decode in `Restoring`, disabling commands but leaving the event loop
+responsive. The reader opens the recorded path without following a final-component
+symlink and checks that the open descriptor refers to a regular file. External
+retouches between sessions and filesystem metadata changes do not prevent
+restoration; obsolete identity fields are ignored and removed on success. The decode is limited to
+600 MiB at four bytes per pixel and 20,000 pixels per dimension; the Qt reader
+allocation limit is raised to accommodate full-platen 1200-dpi images. The
+image is passed by implicit sharing to the GUI; no separate full-resolution
+preview is made. Decoder scratch allocations and total process memory are not
+bounded by the image limit and need high-resolution qualification. On success,
+Worker establishes the eligible target, MainWindow restores the acquisition
+crop and ordinary Page view. On failure it retains the normal platen/crop.
+Scanner opening follows this one startup operation; neither branch scans.
+Changing output during the session invalidates the worker target but does not
+replace the display or record. Actual scanner bounds still constrain the crop.
+
+Both fresh and restored targets use the existing regular-file checks before
+unlink or replacement. Rotation uses cached pixels, not a new disk decode.
+The application does not monitor external changes; edits while it is open can
+be overwritten by rotation. These checks are not a security boundary against
+concurrent external file operations.
+Restored JPEGs necessarily start from decoded disk pixels; no additional JPEG
+loss occurs merely on opening, but manual rotation re-encodes those pixels.
+The original in-memory uncompressed acquisition cannot be recovered after exit.

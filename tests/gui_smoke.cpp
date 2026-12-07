@@ -34,6 +34,7 @@
 #include <QAbstractButton>
 #include <QFileDialog>
 #include <QImageReader>
+#include <QImageWriter>
 #include <QLineEdit>
 #include <QLockFile>
 #include <QProcess>
@@ -298,6 +299,170 @@ void testCropRestoration() {
     std::cout<<"Invalid crop restoration and valid precision passed\n";
 }
 
+// Restore a real published fixture without any simulation driver or scanner.
+void testPageRestoration(const QString& output) {
+    missingBackend=true;
+    const QRectF savedCrop(1,2,30,40), otherCrop(3,4,50,60);
+    const auto path=QDir(output).filePath("scan_0001.png");
+    QImage image(23,31,QImage::Format_RGB888);
+    image.fill(Qt::white); image.setPixelColor(0,0,Qt::red);
+    image.setDotsPerMeterX(11811); image.setDotsPerMeterY(11811);
+    book::savePage(image,path,"png",95);
+    QVariantMap record{{"path",path},{"folder",output},{"prefix","scan_"},{"format","png"},
+        {"crop",savedCrop},{"identity","obsolete metadata"}};
+    const auto configure=[&](const QVariantMap& r, const QString& folder, const QString& prefix, const QString& format){
+        QSettings s;
+        s.setValue("folder",folder); s.setValue("prefix",prefix); s.setValue("format",format);
+        s.setValue("crop",otherCrop); s.setValue("lastSavedPage",r); s.sync();
+    };
+    const auto close=[&](book::MainWindow& window){
+        QSignalSpy closed(&window,&book::MainWindow::exitRequested);
+        window.close(); until([&]{return !closed.isEmpty();},"Restoration window did not close");
+    };
+    const auto verify=[&](book::MainWindow& window,bool restored){
+        until([&]{return toolbarButton(window,"about")->isEnabled();},"Restoration did not settle");
+        require(toolbarButton(window,"deleteLast")->isEnabled()==restored &&
+                toolbarButton(window,"rotate0")->isEnabled()==restored &&
+                toolbarButton(window,"zoomIn")->isEnabled()==restored &&
+                QSettings().value("crop").toRectF()==(restored?savedCrop:otherCrop),
+                "Restoration controls or crop incorrect");
+        const auto info=widget<QLabel>(window,"imageInfo")->text();
+        require(restored ? info.contains("scan_0001.png") : info.startsWith("Scan area: "),
+                "Incorrect restored view");
+        require(!toolbarButton(window,"scan0")->isEnabled(),"Offline scan enabled");
+    };
+    // A different series, missing record, or invalid record retains the normal crop.
+    const auto fallback=[&](const QVariantMap& r,const QString& folder,const QString& prefix,const QString& format){
+        configure(r,folder,prefix,format);
+        book::MainWindow window; verify(window,false); close(window);
+    };
+    fallback({},output,"scan_","png");
+    fallback(record,output,"other_","png");
+    fallback(record,output,"scan_","jpg");
+    fallback(record,QDir(output).filePath("other"),"scan_","png");
+    auto invalid=record; invalid["crop"]=QRectF(500,500,30,40);
+    fallback(invalid,output,"scan_","png");
+    // Changing output during a session invalidates file actions, not its display.
+    configure(record,output,"scan_","png");
+    {
+        book::MainWindow window; verify(window,true);
+        widget<QLineEdit>(window,"outputPrefix")->setText("other_");
+        require(!toolbarButton(window,"deleteLast")->isEnabled() &&
+                widget<QLabel>(window,"imageInfo")->text().contains("scan_0001.png"),
+                "Output change replaced restored image or retained eligibility");
+        widget<QLineEdit>(window,"outputPrefix")->setText("scan_");
+        require(!toolbarButton(window,"deleteLast")->isEnabled(),"Output edit restored eligibility in-session");
+        close(window);
+    }
+    // Manual rotation preserves the record and the physical crop; restart again.
+    {
+        book::MainWindow window; verify(window,true);
+        auto* rotate=toolbarButton(window,"rotate1"); rotate->click();
+        until([&]{return rotate->isEnabled();},"Restored rotation did not settle");
+        require(!window.findChild<QMessageBox*>("operationError") && QImage(path).size()==QSize(31,23),
+                "Restored rotation did not update the file");
+        record=QSettings().value("lastSavedPage").toMap();
+        require(!record.contains("identity") && record.value("crop").toRectF()==savedCrop,
+                "Obsolete identity retained or rotation changed crop");
+        close(window);
+    }
+    {
+        book::MainWindow window; verify(window,true);
+        auto* remove=toolbarButton(window,"deleteLast"); remove->click();
+        until([&]{return toolbarButton(window,"about")->isEnabled();},"Restored deletion did not settle");
+        require(!QFile::exists(path) && !QSettings().contains("lastSavedPage") && !remove->isEnabled(),
+                "Restored deletion did not clear record");
+        close(window);
+    }
+    fallback(record,output,"scan_","png"); // Missing file.
+    // Retouching a file between sessions must not prevent restoration.
+    QImage replacement(13,17,QImage::Format_RGB888); replacement.fill(Qt::blue);
+    book::savePage(replacement,path,"png",95);
+    record["identity"]="obsolete metadata";
+    configure(record,output,"scan_","png");
+    {
+        book::MainWindow window; verify(window,true);
+        auto* rotate=toolbarButton(window,"rotate1");
+        // Rotation intentionally uses the cached pixels, without decoding again.
+        book::replacePage(image,path,"png",95);
+        rotate->click();
+        until([&]{return rotate->isEnabled();},"Cached rotation did not settle");
+        require(!window.findChild<QMessageBox*>("operationError") &&
+                QImage(path).size()==QSize(17,13) && QImage(path).pixelColor(0,0)==QColor(Qt::blue),
+                "Rotation did not use the restored cached pixels");
+        close(window);
+    }
+    // Non-regular targets are refused even when the page is already loaded.
+    configure(record,output,"scan_","png");
+    {
+        book::MainWindow window; verify(window,true);
+        const auto other=QDir(output).filePath("other.png");
+        require(QFile::rename(path,other) && QFile::link(other,path),"Restored symlink fixture");
+        for(const auto* command:{"rotate1","deleteLast"}) {
+            toolbarButton(window,command)->click();
+            until([&]{return window.findChild<QMessageBox*>("operationError")!=nullptr;},"Symlink target not refused");
+            window.findChild<QMessageBox*>("operationError")->accept();
+            until([&]{return toolbarButton(window,"about")->isEnabled() &&
+                              !window.findChild<QMessageBox*>("operationError");},"Error dialog did not settle");
+            require(QFileInfo(path).isSymLink() && QImage(other).size()==QSize(17,13),"Symlink target was modified");
+        }
+        close(window);
+        fallback(record,output,"scan_","png");
+        require(QFile::remove(path) && QFile::rename(other,path),"Restore regular fixture");
+    }
+    // Unreadable contents fall back without scanning.
+    QFile bad(path); require(bad.open(QIODevice::WriteOnly|QIODevice::Truncate),"Invalid image fixture");
+    require(bad.write("not a PNG")==9,"Invalid image write"); bad.close();
+    fallback(record,output,"scan_","png");
+    // Rotations must use live encoder preferences, not the original save or
+    // the preferences present when the window was opened.
+    const auto checkEncoder=[&](const QString& format){
+        const auto target=QDir(output).filePath("scan_0001."+format);
+        QImage source(256,384,QImage::Format_RGB888);
+        for(int y=0;y<source.height();++y)
+            for(int x=0;x<source.width();++x)
+                source.setPixelColor(x,y,QColor((x*17+y*13)%256,(x*3+y*7)%256,(x*11+y*5)%256));
+        book::savePage(source,target,format,95,1);
+        auto pixels=book::loadSavedPage(target,format);
+        require(!pixels.isNull(),"Encoder fixture could not be decoded");
+        book::rotateImage(pixels,90);
+        const auto expected=QDir(output).filePath("expected."+format);
+        const auto old=QDir(output).filePath("old."+format);
+        book::savePage(pixels,expected,format,20,0);
+        book::savePage(pixels,old,format,95,1);
+        require(QFileInfo(expected).size()!=QFileInfo(old).size(),"Encoder fixture does not distinguish settings");
+        QVariantMap r{{"path",target},{"folder",output},{"prefix","scan_"},{"format",format},
+            {"crop",savedCrop},{"identity","obsolete metadata"},{"quality",95},{"compression",1}};
+        configure(r,output,"scan_",format);
+        QSettings().setValue("quality",60);
+        QSettings().setValue("tiffCompression",1);
+        book::MainWindow window;
+        auto* rotate=toolbarButton(window,"rotate1");
+        until([&]{return rotate->isEnabled();},"Encoder fixture was not restored");
+        QTimer::singleShot(0,&window,[&]{
+            auto* dialog=window.findChild<QDialog*>("formatSettingsDialog");
+            if(!dialog) return;
+            if(format=="jpg") dialog->findChild<QSpinBox*>("preferenceQuality")->setValue(20);
+            else dialog->findChild<QCheckBox*>("tiffCompression")->setChecked(false);
+            dialog->accept();
+        });
+        widget<QPushButton>(window,"formatSettings")->click();
+        rotate->click();
+        until([&]{return rotate->isEnabled();},"Encoder rotation did not settle");
+        require(!window.findChild<QMessageBox*>("operationError") &&
+                QFileInfo(target).size()==QFileInfo(expected).size() && QImage(target)==QImage(expected),
+                "Rotation did not use current encoder settings");
+        const auto updated=QSettings().value("lastSavedPage").toMap();
+        require(!updated.contains("identity") && !updated.contains("quality") && !updated.contains("compression"),"Obsolete encoder fields persisted");
+        close(window);
+    };
+    checkEncoder("jpg");
+    const auto encoders=QImageWriter::supportedImageFormats();
+    if(encoders.contains("tif") || encoders.contains("tiff")) checkEncoder("tif");
+    require(scanStarts==0,"Page restoration started an acquisition");
+    std::cout<<"Offline page restoration, fallback, rotation, deletion and path checks passed\n";
+}
+
 int main(int argc,char** argv) try {
     // A separate simulation state directory is mandatory. Never run this test on hardware.
     require(qEnvironmentVariableIsSet("OPTICBOOK4800_SIM_STATE_DIR"),"Simulation state directory required");
@@ -376,6 +541,10 @@ int main(int argc,char** argv) try {
         testCropRestoration();
         return 0;
     }
+    if(args.contains("--restore-page")) {
+        testPageRestoration(output);
+        return 0;
+    }
     if(args.contains("--resume-session")) {
         auto runSession=[&](int number,const QImage& previous){
             book::MainWindow session;
@@ -389,13 +558,18 @@ int main(int argc,char** argv) try {
             const auto nextNumber=[&]{return book::discoverNextNumber(output,"scan_","png");};
             const int before=previewRequests.load();
             until([&]{return scan->isEnabled();},"Session startup failed");
-            require(previewRequests==before && footer->text()=="Scan area: 30.0 × 40.0 mm" &&
+            const bool resumed=!previous.isNull();
+            require(previewRequests==before &&
+                    (resumed ? footer->text().contains(QFileInfo(fileAt(number-1)).fileName()) :
+                               footer->text()=="Scan area: 30.0 × 40.0 mm") &&
                     QSettings().value("crop").toRectF()==QRectF(1,2,30,40) && nextNumber()==number &&
-                    widget<QComboBox>(session,"rotation")->currentIndex()==4 && !removeLast->isEnabled(),
-                    "Session did not restore crop, rotation or number");
-            refresh->click(); until([&]{return scan->isEnabled();},"Session refresh failed");
-            require(QSettings().value("crop").toRectF()==QRectF(1,2,30,40) && nextNumber()==number,
-                    "Session refresh changed crop or number");
+                    widget<QComboBox>(session,"rotation")->currentIndex()==4 && removeLast->isEnabled()==resumed,
+                    "Session did not restore page, crop, rotation or number");
+            if(!resumed) {
+                refresh->click(); until([&]{return scan->isEnabled();},"Session refresh failed");
+                require(QSettings().value("crop").toRectF()==QRectF(1,2,30,40) && nextNumber()==number,
+                        "Session refresh changed crop or number");
+            }
             scan->click(); cancelScan->click();
             until([&]{return scan->isEnabled();},"Session cancellation failed");
             require(nextNumber()==number,"Cancellation advanced sequence");
@@ -417,12 +591,25 @@ int main(int argc,char** argv) try {
             until([&]{return scan->isEnabled() && nextNumber()==number+1;},"Session page not saved");
             const QImage page(fileAt(number));
             require(!page.isNull() && page.size()==QSize(354,472),"Session crop not used");
+            const auto record=QSettings().value("lastSavedPage").toMap();
+            require(record.value("path").toString()==fileAt(number) &&
+                    record.value("crop").toRectF()==QRectF(1,2,30,40) &&
+                    !record.contains("identity") &&
+                    QSettings().value("folder").toString()==output &&
+                    !record.contains("quality") && !record.contains("compression"),
+                    "Successful acquisition did not persist its page and crop");
             if(!previous.isNull()) {
+                require(previewRequests==before,"Resumed scan required an extra preview");
                 require(page==previous.transformed(QTransform().rotate(180)) && page!=previous &&
                         QImage(fileAt(number-1))==previous,"Rotation did not resume from actual file parity");
                 removeLast->click(); until([&]{return scan->isEnabled() && nextNumber()==number;},"Session deletion failed");
                 scan->click(); until([&]{return scan->isEnabled() && nextNumber()==number+1;},"Session rescan failed");
                 require(QImage(fileAt(number))==page,"Deletion/rescan changed rotation");
+            }
+            if(resumed) {
+                refresh->click(); until([&]{return scan->isEnabled();},"Resumed session preview failed");
+                require(QSettings().value("crop").toRectF()==QRectF(1,2,30,40) &&
+                        nextNumber()==number+1,"Preview changed resumed crop or number");
             }
             session.close(); until([&]{return !closed.isEmpty();},"Session did not close");
             require(closed.at(0).at(0).toInt()==0,"Session shutdown error");

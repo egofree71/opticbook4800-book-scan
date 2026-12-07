@@ -5,6 +5,9 @@
  */
 #include "Worker.h"
 #include <QFile>
+#include <QDir>
+#include <QFileInfo>
+#include <cmath>
 #include <QElapsedTimer>
 #include <QDebug>
 #include <QTransform>
@@ -157,6 +160,36 @@ void Worker::pollIdle(bool listen) {
     } catch (const ScanError& e) { emit polled(int(Button::None), int(availability), scanError(e), standbyNotice_); }
     catch (const std::exception& e) { emit polled(int(Button::None), int(availability), QString::fromUtf8(e.what()), standbyNotice_); }
 }
+void Worker::restorePage(QVariantMap record) {
+    QImage image;
+    const auto path=record.value("path").toString();
+    const auto format=record.value("format").toString();
+    const auto crop=record.value("crop").toRectF();
+    // Discard metadata and encoder fields from earlier development builds.
+    record.remove("identity");
+    record.remove("quality");
+    record.remove("compression");
+    try {
+        if (QDir::isAbsolutePath(path) && QFileInfo(path).absolutePath()==record.value("folder").toString() &&
+            (format=="png" || format=="jpg" || format=="tif") &&
+            QFileInfo(path).suffix()==format &&
+            QFileInfo(path).completeBaseName().startsWith(record.value("prefix").toString()) &&
+            std::isfinite(crop.left()) && std::isfinite(crop.top()) &&
+            std::isfinite(crop.right()) && std::isfinite(crop.bottom()) &&
+            std::isfinite(crop.width()) && std::isfinite(crop.height()) &&
+            crop.width()>=MinimumScanExtentMm-1e-9 && crop.height()>=MinimumScanExtentMm-1e-9) {
+            image=loadSavedPage(path,format);
+            if (!image.isNull()) {
+                lastPage_=LastPage{path,format};
+                emit resumeRecordChanged(record);
+            }
+        }
+    } catch (const std::exception& e) {
+        qWarning() << "Cannot restore saved page:" << e.what();
+        image={};
+    }
+    emit restored(std::move(image),path,crop);
+}
 void Worker::scan(Request request, Rotation rotation, OutputSettings output, ToneSettings tone) {
     cycleFailed_ = false;
     try {
@@ -178,6 +211,14 @@ void Worker::scan(Request request, Rotation rotation, OutputSettings output, Ton
             publishProgress(live, refresh, frame, rows, degrees, request.preview ? &curve : nullptr);
         }));
         rotateImage(image, degrees);
+        if (!request.preview) {
+            acquiredOutput_=output;
+            // Keep the accepted physical request, before any image rotation.
+            // Scanner reapplies the same SANE_FIX conversion on the next scan
+            // and rejects backend-adjusted geometry.
+            acquiredCrop_=QRectF(QPointF(request.area.left,request.area.top),
+                                 QPointF(request.area.right,request.area.bottom));
+        }
         emit acquired(std::move(image),{},false);
     } catch (const ScanError& e) { emit acquired({},scanError(e),e.status()==SANE_STATUS_CANCELLED); }
     catch (const std::exception& e) { emit acquired({},QString::fromUtf8(e.what()),false); }
@@ -201,7 +242,11 @@ void Worker::save(QImage image, QString path, QString format, int quality, int t
             : savePage(image, path, format, quality, tiffCompression);
         // A failed directory sync is post-commit, so keep the new target and
         // warn rather than making the GUI retry an already published page.
-        lastPage_ = LastPage{path, format, quality, tiffCompression};
+        const auto absolutePath=QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+        QVariantMap record{{"path",absolutePath},{"folder",QFileInfo(absolutePath).absolutePath()},
+            {"prefix",acquiredOutput_.prefix},{"format",format},{"crop",acquiredCrop_}};
+        lastPage_ = LastPage{absolutePath, format};
+        emit resumeRecordChanged(record);
         if (!directorySynced)
             emit publicationWarning(tr("Page saved, but the directory could not be synchronized. Check the storage before continuing."));
         emit saved({}, overwrite);
@@ -216,16 +261,19 @@ void Worker::remove() {
         if (!lastPage_) throw std::runtime_error("No eligible saved page");
         removePage(lastPage_->path);
         lastPage_.reset();
+        emit resumeRecordChanged({});
         emit removed({});
     } catch (const std::exception& e) { emit removed(QString::fromUtf8(e.what())); }
 }
-void Worker::rotateSaved(QImage image, int degrees) {
+void Worker::rotateSaved(QImage image, int degrees, int quality, int tiffCompression) {
     try {
         if (!lastPage_ || image.isNull()) throw std::runtime_error("No eligible saved page");
-        // Rotate the in-memory acquisition, not the decoded JPEG on disk.
-        rotateImage(image, degrees);
         auto& page = *lastPage_;
-        if (!replacePage(image, page.path, page.format, page.quality, page.tiffCompression))
+        // Use cached pixels; for a restored page these are the single decoded
+        // disk image, retained across subsequent manual rotations.
+        rotateImage(image, degrees);
+        const bool synced=replacePage(image, page.path, page.format, quality, tiffCompression);
+        if (!synced)
             emit publicationWarning(tr("Page rotated, but the directory could not be synchronized. Check the storage before continuing."));
         emit rotated(std::move(image), {});
     } catch (const std::exception& e) { emit rotated({}, QString::fromUtf8(e.what())); }

@@ -292,5 +292,23 @@ int main(int argc,char** argv) try {
         replacePage(uniform,plain,"tif",95,1);
         require(QFileInfo(plain).size()<uniform.sizeInBytes()/4,"TIFF replacement compression");
     }
+    // Resume accepts an externally retouched image at the recorded path.
+    const auto resumePath=dir.filePath("resume.png");
+    QImage resumeImage(21,17,QImage::Format_RGB888); resumeImage.fill(Qt::red);
+    savePage(resumeImage,resumePath,"png",95);
+    require(loadSavedPage(resumePath,"png").pixelColor(0,0)==QColor(Qt::red),"Resume decode");
+    resumeImage.fill(Qt::blue);
+    rotateImage(resumeImage,90);
+    replacePage(resumeImage,resumePath,"png",95);
+    require(loadSavedPage(resumePath,"png").pixelColor(0,0)==QColor(Qt::blue),"Retouched page not restored");
+    const auto symlinkPath=dir.filePath("resume-link.png");
+    require(QFile::link(resumePath,symlinkPath),"Resume symlink fixture");
+    require(loadSavedPage(symlinkPath,"png").isNull(),"Symlink accepted for resume");
+    failure([&]{removePage(symlinkPath);});
+    failure([&]{replacePage(resumeImage,symlinkPath,"png",95);});
+    require(loadSavedPage(resumePath,"png").pixelColor(0,0)==QColor(Qt::blue),"Symlink operation changed page");
+    removePage(resumePath);
+    require(!QFile::exists(resumePath) && loadSavedPage(resumePath,"png").isNull(),"Missing page restored");
+    removePage(resumePath);
     std::cout<<"Page tests passed\n";
 } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }

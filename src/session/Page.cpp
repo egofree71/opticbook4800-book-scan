@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImageWriter>
+#include <QImageReader>
 #include <QTemporaryFile>
 #include <QSet>
 #include <algorithm>
@@ -235,10 +236,30 @@ void initializePagePermissions() {
     ::umask(mask);
     newPageMode = 0666 & ~mask;
 }
+QImage loadSavedPage(const QString& path, const QString& format) {
+    // Refuse symlinks and avoid blocking on non-regular entries such as FIFOs.
+    const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return {};
+    QFile file;
+    if (!file.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+        ::close(fd);
+        return {};
+    }
+    struct stat opened{};
+    if (::fstat(fd, &opened) != 0 || !S_ISREG(opened.st_mode)) return {};
+    QImageReader reader(&file, format.toLatin1());
+    reader.setAutoDetectImageFormat(false);
+    const QSize size = reader.size();
+    // Bound decoded storage even for compressed files; the maximum physical
+    // 1200-dpi platen fits within 600 MiB at four bytes per pixel.
+    if (!size.isValid() || size.isEmpty() || size.width()>20000 || size.height()>20000 ||
+        qint64(size.width()) * size.height() * 4 > 600LL*1024*1024) return {};
+    QImage image = reader.read();
+    if (image.size()!=size) return {};
+    return image;
+}
 void removePage(const QString& path) {
     const auto target = QFile::encodeName(path);
-    // Dedicated-folder policy: validate the file type, not its identity.
-    // The session owns the path; replacing its contents externally is unsupported.
     if (!regularFileMode(target)) return;
     if (::unlink(target.constData()) != 0 && errno != ENOENT)
         throw std::runtime_error(std::string("Cannot delete page: ") + std::strerror(errno));

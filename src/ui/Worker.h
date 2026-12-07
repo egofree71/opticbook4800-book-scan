@@ -5,6 +5,7 @@
 #include "Tone.h"
 #include <QObject>
 #include <QRectF>
+#include <QVariantMap>
 #include <optional>
 #include <atomic>
 #include <QElapsedTimer>
@@ -25,6 +26,8 @@ public:
     explicit Worker(StandbyTiming timing = {}) : standby_(timing) {}
     /// Open the backend and report platen bounds; close any incomplete session on failure.
     void openScanner();
+    /// Restore only the recorded page, without scanner access or directory discovery.
+    void restorePage(QVariantMap record);
     /// Close SANE on its owner thread, then signal that the thread can quit.
     void shutdown(bool safeToArm);
     enum class Availability { Present, Missing, PossibleStandby, Unknown };
@@ -32,7 +35,7 @@ public:
     void pollIdle(bool listen);
     /// Query backend activity after an acquisition; not a hardware health check.
     void pollBusy();
-    /** Invalidate the only eligible deletion/rotation target. */
+    /** Invalidate the only eligible deletion/rotation target, without changing the persisted last save. */
     void forgetLastPage() { lastPage_.reset(); }
     /**
      * @brief Prepare a destination, acquire and orient one image without saving.
@@ -49,7 +52,7 @@ public:
      * @param path Previously prepared destination, unchanged on retry.
      * @param format Encoder name (png, jpg or tif).
      * @param quality JPEG quality, 1–100.
-     * @param tiffCompression Original TIFF compression.
+     * @param tiffCompression TIFF compression for the prepared save.
      * @param overwrite Explicit approval for the prepared literal path.
      * Failed publication keeps the preceding eligible target. A missing
      * approved target revokes overwrite approval in the result signal.
@@ -59,11 +62,13 @@ public:
     void remove();
     /**
      * @brief Atomically update the eligible file from the cached image.
-     * @param image Current in-memory pixels, not decoded disk contents.
+     * @param image Current cached pixels (decoded once at startup for restored pages).
      * @param degrees Supported values: -90 (left), 90 (right), 180.
-     * Original path, encoder, compression, quality and page number are unchanged.
+     * @param quality Current JPEG quality.
+     * @param tiffCompression Current TIFF compression.
+     * Original path, encoder and page number are unchanged.
      */
-    void rotateSaved(QImage image, int degrees);
+    void rotateSaved(QImage image, int degrees, int quality, int tiffCompression);
     /// Direct cross-thread call before queueing a new acquisition.
     void arm() noexcept { scanner_.arm(); }
     /// GUI acknowledges the queued snapshot, allowing the next one to be published.
@@ -76,6 +81,10 @@ signals:
     /// Platen bounds and optional driver capabilities on success; nonempty error on failure.
     void opened(QRectF bounds, bool adaptiveSupported, QString error);
     void waitingForScanner();
+    /// Null image on failure; crop is the recorded physical rectangle in millimeters.
+    void restored(QImage image, QString path, QRectF crop);
+    /// Single persistent record after save, deletion or successful legacy restoration.
+    void resumeRecordChanged(QVariantMap record);
     /// Button and attachment availability encoded as ints; no event on error.
     void polled(int button, int availability, QString error, QString standbyNotice);
     /// Software activity and optional completed-cycle warning, separate from poll failure.
@@ -111,8 +120,9 @@ private:
     std::atomic<bool> progressPending_{false}; ///< At most one queued display snapshot.
     struct LastPage {
         QString path, format;
-        int quality, tiffCompression;
     };
+    OutputSettings acquiredOutput_;
+    QRectF acquiredCrop_; ///< Accepted acquisition rectangle, in millimeters.
     std::optional<LastPage> lastPage_; ///< Only target of explicit removal or replacement.
 };
 }

@@ -29,6 +29,7 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QImageWriter>
+#include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -73,6 +74,20 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
     // These dimensions are only used for the editable view until opening.
     setPlatenBounds(QRectF(0,0,qRound(215.9*65536)/65536.0,qRound(297.18*65536)/65536.0));
     showPlaten();
+    const auto resume=settings_.value("lastSavedPage").toMap();
+    const auto folder=QDir::cleanPath(QDir(folder_->text()).absolutePath());
+    const auto savedCrop=resume.value("crop").toRectF();
+    const bool resumeMatches=!resume.isEmpty() && !folder_->text().isEmpty() &&
+        resume.value("folder").toString()==folder && resume.value("prefix").toString()==prefix_->text() &&
+        resume.value("format").toString()==format_->currentData().toString() &&
+        savedCrop.isValid() && bounds_.contains(savedCrop);
+    if (resumeMatches) {
+        state_=State::Restoring;
+        // Qt defaults to a smaller decoded-image limit than a full 1200-dpi page.
+        // The worker separately validates dimensions before decoding.
+        QImageReader::setAllocationLimit(600);
+        activity(tr("Restoring last page…"));
+    }
     scannerStatus_->setText(tr("Scanner not detected — check power, connections and driver installation, or press a scanner button."));
     scannerStatus_->show();
     // Restore widgets before starting the worker. Thereafter queued
@@ -94,7 +109,7 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
             // geometry agrees with the nominal offline platen.
             if(bounds_!=bounds) {
                 setPlatenBounds(bounds);
-                showPlaten();
+                if (platenDisplayed_) showPlaten();
             }
             scannerStatus_->clear();
             scannerStatus_->hide();
@@ -192,6 +207,29 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
     });
     connect(worker_,&Worker::acquired,this,&MainWindow::onAcquired);
     connect(worker_,&Worker::saved,this,&MainWindow::onSaved);
+    connect(worker_,&Worker::resumeRecordChanged,this,[this](QVariantMap record){
+        // Keep the output preferences and the resume record in the same sync.
+        remember();
+        if (record.isEmpty()) settings_.remove("lastSavedPage");
+        else settings_.setValue("lastSavedPage",record);
+        settings_.sync();
+        if (settings_.status()!=QSettings::NoError) qWarning() << "Could not persist last saved page";
+    });
+    connect(worker_,&Worker::restored,this,[this](QImage image,QString path,QRectF crop){
+        state_=State::Ready;
+        if (!image.isNull()) {
+            crop_=crop;
+            rememberCrop();
+            page_=std::move(image);
+            displayedPagePath_=path;
+            lastPageEligible_=true;
+            updatePageInfo(path);
+            showPage();
+        } else showPlaten();
+        if (!closing_) QMetaObject::invokeMethod(worker_,&Worker::openScanner,Qt::QueuedConnection);
+        else pollPending_=false;
+        finishOrClose();
+    });
     connect(worker_, &Worker::publicationWarning, this, &MainWindow::showError);
     connect(worker_,&Worker::removed,this,&MainWindow::onRemoved);
     connect(worker_,&Worker::rotated,this,&MainWindow::onRotated);
@@ -210,7 +248,9 @@ MainWindow::MainWindow(StandbyTiming timing): worker_(new Worker(timing)) {
         QTimer::singleShot(0,this,&MainWindow::compactInitialLayout);
     pollPending_=true;
     startupRetry_.start();
-    QMetaObject::invokeMethod(worker_,&Worker::openScanner,Qt::QueuedConnection);
+    if (resumeMatches)
+        QMetaObject::invokeMethod(worker_,[w=worker_,resume]{w->restorePage(resume);},Qt::QueuedConnection);
+    else QMetaObject::invokeMethod(worker_,&Worker::openScanner,Qt::QueuedConnection);
 }
 MainWindow::~MainWindow() {
     hide(); // Finish focus-out/editing signals while members are still alive.
@@ -642,9 +682,9 @@ void MainWindow::rotateLast(int degrees) {
     updateControls();
     // Pass the implicitly shared cached acquisition; the worker detaches
     // on modification. Keep displayed pixels unchanged until commit, and
-    // avoid decoding/recompressing a previously saved JPEG.
-    QMetaObject::invokeMethod(worker_,[worker=worker_,image=page_,degrees]{
-        worker->rotateSaved(image,degrees);
+    // avoid decoding again during the session. Use the current encoder settings.
+    QMetaObject::invokeMethod(worker_,[worker=worker_,image=page_,degrees,quality=quality_,compression=tiffCompression_]{
+        worker->rotateSaved(image,degrees,quality,compression);
     },Qt::QueuedConnection);
 }
 void MainWindow::onRotated(QImage image, QString error) {
@@ -744,7 +784,7 @@ void MainWindow::outputChanged(bool persist) {
 void MainWindow::updateControls() {
     const bool ready = state_ == State::Ready && !closing_ && !modalOpen_;
     spinner_->setVisible(shutdownStarted_ ||
-        state_==State::Scanning || state_==State::Returning || state_==State::Saving ||
+        state_==State::Restoring || state_==State::Scanning || state_==State::Returning || state_==State::Saving ||
         state_==State::Removing || state_==State::Rotating);
     scanSettings_->setEnabled(ready);
     outputSettings_->setEnabled(ready);
@@ -767,7 +807,7 @@ void MainWindow::updateControls() {
     settingsAction_->setEnabled(ready && scannerAvailable_);
     aboutAction_->setEnabled(ready);
     for(auto* action:rotationActions_) action->setEnabled(ready && !platenDisplayed_ && !page_.isNull() && lastPageEligible_);
-    const bool canInteract=state_!=State::Scanning && state_!=State::Saving &&
+    const bool canInteract=state_!=State::Restoring && state_!=State::Scanning && state_!=State::Saving &&
         !(state_==State::Returning && interruptedReturn_);
     // A Ready controller does not imply that the view contains an image.
     const bool hasInteractiveImage = canInteract && view_->hasCachedImage();

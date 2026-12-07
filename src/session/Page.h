@@ -67,14 +67,18 @@ struct PageDestination {
 PageDestination preparePage(const OutputSettings& output);
 /// Capture 0666 masked by the process umask; call once before starting threads.
 void initializePagePermissions();
-/** Delete the eligible last page by path, without comparing file identity.
+/** Delete the eligible last page by path; an absent target is already removed.
  * @pre The caller owns the target path for the current scanning session.
- * @warning External deletions between scans are supported; a replaced regular
- * file at this path is deliberately deleted. No protection from concurrent path changes.
- * A missing target is already removed.
+ * @warning Do not replace the eligible file externally while the application is open.
  * @throws std::runtime_error If the target is not a regular file or cannot be removed.
  */
 void removePage(const QString& path);
+/** Decode a regular saved image without following a final-component symlink.
+ * @param path Recorded absolute page path.
+ * @param format Expected encoder name (png, jpg or tif).
+ * @return Decoded image, or a null image for an inaccessible, invalid or oversized file.
+ */
+QImage loadSavedPage(const QString& path, const QString& format);
 /** Encode and publish atomically without replacing an existing file.
  * @param image Complete image to encode.
  * @param path Final path, which must not already exist.
@@ -91,14 +95,13 @@ public:
     MissingPage() : std::runtime_error("Destination file no longer exists") {}
 };
 /** Atomically replace an explicitly approved destination or the eligible last page.
- * Preserve ordinary permission bits (0777); do not compare the file's identity or contents.
+ * Preserve ordinary permission bits (0777).
  * @param image Cached acquired pixels, already rotated as requested.
  * @param path Approved destination or eligible last-page path.
  * @param format Original encoder name (png, jpg or tif).
- * @param quality Original JPEG quality, 1–100; ignored for PNG and TIFF.
- * @param tiffCompression Original TIFF compression (0 or 1).
- * @warning This deliberately replaces external edits at the recorded path.
- * The regular-file checks are not atomic with replacement.
+ * @param quality JPEG quality, 1–100; ignored for PNG and TIFF.
+ * @param tiffCompression TIFF compression (0 or 1).
+ * @warning Cached pixels replace external edits at this path; do not edit it concurrently.
  * @pre The caller owns the target path or has explicit overwrite approval.
  * @return True if the directory was synchronized; false if replacement succeeded but synchronization failed.
  * @throws MissingPage If the target is observed missing.

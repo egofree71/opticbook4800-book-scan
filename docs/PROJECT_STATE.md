@@ -1,6 +1,25 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Version 0.1.64 — preparation for publication; final physical qualification pending.**
+**Version 0.1.66 — path-based session restoration; qualification pending.**
+
+Version 0.1.66 removes persisted filesystem identity checks from the startup
+restoration introduced in 0.1.65. NTFS/FUSE can update ctime after publication;
+metadata changes and external retouching between sessions must not prevent
+restoration. The recorded absolute path, output series and physical crop are
+retained. Matching output preferences and a readable regular image are still
+required. Fresh and restored pages share the existing path-based rotation and
+deletion rules. Manual rotation uses cached pixels and current encoder settings;
+no file monitoring or repeated decoding is introduced. Current preferences are
+synchronized with the resume record after successful publication. Legacy
+identity and encoder fields are ignored and removed upon successful restoration.
+No extra scan, directory discovery, project manager or SANE backend change.
+Numbering and alternating rotation are unchanged. Offline and simulation
+regression coverage has been updated. Debian 13, GCC 14.2 and Qt 6.8.2:
+Release build and all 15 non-simulation CTest tests passed, including
+`gui_offline.restore-page` and `page_tests`. The supplied simulation backend
+built, but `simulation.resume-session` could not start: the supplied driver
+lacks the required `scan-busy` option (confirmed by `scanner_smoke`).
+Matching-driver simulation and physical NTFS restoration remain to be verified.
 
 Version 0.1.64 removes 400 dpi from the preset list for all three scan modes.
 The editable range remains 100–1200 dpi, including 400 dpi and previously
@@ -67,6 +86,7 @@ physical buttons, last-page deletion, retries and orderly cancellation.
 The pending image remains available after a failed save. Numbered publication
 is atomic and cannot replace an existing entry; the dedicated-folder policy
 assumes no concurrent external editing or replacement of the eligible file.
+Restored pages use the same path-based policy as fresh pages.
 The backend release status is not a physical-health or HOME guarantee.
 
 ## Validation evidence

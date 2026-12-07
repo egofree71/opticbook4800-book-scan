@@ -94,7 +94,16 @@ cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure
 ```
 
-The default CTest suite is independent of scanner hardware. The
+The default CTest suite is independent of scanner hardware. `gui_offline.restore-page`
+exercises startup restoration with a published PNG fixture, output mismatches,
+invalid crop, missing/undecodable files, retouches between sessions, output edits,
+rotation from cached pixels across restarts, deletion and refusal of symlink
+targets. `page_tests` checks decoding, retouch acceptance and symlink rejection.
+`simulation.resume-session` now verifies the restored Page view and direct scan
+without Preview, physical crop, save retry, numbering/alternating parity,
+deletion/rescan and subsequent Preview preserving the crop. These new checks
+must be run with the matching simulation backend before release.
+ The
 `gui_offline.*` scenarios use isolated configurations and inject a missing
 backend before calling SANE's loader, so they run even without a simulation
 driver. `scanner_validation_tests` compiles the production Scanner source
@@ -114,7 +123,9 @@ missing rotation targets, already-absent deletion targets and non-regular
 targets, and preserving the original file if encoding fails. Regression
 coverage includes maximum-length names, destination permissions (non-root),
 real bounded-file write failure, injected file/directory fsync failures and
-invalid persisted crop geometry.
+invalid persisted crop geometry. Startup restoration regression coverage also
+checks manual rotation with current JPEG quality and optional TIFF compression,
+including preferences changed after restoration.
 
 For integration with the separately supplied **simulation** backend:
 

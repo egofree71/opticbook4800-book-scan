@@ -26,7 +26,7 @@ class ActivitySpinner;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    /// Show the selectable black platen immediately; discover the scanner asynchronously.
+    /// Show the black platen, optionally restore the last page, and discover the scanner asynchronously.
     explicit MainWindow(StandbyTiming timing = {});
     ~MainWindow() override;
 signals:
@@ -39,6 +39,7 @@ private:
     /**
      * @brief Exclusive operation state, owned by the GUI thread.
      *
+     * Restoring loads one recorded image at startup before scanner discovery;
      * Ready also permits offline editing before the first SANE session.
      * Missing scanner retries discovery; genuine opening failures enter Stopping.
      * Ready -> Scanning (includes destination preparation) -> Returning for a
@@ -50,7 +51,7 @@ private:
      * and panel events, and neither does so during a dialog or shutdown.
      * Closing is orthogonal: defer until Ready/Stopping, then shut down.
      */
-    enum class State { Stopping, Ready, Scanning, Returning, Saving, SaveFailed, Removing, Rotating };
+    enum class State { Stopping, Restoring, Ready, Scanning, Returning, Saving, SaveFailed, Removing, Rotating };
     void buildUi();
     /// Install the fixed toolbar after constructing the image view.
     void buildToolbar();
@@ -122,7 +123,7 @@ private:
     void waitForRelease(bool interrupted);
     /// Commit display/eligibility on success; otherwise keep pending pixels for retry/discard.
     void onSaved(QString error, bool overwrite);
-    /// Queue deletion of the sole eligible page from this session, without confirmation.
+    /// Queue deletion of the sole eligible saved or restored page, without confirmation.
     void deleteLast();
     /// Clear the displayed page only after successful removal.
     void onRemoved(QString error);

@@ -7,7 +7,7 @@ script=$(realpath "$0")
 root=$(cd "$(dirname "$script")/.." && pwd)
 
 # The same manifest drives CTest registration, individual runs and full suites.
-offline_scenarios=(startup-no-backend close-about close-jpeg close-tiff close-folder restore-crop destroy-visible)
+offline_scenarios=(startup-no-backend close-about close-jpeg close-tiff close-folder restore-crop restore-page destroy-visible)
 simulation_scenarios=(
     startup-offline-close startup-wake standby-lifecycle cold-direct standby-disarm-fault
     standby-legacy-cold startup-open-error startup-dialog-error scanner gui

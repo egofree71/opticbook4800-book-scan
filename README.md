@@ -60,7 +60,10 @@ manifest to remove a real installation.
 
 1. Choose an existing output folder, filename prefix, file format, rotation
    policy and scan resolution. Use a folder dedicated to this scanning session.
-2. The initial black platen shows the stored selection. Scan directly or click
+2. When reopening the same output folder, prefix and format, the application
+   restores the last successfully saved page and its acquisition crop if the
+   file is still a readable regular image. Otherwise the initial black platen
+   shows the stored selection. Scan directly or click
    **Preview** (the eye icon) for a full-platen Color preview at 100 dpi.
    Move or resize the selection (minimum 12.7 mm in each dimension). Right-click
    the platen and choose **Select entire platen** to reset it without scanning.
@@ -84,15 +87,24 @@ reused, including those created by deletion outside the application between
 scans. No number is consumed by a failed or cancelled acquisition.
 Alternating 180° rotation follows the actual file number (even or odd),
 including after restart. Manual quarter-turns update only the eligible saved
-page from its cached pixels without changing the automatic rotation policy.
+page from its cached pixels using the current JPEG quality or TIFF compression,
+without changing its file format or the automatic rotation policy.
 
 Numbered saves never overwrite existing files. Disable automatic numbering to
 use an exact name (the selected format supplies the extension); replacement of
 an existing regular file requires confirmation. Alternating rotation is not
 available in this mode. Delete permanently removes the eligible page from the
-current session, not the highest numbered file on disk. Changing the output
-sequence or restarting clears eligibility. Do not edit or replace the eligible
-file externally: rotation or deletion can affect the entry at its recorded path.
+current session (or the page restored at startup), not the highest numbered
+file on disk. Changing the output sequence clears eligibility without switching
+images. Only the most recent successful save is remembered; deletion clears
+that record, without looking for an earlier page. No scan or directory search
+is performed to restore a page. Preview retains the crop as before.
+External retouching between sessions is supported: the path identifies the page,
+not its metadata. Do not edit or replace the eligible file while the application
+is open: manual rotation uses cached pixels and deletion uses the recorded path.
+Non-regular targets (including symlinks) and missing rotation targets are refused.
+A restored JPEG is decoded once; rotating it re-encodes those pixels, so a
+restart can introduce an additional generation of JPEG compression.
 
 ### Image view and settings
 

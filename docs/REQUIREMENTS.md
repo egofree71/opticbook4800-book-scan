@@ -16,8 +16,13 @@ first-release requirements. Do not add a separate B&W brightness control.
 
 ## Workflow
 
-- Show the black full-platen surface with the restored editable crop immediately,
-  even if the scanner is absent. Open the dedicated SANE backend directly
+- At startup, show the black full-platen surface with the restored editable crop,
+  then restore the last saved page if its record matches the current absolute
+  output folder, prefix and format and the file is a decodable regular image.
+  Load only this one image off the GUI thread, with no new acquisition or directory
+  search. Restore its accepted physical acquisition crop, not the last edited
+  preview crop. Allow the usual page controls even without a scanner. Otherwise
+  retain the normal black platen and stored crop. Open the dedicated SANE backend directly
   in the worker, without enumerating unrelated backends; retry absence without
   a modal prompt. Disable acquisition
   and toolbar Settings until opening succeeds, while keeping selection, scan
@@ -141,13 +146,15 @@ first-release requirements. Do not add a separate B&W brightness control.
 - Manual rotations of 90° left/right (two quarter-turns for 180°) apply only to the last saved
   page eligible in the current sequence, when its page view is active.
   Update that file atomically using the cached acquired pixels; preserve the
-  next number, original encoding settings and automatic rotation policy.
+  next number, file format and automatic rotation policy. Use the current
+  JPEG quality or TIFF compression for both fresh and restored pages.
   Leave the scanner crop unchanged. Retain the previous image and
   file on ordinary errors. Treat the output directory as dedicated to the
-  scanning session; external deletion between scans is supported, but replacing
-  or editing the eligible last page externally is not supported and does not
-  prevent explicit deletion or rotation. Refuse non-regular targets and
-  missing rotation targets.
+  scanning session; external deletion between scans and retouching between
+  application sessions are supported. Both fresh and restored pages use the
+  recorded path and cached pixels. Refuse non-regular targets and missing
+  rotation targets. Do not edit the eligible file externally while the
+  application is open; rotation can overwrite such edits.
 - Never overwrite an existing file in numbered mode. In literal-name mode,
   replace only an explicitly approved regular file, after a complete successful
   acquisition and encoding. If the approved target is observed missing during
@@ -156,14 +163,19 @@ first-release requirements. Do not add a separate B&W brightness control.
   eligible page only. An acquisition cancellation or failure consumes no number.
 - Delete (physical or GUI) permanently removes the last successfully saved
   eligible page by its recorded path (even while a preview is displayed) and clears
-  the display only on successful removal (including a target already absent).
+  the display and resume record only on successful removal (including an already
+  absent target, whether freshly acquired or restored).
   Preserve eligibility for genuine removal failures. The next
   scan rediscovers the lowest free number in the selected format, reusing the
   deleted number unless a lower gap exists. Rotation follows the actual number. Preserve the crop and scan settings.
-- Only the most recent file from the current output
-  sequence and running session is eligible for deletion. Changing the folder,
-  prefix, numbering or format clears that target. Do not infer
-  deletion targets from existing files in a directory or after restart.
+- Only the most recent file from the current output sequence and running session,
+  including the single verified page restored at startup, is eligible for deletion.
+  Changing the folder, prefix, numbering or format clears that target without
+  automatically switching the image. Do not infer deletion targets from directory
+  contents. Persist one coherent last-save record after successful publication,
+  including the absolute path, series and physical crop. Rotation leaves it unchanged. Failed or
+  cancelled acquisitions and failed saves do not change it. Successful removal
+  clears it. No projects, history, new controls or backend changes.
 - Check destination access and the prepared filename before final acquisition,
   as a best-effort check without reserving the path. Save failure: retain the
   oriented image in memory, block new acquisitions, report the observed cause,
