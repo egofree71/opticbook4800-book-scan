@@ -1,5 +1,18 @@
 # Project state — OpticBook 4800 Book Scan
 
+**Independent prepublication audit and follow-up (7 December 2026):**
+The auditor built Book Scan 0.1.68 with Qt 6.4 and the real system SANE
+loader. All 63 CTest cases passed (15 offline, 48 simulation setup/scenarios).
+The independent audit matched the final hardware backend build ID to the
+XSane physical test and confirmed legacy/new mode negotiation. The owner
+confirms all icons were created for Book Scan, without
+reuse of a third-party icon library. REUSE artwork attribution now matches
+the rest of the project; grant only rights held, without asserting individual
+copyrightability. The audit's pre-change REUSE lint passed. No frontend
+source, asset, application version or scanner behavior changed in this
+follow-up. Next: packaging and separate reviewed public exports, with
+clean release testing and multidistribution installation checks.
+
 **Version 0.1.68 — SANE mode-name compatibility.**
 
 Book Scan selects `Lineart` from the backend's advertised mode list, falling
@@ -17,13 +30,15 @@ physical smoke tests on 7 December 2026. Backend log records two successful
 Book Scan acquisitions (first request truncated, second binary 300 dpi)
 and a subsequent XSane binary 100-dpi acquisition, all GOOD/SCAN_RESTED.
 The log does not identify the threshold variant or the frontend version,
-and exact installed backend build-id comparison was not supplied. The
-physical smoke evidence does not establish a complete Qt GUI/CTest run.
+and exact installed backend build-id comparison was not supplied by the
+owner. The independent audit subsequently matched the Lineart build ID
+and performed the complete Qt CTest run (above).
 
 Initial publication screening found 91 files, expected source SPDX
 identifiers and matching GPL texts. No obvious secret pattern or private
-research file was identified in this snapshot; graphical asset provenance,
-REUSE lint and the actual public history/release-tree checks remain open.
+research file was identified in this snapshot. Graphical asset provenance
+and REUSE lint have since been addressed as above; actual public history
+and release-tree checks remain open.
 See DEVELOPMENT.md.
 The previous restoration qualification limits remain unchanged.
 

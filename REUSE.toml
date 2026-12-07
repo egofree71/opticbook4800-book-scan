@@ -22,9 +22,9 @@ path = [
 SPDX-FileCopyrightText = "2026 Philippe De Pol"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
-# License any rights held in the artwork under the project license without
-# asserting that each individual asset is protected by copyright.
+# Original project artwork; license any rights
+# held by the project without asserting copyright in each individual asset.
 [[annotations]]
 path = ["resources/icons/*.svg", "resources/icons/*.png", "resources/styles/*.png"]
-SPDX-FileCopyrightText = "NOASSERTION"
+SPDX-FileCopyrightText = "2026 Philippe De Pol"
 SPDX-License-Identifier = "GPL-3.0-or-later"

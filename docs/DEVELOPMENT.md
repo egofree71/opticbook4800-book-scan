@@ -240,10 +240,13 @@ and SANE dependencies keep their own licenses. Check metadata with
 The 7 December 2026 snapshot screening (91 files before documentation
 updates) found the expected GPL-3.0-or-later SPDX identifiers in all C/C++
 and shell sources and matching GPL texts. The 16 SVG and 21 PNG resources
-require owner provenance confirmation; no PNG metadata was reported by
-Pillow. No obvious credential pattern was found in the targeted text scan.
+were confirmed by the owner as project-specific artwork (no
+third-party icon library reused); no PNG metadata was reported by Pillow.
+The asset attribution now matches the rest of the project in REUSE.toml. No obvious credential pattern was found in the targeted text scan.
 These checks are preliminary, not legal clearance or a complete audit.
-REUSE lint is still pending. Book Scan remains separate from the private
+The independent 7 December audit passed REUSE lint before the attribution
+update and all 63 CTest tests with Qt and the real SANE loader. Repeat
+license and build checks on the final public export. Book Scan remains separate from the private
 backend research repository. Any public export must exclude private backend
 research and preserve only reviewed public history; validate its build and
 CTest suite from a clean export.
