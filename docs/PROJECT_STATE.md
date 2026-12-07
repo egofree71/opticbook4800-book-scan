@@ -1,5 +1,17 @@
 # Project state — OpticBook 4800 Book Scan
 
+**Debian packaging (7 December 2026):** initial `debian/` recipes for package
+version `0.1.68-1` use the existing CMake install rules and Qt/SANE shared
+library dependency discovery. Qt platform and image-format plugins are
+explicit dependencies; the compatible backend is recommended so manual
+backend installations remain possible. The package installs the existing
+application launcher and artwork under `/usr`, without creating per-user
+shortcuts or touching scans/settings. No frontend code or version change.
+See [PACKAGING.md](PACKAGING.md). Actual Qt/DEB builds and desktop/package
+validation remain pending; the independent audit's 63 CTest successes apply
+to the unchanged application code, not to the package. RPM and automated
+release builds remain pending.
+
 **Independent prepublication audit and follow-up (7 December 2026):**
 The auditor built Book Scan 0.1.68 with Qt 6.4 and the real system SANE
 loader. All 63 CTest cases passed (15 offline, 48 simulation setup/scenarios).

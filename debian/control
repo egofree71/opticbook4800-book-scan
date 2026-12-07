@@ -1,0 +1,16 @@
+Source: opticbook4800-book-scan
+Section: graphics
+Priority: optional
+Maintainer: Philippe De Pol <opticbook4800.linux@gmail.com>
+Build-Depends: debhelper-compat (= 13), cmake (>= 3.20), g++, pkg-config, qt6-base-dev (>= 6.4), libsane-dev
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Homepage: https://github.com/egofree71/opticbook4800-book-scan
+
+Package: opticbook4800-book-scan
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, qt6-qpa-plugins, qt6-image-formats-plugins
+Recommends: opticbook4800-sane
+Description: Book scanning application for the Plustek OpticBook 4800
+ Qt desktop frontend for the OpticBook 4800 SANE backend, with page
+ numbering, preview, crop selection and front-panel button support.

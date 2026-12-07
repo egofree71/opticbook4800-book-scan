@@ -5,3 +5,13 @@
 /.vscode/
 *.user
 *.partial.*
+
+# Debian package build products (source metadata stays tracked).
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/*.substvars
+/debian/*.debhelper.log
+/debian/*.debhelper
+/debian/opticbook4800-book-scan/
+/obj-*/

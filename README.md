@@ -35,6 +35,8 @@ pollers before using it.
 
 ## Build and install
 
+Debian package build instructions (pre-release): [docs/PACKAGING.md](docs/PACKAGING.md).
+
 On Debian, Ubuntu or Linux Mint providing Qt 6.4 or newer:
 
 ```sh
