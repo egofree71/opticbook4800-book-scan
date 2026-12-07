@@ -1,6 +1,20 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Version 0.1.67 — session-restoration audit follow-up; matching-driver simulation pending.**
+**Version 0.1.68 — SANE mode-name compatibility.**
+
+Book Scan selects `Lineart` from the backend's advertised mode list, falling
+back to `Black & White` on older OpticBook 4800 backends. The UI mode, saved
+settings, buttons, frame contract, threshold and acquisition policy do not
+change. Install this frontend before upgrading to the Lineart-only backend.
+Offline: strict C++17 build of the existing wrapped Scanner adapter test
+passed, including standard-only, legacy-only, both names (standard preferred),
+and unavailable binary mode (no SET/start). The scanner smoke executable
+passed with the previous and new simulated backend DSOs through a test-only
+direct SANE symbol bridge, covering all three modes, manual/adaptive BW,
+preview, cancellation, buttons and standby. No system SANE loader or Qt6 GUI
+build/CTest was available here; installed GUI verification remains pending.
+The previous restoration qualification limits remain unchanged.
+
 
 Version 0.1.67 implements the small follow-up items from the independent
 7 December 2026 review of 0.1.66: migrate obsolete resume fields only when

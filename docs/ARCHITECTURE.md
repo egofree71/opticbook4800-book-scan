@@ -15,7 +15,9 @@ all hardware operations and scanner recovery.
   typed access, single-frame RGB8,
   Gray8 and packed MSB-first mono1 decoding. The platen bounds come from
   the option descriptors. Preview is a full-platen Color 100 dpi request;
-  each scan reapplies its explicit mode, geometry and resolution. The worker
+  each scan reapplies its explicit mode, geometry and resolution. Binary mode
+  selects the advertised `Lineart` name or the legacy `Black & White` name;
+  the UI and stored mode remain independent of the SANE string. The worker
   reports adaptive B&W capability at opening, including when its Boolean
   descriptor is inactive in Color mode. For every binary scan, set mode first,
   then the optional `adaptive-threshold` Boolean and finally `threshold` only

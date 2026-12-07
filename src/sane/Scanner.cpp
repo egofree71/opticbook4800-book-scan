@@ -4,6 +4,7 @@
  * @brief SANE session, targeted option access and validated single-frame acquisition.
  */
 #include "Scanner.h"
+#include <sane/saneopts.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -16,9 +17,9 @@ void check(SANE_Status status, const char* operation) {
 }
 const char* modeName(Mode mode) {
     switch (mode) {
-    case Mode::Color: return "Color";
-    case Mode::Gray: return "Gray";
-    case Mode::Binary: return "Black & White";
+    case Mode::Color: return SANE_VALUE_SCAN_MODE_COLOR;
+    case Mode::Gray: return SANE_VALUE_SCAN_MODE_GRAY;
+    case Mode::Binary: return SANE_VALUE_SCAN_MODE_LINEART;
     }
     throw std::invalid_argument("Invalid scan mode");
 }
@@ -158,13 +159,26 @@ void Scanner::setWord(const char* name, SANE_Word value, SANE_Value_Type type) {
 void Scanner::setMode(Mode mode) {
     SANE_Int index, info = 0;
     const auto& d = descriptor("mode", index);
-    const char* text = modeName(mode);
-    if (d.type != SANE_TYPE_STRING || d.size <= 0 || std::strlen(text) >= static_cast<size_t>(d.size) || !SANE_OPTION_IS_SETTABLE(d.cap))
+    if (d.type != SANE_TYPE_STRING || d.size <= 0 || !SANE_OPTION_IS_ACTIVE(d.cap) ||
+        !SANE_OPTION_IS_SETTABLE(d.cap) || d.constraint_type != SANE_CONSTRAINT_STRING_LIST ||
+        !d.constraint.string_list)
         throw std::runtime_error("Unexpected mode option");
+    const auto offers = [&](const char* name) {
+        for (auto entry = d.constraint.string_list; *entry; ++entry)
+            if (std::strcmp(*entry, name) == 0) return true;
+        return false;
+    };
+    const char* text = modeName(mode);
+    // Older OpticBook 4800 backends advertise this nonstandard name. Select
+    // from the descriptor, not by retrying a failed SET or changing the UI.
+    if (mode == Mode::Binary && !offers(text)) text = "Black & White";
+    if (!offers(text) || std::strlen(text) >= static_cast<size_t>(d.size))
+        throw std::runtime_error("Requested scan mode is not available");
     std::vector<char> value(static_cast<size_t>(d.size), 0);
     std::strcpy(value.data(), text);
     check(sane_control_option(handle_, index, SANE_ACTION_SET_VALUE, value.data(), &info), "Set mode");
-    if (info & SANE_INFO_INEXACT) throw std::runtime_error("Backend adjusted mode");
+    if ((info & SANE_INFO_INEXACT) || std::strncmp(value.data(), text, value.size()) != 0)
+        throw std::runtime_error("Backend adjusted mode");
 }
 Button Scanner::poll() {
     const std::array<const char*,4> names{"button-color", "button-gray", "button-bw", "button-delete"};

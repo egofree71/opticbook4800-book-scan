@@ -23,6 +23,9 @@ it is not a general-purpose scanner frontend.
   [OpticBook 4800 SANE backend](https://github.com/egofree71/opticbook4800-sane).
   The backend must expose `scan-busy`; use the current compatible driver for
   progressive delivery, adaptive thresholding, presence and standby support.
+  Book Scan 0.1.68 or later supports both `Lineart` and the legacy
+  `Black & White` mode names. Update Book Scan before installing a
+  backend that advertises only `Lineart`.
 - Qt 6.4 or newer, libsane and the Qt image plugins for JPEG/TIFF as needed.
 - To build: a C++17 compiler, CMake 3.20 or newer, and pkg-config.
 

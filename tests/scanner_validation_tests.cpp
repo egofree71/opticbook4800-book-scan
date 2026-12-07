@@ -61,12 +61,18 @@ struct Fixture {
     int parameterCalls = 0, startCalls = 0, readCalls = 0, eofCalls = 0, cancelCalls = 0;
     size_t bytesRead = 0;
     bool cycleOption = false, cycleFailed = false;
+    const char* binaryName = "Lineart";
+    bool bothBinaryNames = false;
+    std::string selectedMode;
+    int modeWrites = 0;
 
     void resetAcquisition(Plan next) {
         require(!active, "Previous acquisition still active");
         plan = std::move(next);
         parameterCalls = startCalls = readCalls = eofCalls = cancelCalls = 0;
         bytesRead = 0;
+        modeWrites = 0;
+        selectedMode.clear();
     }
 } fixture;
 
@@ -237,6 +243,21 @@ void __wrap_sane_close(SANE_Handle handle) {
 const SANE_Option_Descriptor* __wrap_sane_get_option_descriptor(SANE_Handle handle, SANE_Int index) {
     if (!validHandle(handle) || index < 1 || static_cast<size_t>(index) > descriptors.size()) return nullptr;
     if (static_cast<size_t>(index) == descriptors.size() && !fixture.cycleOption) return nullptr;
+    if (index == 2) {
+        static SANE_Option_Descriptor mode;
+        static SANE_String_Const names[5];
+        mode = descriptors[1];
+        names[0] = "Color";
+        names[1] = "Gray";
+        names[2] = fixture.binaryName;
+        names[3] = fixture.bothBinaryNames ? "Black & White" : nullptr;
+        names[4] = nullptr;
+        mode.constraint_type = SANE_CONSTRAINT_STRING_LIST;
+        mode.constraint.string_list = names;
+        mode.size = fixture.bothBinaryNames || (fixture.binaryName &&
+            std::strcmp(fixture.binaryName, "Black & White") == 0) ? 14 : 8;
+        return &mode;
+    }
     return &descriptors[static_cast<size_t>(index - 1)];
 }
 SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int index, SANE_Action action,
@@ -253,6 +274,13 @@ SANE_Status __wrap_sane_control_option(SANE_Handle handle, SANE_Int index, SANE_
         return SANE_STATUS_GOOD;
     }
     if (action != SANE_ACTION_SET_VALUE || !SANE_OPTION_IS_SETTABLE(descriptor->cap)) return SANE_STATUS_INVAL;
+    if (std::strcmp(descriptor->name, "mode") == 0) {
+        ++fixture.modeWrites;
+        fixture.selectedMode = static_cast<const char*>(value);
+        for (auto name = descriptor->constraint.string_list; *name; ++name)
+            if (fixture.selectedMode == *name) return SANE_STATUS_GOOD;
+        return SANE_STATUS_INVAL;
+    }
     if (std::strcmp(descriptor->name, "resolution") == 0) {
         if (fixture.plan.adjustResolution && info) *info = SANE_INFO_INEXACT;
         return fixture.plan.resolutionStatus;
@@ -315,6 +343,25 @@ int main() try {
         require(!scanner.lastCycleFailed(), "Successful cycle status");
         fixture.cycleOption = false;
         for (auto mode : {Mode::Color, Mode::Gray, Mode::Binary}) validAcquisition(scanner, mode);
+        require(fixture.selectedMode == "Lineart" && fixture.modeWrites == 1, "Standard binary name");
+        fixture.binaryName = "Black & White";
+        validAcquisition(scanner, Mode::Binary);
+        require(fixture.selectedMode == "Black & White" && fixture.modeWrites == 1, "Legacy binary name");
+        fixture.binaryName = "Lineart";
+        fixture.bothBinaryNames = true;
+        validAcquisition(scanner, Mode::Binary);
+        require(fixture.selectedMode == "Lineart" && fixture.modeWrites == 1, "Prefer standard name");
+        fixture.bothBinaryNames = false;
+        fixture.binaryName = nullptr;
+        fixture.resetAcquisition(validPlan(Mode::Binary));
+        scanner.arm();
+        bool refused = false;
+        try { scanner.acquire(request(Mode::Binary)); }
+        catch (const std::exception& error) {
+            refused = std::string(error.what()).find("Requested scan mode is not available") != std::string::npos;
+        }
+        require(refused && fixture.modeWrites == 0 && fixture.startCalls == 0, "Missing binary mode refused before start");
+        fixture.binaryName = "Lineart";
         scanner.close();
     }
     require(fixture.closeCalls == 1 && fixture.exitCalls == 1, "Valid session cleanup");
