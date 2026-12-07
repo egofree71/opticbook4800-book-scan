@@ -237,6 +237,17 @@ rights exist, without asserting individual copyright status. External Qt
 and SANE dependencies keep their own licenses. Check metadata with
 `reuse lint` when the optional REUSE tool is installed.
 
+The 7 December 2026 snapshot screening (91 files before documentation
+updates) found the expected GPL-3.0-or-later SPDX identifiers in all C/C++
+and shell sources and matching GPL texts. The 16 SVG and 21 PNG resources
+require owner provenance confirmation; no PNG metadata was reported by
+Pillow. No obvious credential pattern was found in the targeted text scan.
+These checks are preliminary, not legal clearance or a complete audit.
+REUSE lint is still pending. Book Scan remains separate from the private
+backend research repository. Any public export must exclude private backend
+research and preserve only reviewed public history; validate its build and
+CTest suite from a clean export.
+
 Do not include proprietary research material, private logs, capture files,
 secrets or local build products in a distribution. Verify both tracked files
 and the history before publication. Keep this documentation focused on

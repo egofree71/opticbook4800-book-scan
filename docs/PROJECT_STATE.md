@@ -12,7 +12,19 @@ and unavailable binary mode (no SET/start). The scanner smoke executable
 passed with the previous and new simulated backend DSOs through a test-only
 direct SANE symbol bridge, covering all three modes, manual/adaptive BW,
 preview, cancellation, buttons and standby. No system SANE loader or Qt6 GUI
-build/CTest was available here; installed GUI verification remains pending.
+build/CTest was available here. Owner reports completing the installed
+physical smoke tests on 7 December 2026. Backend log records two successful
+Book Scan acquisitions (first request truncated, second binary 300 dpi)
+and a subsequent XSane binary 100-dpi acquisition, all GOOD/SCAN_RESTED.
+The log does not identify the threshold variant or the frontend version,
+and exact installed backend build-id comparison was not supplied. The
+physical smoke evidence does not establish a complete Qt GUI/CTest run.
+
+Initial publication screening found 91 files, expected source SPDX
+identifiers and matching GPL texts. No obvious secret pattern or private
+research file was identified in this snapshot; graphical asset provenance,
+REUSE lint and the actual public history/release-tree checks remain open.
+See DEVELOPMENT.md.
 The previous restoration qualification limits remain unchanged.
 
 
