@@ -98,13 +98,14 @@ The default CTest suite is independent of scanner hardware. `gui_offline.restore
 exercises startup restoration with a published PNG fixture, output mismatches,
 invalid crop, missing/undecodable files, retouches between sessions, output edits,
 rotation from cached pixels across restarts, deletion and refusal of symlink
-targets. `page_tests` checks decoding, retouch acceptance and symlink rejection.
+targets. It also checks that legacy records are migrated once and current
+records are not re-emitted. `page_tests` checks decoding of color, grayscale and
+monochrome pages, retouch acceptance and symlink rejection.
 `simulation.resume-session` now verifies the restored Page view and direct scan
 without Preview, physical crop, save retry, numbering/alternating parity,
 deletion/rescan and subsequent Preview preserving the crop. These new checks
 must be run with the matching simulation backend before release.
- The
-`gui_offline.*` scenarios use isolated configurations and inject a missing
+The `gui_offline.*` scenarios use isolated configurations and inject a missing
 backend before calling SANE's loader, so they run even without a simulation
 driver. `scanner_validation_tests` compiles the production Scanner source
 with intercepted SANE session and acquisition calls: it checks RGB, grayscale

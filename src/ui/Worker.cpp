@@ -165,10 +165,9 @@ void Worker::restorePage(QVariantMap record) {
     const auto path=record.value("path").toString();
     const auto format=record.value("format").toString();
     const auto crop=record.value("crop").toRectF();
-    // Discard metadata and encoder fields from earlier development builds.
-    record.remove("identity");
-    record.remove("quality");
-    record.remove("compression");
+    // Migrate obsolete fields only once, after a successful decode.
+    const auto removedFields = record.remove("identity") + record.remove("quality") +
+                               record.remove("compression");
     try {
         if (QDir::isAbsolutePath(path) && QFileInfo(path).absolutePath()==record.value("folder").toString() &&
             (format=="png" || format=="jpg" || format=="tif") &&
@@ -181,11 +180,13 @@ void Worker::restorePage(QVariantMap record) {
             image=loadSavedPage(path,format);
             if (!image.isNull()) {
                 lastPage_=LastPage{path,format};
-                emit resumeRecordChanged(record);
+                if (removedFields != 0) emit resumeRecordChanged(record);
+            } else if (QFileInfo::exists(path)) {
+                qWarning() << "Cannot restore saved page:" << path;
             }
         }
     } catch (const std::exception& e) {
-        qWarning() << "Cannot restore saved page:" << e.what();
+        qWarning() << "Cannot restore saved page:" << path << e.what();
         image={};
     }
     emit restored(std::move(image),path,crop);

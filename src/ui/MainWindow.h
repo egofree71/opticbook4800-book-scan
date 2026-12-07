@@ -171,7 +171,7 @@ private:
     QElapsedTimer lastPanelPoll_; ///< Completion of the most recent requested sensor poll.
     QString lastPollError_; ///< Most recent polling error, logged once per episode.
     bool pollErrorShown_=false; ///< Acknowledgment was requested for this episode.
-    bool restoring_=false, shutdownStarted_=false, shutdownComplete_=false;
+    bool applyingSettings_=false, shutdownStarted_=false, shutdownComplete_=false;
     QRectF bounds_, crop_; ///< Physical platen and selection in millimeters.
     QImage page_, pending_; ///< Last saved page and unsaved acquisition; ImageView owns displayed pixels.
     QString displayedPagePath_; ///< Display metadata only; Worker owns the deletion target.

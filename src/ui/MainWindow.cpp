@@ -702,7 +702,7 @@ void MainWindow::onRotated(QImage image, QString error) {
 void MainWindow::restoreSettings() {
     // Widget signals also fire during restore. Suppress persistence and
     // output invalidation until the complete settings snapshot is applied.
-    restoring_=true;
+    applyingSettings_=true;
     for(int i=0;i<3;++i) {
         dpiValues_[i]=std::clamp(settings_.value(QString("dpi/%1").arg(i),300).toInt(),100,1200);
         const auto text=QString::number(dpiValues_[i]);
@@ -740,11 +740,11 @@ void MainWindow::restoreSettings() {
     crop_=settings_.value("crop").toRectF();
     restoreGeometry(settings_.value("geometry").toByteArray());
     if(settings_.value("portraitLayoutVersion",0).toInt()>=2) splitter_->restoreState(settings_.value("splitter").toByteArray());
-    restoring_=false;
+    applyingSettings_=false;
     outputChanged();
 }
 void MainWindow::remember() {
-    if(restoring_) return;
+    if(applyingSettings_) return;
     settingsTimer_.stop();
     for(int i=0;i<3;++i) settings_.setValue(QString("dpi/%1").arg(i),dpiValues_[i]);
     settings_.setValue("threshold",threshold_);
@@ -768,10 +768,10 @@ void MainWindow::remember() {
     settings_.setValue("quality",quality_);
 }
 void MainWindow::rememberCrop() {
-    if (!restoring_) settings_.setValue("crop", crop_);
+    if (!applyingSettings_) settings_.setValue("crop", crop_);
 }
 void MainWindow::outputChanged(bool persist) {
-    if(restoring_) return;
+    if(applyingSettings_) return;
     // Changing the output settings invalidates the previous deletion target.
     if (lastPageEligible_) {
         lastPageEligible_ = false;

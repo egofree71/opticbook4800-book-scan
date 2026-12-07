@@ -310,6 +310,26 @@ void testPageRestoration(const QString& output) {
     book::savePage(image,path,"png",95);
     QVariantMap record{{"path",path},{"folder",output},{"prefix","scan_"},{"format","png"},
         {"crop",savedCrop},{"identity","obsolete metadata"}};
+    // The worker only publishes a resume record when legacy fields actually
+    // need migration; a current record must not trigger another settings sync.
+    {
+        book::Worker worker;
+        QSignalSpy changes(&worker,&book::Worker::resumeRecordChanged);
+        QSignalSpy restored(&worker,&book::Worker::restored);
+        auto legacy=record;
+        legacy["quality"]=95;
+        legacy["compression"]=1;
+        worker.restorePage(legacy);
+        require(changes.size()==1 && restored.size()==1 &&
+                !qvariant_cast<QImage>(restored.at(0).at(0)).isNull(),"Legacy migration did not restore");
+        auto current=record;
+        current.remove("identity");
+        require(changes.at(0).at(0).toMap()==current,"Legacy migration did not remove obsolete fields");
+        changes.clear(); restored.clear();
+        worker.restorePage(current);
+        require(changes.isEmpty() && restored.size()==1 &&
+                !qvariant_cast<QImage>(restored.at(0).at(0)).isNull(),"Current record was re-emitted or not restored");
+    }
     const auto configure=[&](const QVariantMap& r, const QString& folder, const QString& prefix, const QString& format){
         QSettings s;
         s.setValue("folder",folder); s.setValue("prefix",prefix); s.setValue("format",format);

@@ -292,6 +292,31 @@ int main(int argc,char** argv) try {
         replacePage(uniform,plain,"tif",95,1);
         require(QFileInfo(plain).size()<uniform.sizeInBytes()/4,"TIFF replacement compression");
     }
+    // Lossless restoration preserves grayscale samples, packed monochrome
+    // pixels, dimensions and resolution; JPEG decodes monochrome as grayscale.
+    for (const auto mode : {Mode::Gray, Mode::Binary}) {
+        const int stride = mode==Mode::Gray ? 16 : 4;
+        auto source = toImage(Frame{13,7,stride,300,mode,std::vector<unsigned char>(stride*7,0)});
+        if (mode==Mode::Gray) source.setPixelColor(2,3,QColor(127,127,127));
+        else source.setPixel(2,3,1);
+        for (const auto& format : {QString("png"),QString("tif"),QString("jpg")}) {
+            if (format=="tif" && !formats.contains("tif") && !formats.contains("tiff")) continue;
+            if (format=="jpg" && !formats.contains("jpg") && !formats.contains("jpeg")) continue;
+            const auto target=dir.filePath(QString("resume-%1.%2").arg(int(mode)).arg(format));
+            savePage(source,target,format,95);
+            const auto decoded=loadSavedPage(target,format);
+            require(decoded.size()==source.size() && qRound(decoded.dotsPerMeterX()*0.0254)==300 &&
+                    qRound(decoded.dotsPerMeterY()*0.0254)==300,"Restored gray/mono dimensions or DPI");
+            if (format=="jpg") {
+                require(decoded.format()==QImage::Format_Grayscale8,"JPEG gray/mono decode format");
+            } else {
+                require(decoded.format()==source.format(),"Lossless gray/mono decode format");
+                for (int y=0;y<source.height();++y)
+                    for (int x=0;x<source.width();++x)
+                        require(decoded.pixel(x,y)==source.pixel(x,y),"Lossless gray/mono pixel mismatch");
+            }
+        }
+    }
     // Resume accepts an externally retouched image at the recorded path.
     const auto resumePath=dir.filePath("resume.png");
     QImage resumeImage(21,17,QImage::Format_RGB888); resumeImage.fill(Qt::red);

@@ -187,7 +187,7 @@ spinner covers active work and shutdown, but not the decision in SaveFailed.
 | `panelContinuityLost_`, `lastPanelPoll_` | Require the stale-event drain before listening again after a dialog; time the gap from completion of the last requested sensor poll. |
 | `lastPollError_`, `pollErrorShown_` | Log once per error episode and acknowledge separately; presence-only success cannot clear a sensor error. |
 | `lastPageEligible_`, `platenDisplayed_`, `page_`, `pending_`, `rawPreview_` | GUI eligibility, committed view and unsaved pixels are separate; worker owns the eligible path. Output-sequence changes invalidate eligibility, not necessarily the displayed page. |
-| `restoring_` | Suppress persistence and output invalidation while restoring the complete settings snapshot. |
+| `applyingSettings_` | Suppress persistence and output invalidation while restoring the complete settings snapshot. |
 
 MainWindow creates dialogs with itself as parent. Settings, Format, folder
 selection and overwrite confirmation retain their synchronous `exec()`;
@@ -394,8 +394,8 @@ The accepted scan request is frozen on successful acquisition and kept through
 save retries; Scanner rejects backend-adjusted options and reapplies the same
 SANE fixed-point conversion. Preview and later crop edits never change this
 record. MainWindow synchronizes current preferences and the record after each
-successful save and clears the record after successful deletion, even after a
-directory-sync warning. Rotation does not change the record.
+successful save, including publication with a directory-sync warning. Successful
+deletion clears the record. Rotation does not change the record.
 No counter or prior-page list is persisted. A settings write error is logged;
 there is no cross-file transaction or recovery journal.
 
@@ -405,14 +405,17 @@ worker decode in `Restoring`, disabling commands but leaving the event loop
 responsive. The reader opens the recorded path without following a final-component
 symlink and checks that the open descriptor refers to a regular file. External
 retouches between sessions and filesystem metadata changes do not prevent
-restoration; obsolete identity fields are ignored and removed on success. The decode is limited to
+restoration; obsolete identity and encoder fields are ignored and removed on
+success. An already current record is not re-emitted. The decode is limited to
 600 MiB at four bytes per pixel and 20,000 pixels per dimension; the Qt reader
 allocation limit is raised to accommodate full-platen 1200-dpi images. The
 image is passed by implicit sharing to the GUI; no separate full-resolution
 preview is made. Decoder scratch allocations and total process memory are not
-bounded by the image limit and need high-resolution qualification. On success,
-Worker establishes the eligible target, MainWindow restores the acquisition
-crop and ordinary Page view. On failure it retains the normal platen/crop.
+bounded by the image limit. Full-platen startup and rotation memory measurements
+are recorded in PROJECT_STATE.md. On success, Worker establishes the eligible
+target, MainWindow restores the acquisition crop and ordinary Page view.
+On failure it retains the normal platen/crop;
+a failed decode of an existing file logs a warning without a dialog.
 Scanner opening follows this one startup operation; neither branch scans.
 Changing output during the session invalidates the worker target but does not
 replace the display or record. Actual scanner bounds still constrain the crop.

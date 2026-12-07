@@ -1,10 +1,17 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Version 0.1.66 — path-based session restoration; qualification pending.**
+**Version 0.1.67 — session-restoration audit follow-up; matching-driver simulation pending.**
 
-Version 0.1.66 removes persisted filesystem identity checks from the startup
-restoration introduced in 0.1.65. NTFS/FUSE can update ctime after publication;
-metadata changes and external retouching between sessions must not prevent
+Version 0.1.67 implements the small follow-up items from the independent
+7 December 2026 review of 0.1.66: migrate obsolete resume fields only when
+present, log failed decodes of existing files without a dialog, distinguish
+the settings-application flag from the startup restoration state, and extend
+lossless grayscale/monochrome and JPEG restoration tests. No change to the
+page identity, cached-pixel rotation, acquisition, numbering or scanner policy.
+
+The path-based restoration introduced in 0.1.66 replaces the original
+filesystem identity checks: NTFS/FUSE can update ctime after publication.
+Metadata changes and external retouching between sessions must not prevent
 restoration. The recorded absolute path, output series and physical crop are
 retained. Matching output preferences and a readable regular image are still
 required. Fresh and restored pages share the existing path-based rotation and
@@ -13,13 +20,11 @@ no file monitoring or repeated decoding is introduced. Current preferences are
 synchronized with the resume record after successful publication. Legacy
 identity and encoder fields are ignored and removed upon successful restoration.
 No extra scan, directory discovery, project manager or SANE backend change.
-Numbering and alternating rotation are unchanged. Offline and simulation
-regression coverage has been updated. Debian 13, GCC 14.2 and Qt 6.8.2:
-Release build and all 15 non-simulation CTest tests passed, including
-`gui_offline.restore-page` and `page_tests`. The supplied simulation backend
-built, but `simulation.resume-session` could not start: the supplied driver
-lacks the required `scan-busy` option (confirmed by `scanner_smoke`).
-Matching-driver simulation and physical NTFS restoration remain to be verified.
+Numbering and alternating rotation are unchanged. For 0.1.66, the Debian 13
+GCC 14.2 / Qt 6.8.2 Release build and all 15 non-simulation CTest tests passed.
+The supplied simulation driver lacks the required `scan-busy` option, so the
+matching-driver simulation remains pending. Physical startup restoration on
+NTFS/FUSE was confirmed on 0.1.66 (see targeted physical evidence below).
 
 Version 0.1.64 removes 400 dpi from the preset list for all three scan modes.
 The editable range remains 100–1200 dpi, including 400 dpi and previously
@@ -124,11 +129,35 @@ physical qualification of this version.
   contained the four expected artifacts and reported the correct version.
 - The prior 0.1.61 Release and frontend ASan/UBSan campaigns passed all 59
   actual tests with GCC 14.2 and Qt 6.8.2, including two concurrent scenario
-  workers. Leak detection was unavailable under ptrace. Qt 6.2 and the latest
-  sources with Qt 6.4 have not been qualified. Native desktop behavior is
-  subject to the final physical workflow checks.
+  workers. Leak detection was unavailable under ptrace. Qt 6.2 is outside the
+  supported range. Native desktop behavior is subject to the final physical
+  workflow checks.
+- Independent targeted review of 0.1.66 (7 December 2026): Ubuntu 24.04,
+  GCC 13.3, Qt 6.4.2; clean Release build, all 15 offline tests passed, 47
+  simulation scenarios skipped. ASan/UBSan found no errors with leak detection
+  disabled; with it enabled, only `page_tests` reported 1,600 bytes in Qt's
+  PNG writer on the forced write-failure path, not in restoration code.
+  The reviewer found no actual defects in the audited scope. Additional
+  experiments confirmed crop precision, alternative path spellings, orderly
+  close during full-platen restoration, responsive startup and rotation
+  with preserved resolution. These qualify the reviewed version offline on
+  Qt 6.4.2, not the matching-driver simulation.
+- Version 0.1.67: Debian 13, GCC 14.2, Qt 6.8.2. Release build succeeded;
+  the existing `QApplication::setActiveWindow` call in the GUI destruction
+  test emits a deprecation warning on Qt 6.8.2. As an ordinary user, CTest
+  passed all 15 offline tests (62 registered, 47 simulation scenarios skipped).
+  New coverage verifies migration-only resume-record emission and grayscale/
+  monochrome restoration in PNG, TIFF and JPEG (including lossless pixel and
+  format preservation and DPI). The invalid-image fixture produced the new
+  diagnostic warning without a dialog. The matching-driver simulation and
+  physical verification of 0.1.67 have not been executed.
 
 ### Targeted physical evidence
+
+On 7 December 2026, the owner confirmed successful 0.1.66 startup restoration
+in normal book scanning on Linux Mint with output on a Windows NTFS partition
+mounted through FUSE. This is a functional confirmation, not a comprehensive
+physical test matrix or a validation of the subsequent 0.1.67 build.
 
 Earlier checks on Linux Mint with the real scanner established:
 
@@ -171,6 +200,14 @@ strongly influence these figures. A 700 × 900 simulated viewport rendered in
 1–9 ms through 1200 dpi; physical responsiveness and long sessions remain to be
 qualified. These measurements predate the current test-only/documentation update
 and are not a benchmark of the latest physical implementation.
+
+Independent 0.1.66 restoration measurements (synthetic 10,200 × 14,040 color
+images, Ubuntu 24.04 / Qt 6.4.2; no physical acquisition): PNG 0.74 s / 562 MiB,
+JPEG 0.98 s / 562 MiB, TIFF 1.3 s / 568 MiB peak RSS. Restoration followed by
+90-degree rotation and replacement peaked at 1,109 MiB in each format. A
+separate GUI test showed the page after 536 ms and a maximum event-loop
+interval of 9 ms. Decoder scratch storage is not strictly bounded by the image
+allocation limit. These measurements apply to the reviewed build and fixtures.
 
 - The USB presence polling cost is unmeasured on hardware. No optimization of
   the validated standby or button policy has been undertaken without evidence.
