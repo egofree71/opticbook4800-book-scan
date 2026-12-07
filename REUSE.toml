@@ -15,6 +15,7 @@ path = [
     "CMakeLists.txt",
     "README.md",
     "debian/**",
+    "rpm/**",
     "docs/*.md",
     "resources/*.desktop",
     "resources/*.qrc",

@@ -1,16 +1,18 @@
 # Project state — OpticBook 4800 Book Scan
 
-**Debian packaging (7 December 2026):** initial `debian/` recipes for package
-version `0.1.68-1` use the existing CMake install rules and Qt/SANE shared
-library dependency discovery. Qt platform and image-format plugins are
-explicit dependencies; the compatible backend is recommended so manual
-backend installations remain possible. The package installs the existing
-application launcher and artwork under `/usr`, without creating per-user
-shortcuts or touching scans/settings. No frontend code or version change.
-See [PACKAGING.md](PACKAGING.md). Actual Qt/DEB builds and desktop/package
-validation remain pending; the independent audit's 63 CTest successes apply
-to the unchanged application code, not to the package. RPM and automated
-release builds remain pending.
+**Distribution packaging (7 December 2026):** Book Scan 0.1.68 amd64 DEB
+(`0.1.68-1`) built and inspected on Mint. APT installation, desktop launch,
+physical acquisition, reinstall, purge, reinstall, final normal and cancelled
+acquisition succeeded (owner reports). Purge removed the executable; Bash's
+cached command path initially remained. Cinnamon temporarily showed a gear
+icon despite correct desktop/icon files and GTK cache refresh; restarting
+Cinnamon resolved it. No artwork or package workaround is needed now.
+See [PACKAGING.md](PACKAGING.md). `rpm/opticbook4800-book-scan.spec` and
+`tools/build_rpm.sh` prepare native binary builds for Fedora/openSUSE with
+the same CMake installation payload, distribution-specific Qt plugin
+requirements and desktop-file validation. Actual RPM builds/transactions,
+multidistribution acceptance and release automation are pending. No changes
+to frontend source, artwork or application version.
 
 **Independent prepublication audit and follow-up (7 December 2026):**
 The auditor built Book Scan 0.1.68 with Qt 6.4 and the real system SANE

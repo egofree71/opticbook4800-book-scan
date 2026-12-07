@@ -1,9 +1,11 @@
-# Debian package builds and installation
+# Linux package builds and installation
 
 The `opticbook4800-book-scan` binary package uses the existing CMake install
-rules and standard Debian tooling. Build on the target distribution or in a
+rules and standard Debian or RPM tooling. Build on the target distribution or in a
 matching environment. Qt 6.4 or newer is required. The initial package
 version `0.1.68-1` corresponds to application version 0.1.68.
+
+## Build and install a DEB
 
 ```sh
 sudo apt install build-essential debhelper dpkg-dev cmake pkg-config qt6-base-dev libsane-dev qt6-image-formats-plugins
@@ -50,7 +52,58 @@ suite requires the backend source tree. Run the existing documented CTest
 procedure separately before release; a successful package build is not a
 substitute for it.
 
-Release acceptance still requires an actual `.deb` build, inspection of the
-payload and dependencies, ordinary-user desktop launch, preview/acquisition,
-manual/adaptive lineart, TIFF output, and update/removal checks. The RPM
-recipe and release automation are future work.
+## Debian acceptance
+
+On 7 December 2026, the owner built and inspected the `0.1.68-1` amd64 DEB
+on Linux Mint. APT installation, menu launch, physical scan, reinstall,
+purge, reinstall and final normal/cancelled acquisition succeeded. The
+executable disappeared on purge (Bash's cached path cleared with `hash -r`).
+The Cinnamon menu temporarily showed a generic gear after installation and
+reinstallation. The launcher and both hicolor icons were installed correctly;
+forcing the GTK icon cache alone did not resolve it. Restarting Cinnamon did.
+If necessary under Cinnamon/X11, use Alt+F2, enter `r`, then press Enter (or
+log out and back in). Do not restart the desktop from a package script.
+The specific package smoke test did not separately exercise every image
+format or scan mode; the existing application qualification remains relevant.
+RPM validation and automated release builds remain pending.
+
+
+## Build a binary RPM (Fedora or openSUSE)
+
+Build on each target distribution, not on Mint and not in a newer unrelated
+build environment. Use a committed checkout as an ordinary user. The helper
+`bash tools/build_rpm.sh` builds the committed `HEAD` with `rpmbuild -bb` in a
+private temporary directory, copies binary RPMs into `build/rpm/`, and
+removes the temporary tree. It does not install or operate the scanner.
+The version is taken from the RPM spec. The local source archive may contain
+private development documents; never publish it or an SRPM from this tree.
+Build all published packages from the reviewed public export instead.
+
+Fedora build dependencies:
+
+```sh
+sudo dnf install git rpm-build gcc-c++ cmake make pkgconf-pkg-config sane-backends-devel qt6-qtbase-devel desktop-file-utils
+bash tools/build_rpm.sh
+```
+
+openSUSE Tumbleweed build dependencies:
+
+```sh
+sudo zypper install git rpm-build gcc-c++ cmake make pkg-config sane-backends-devel qt6-widgets-devel desktop-file-utils
+bash tools/build_rpm.sh
+```
+
+The spec requires Qt 6.4 or newer and installs the same CMake payload under
+`/usr`. RPM generates shared-library requirements; the platform GUI and
+image-format packages are explicit distribution-specific requirements.
+The build validates the installed `.desktop` file. Full CTest (including
+isolated SANE simulation) is separate from the package build. Inspect the
+actual output with `rpm -qpi FILE.rpm`, `rpm -qpl FILE.rpm` and
+`rpm -qpR FILE.rpm`. Install the compatible backend and frontend together
+with `sudo dnf install ./FILE.rpm ...` or `sudo zypper install ./FILE.rpm ...`
+(using the actual filenames). To remove Book Scan use
+`sudo dnf remove opticbook4800-book-scan` or
+`sudo zypper remove opticbook4800-book-scan`. The application does not alter
+user membership, scans or settings. Check launch, icon, image-format plugins
+and acquisition on the target desktop. No real RPM build or installation has
+been executed yet; the recipe is a candidate pending distribution testing.
