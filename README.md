@@ -12,9 +12,6 @@ it is not a general-purpose scanner frontend.
        alt="OpticBook 4800 Book Scan interface with an illuminated manuscript">
 </p>
 
-<p align="center">
-  <em>Illustrative view of Book Scan with an illuminated manuscript.</em>
-</p>
 
 ## Features
 
