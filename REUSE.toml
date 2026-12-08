@@ -30,3 +30,9 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 path = ["resources/icons/*.svg", "resources/icons/*.png", "resources/styles/*.png"]
 SPDX-FileCopyrightText = "2026 Philippe De Pol"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# AppStream requires a permissive metadata license, separate from application code.
+[[annotations]]
+path = ["resources/*.metainfo.xml"]
+SPDX-FileCopyrightText = "2026 Philippe De Pol"
+SPDX-License-Identifier = "FSFAP"

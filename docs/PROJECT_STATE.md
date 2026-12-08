@@ -1,5 +1,31 @@
 # Project state — OpticBook 4800 Book Scan
 
+**Multidistribution packaging acceptance (8 December 2026, owner report):**
+Book Scan `0.1.68-1` and driver `0.1.0~pre1-2` completed real representative
+color 300-dpi scans on Linux Mint 22.3, Debian 13, Ubuntu 26.04.1 LTS,
+Fedora 45 and openSUSE Tumbleweed (VirtualBox x86-64, USB passthrough).
+The DEB installations were fresh; Fedora/openSUSE had previously installed
+both RPMs and then upgraded the driver. The new driver permissions required
+no dedicated scanner group enrollment. This is representative desktop
+acceptance, not complete qualification on every system. RPM validation is
+no longer pending for that baseline.
+
+**Post-audit packaging candidate (`0.1.68-2`):** add AppStream metainfo and
+search keywords, use standard distribution RPM CMake macros. New metainfo
+text uses the permissive FSFAP license for catalog redistribution (recorded
+in REUSE, Debian and RPM notices); application source remains GPL-3.0-or-later,
+application version and all scanning/UI behavior unchanged. Keep the driver
+as Recommends, because manual compatible driver installations are supported;
+the driver package itself now rejects older packaged Book Scan versions.
+XML parsing, desktop launchable ID/name, version, license metadata, REUSE
+TOML parsing and CMake/RPM install references checked offline. CMake configure
+attempt blocked by missing Qt6 development dependencies. Native DEB/RPM
+builds, AppStream validator, CTest and GUI integration of the new candidate
+remain pending. Next: CI with unit/offline GUI tests and driver simulation,
+distribution-specific packages and paired install smoke tests. The frontend
+repository stays private until reviewed and ready; the separate public driver
+will come from the reviewed `opticbook4800-sane` export.
+
 **Distribution packaging (7 December 2026):** Book Scan 0.1.68 amd64 DEB
 (`0.1.68-1`) built and inspected on Mint. APT installation, desktop launch,
 physical acquisition, reinstall, purge, reinstall, final normal and cancelled
@@ -10,8 +36,8 @@ Cinnamon resolved it. No artwork or package workaround is needed now.
 See [PACKAGING.md](PACKAGING.md). `rpm/opticbook4800-book-scan.spec` and
 `tools/build_rpm.sh` prepare native binary builds for Fedora/openSUSE with
 the same CMake installation payload, distribution-specific Qt plugin
-requirements and desktop-file validation. Actual RPM builds/transactions,
-multidistribution acceptance and release automation are pending. No changes
+requirements and desktop-file validation. RPM builds/transactions and multidistribution acceptance were subsequently
+completed (see above); release automation remains pending. No changes
 to frontend source, artwork or application version.
 
 **Independent prepublication audit and follow-up (7 December 2026):**

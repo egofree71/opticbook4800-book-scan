@@ -6,4 +6,5 @@ Exec=opticbook4800-book-scan
 Icon=opticbook4800-book-scan
 Terminal=false
 Categories=Graphics;Scanning;
+Keywords=scan;scanner;book;Plustek;OpticBook;
 StartupWMClass=OpticBook4800BookScan

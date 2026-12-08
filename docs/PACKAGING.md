@@ -3,7 +3,9 @@
 The `opticbook4800-book-scan` binary package uses the existing CMake install
 rules and standard Debian or RPM tooling. Build on the target distribution or in a
 matching environment. Qt 6.4 or newer is required. The initial package
-version `0.1.68-1` corresponds to application version 0.1.68.
+version `0.1.68-1` corresponds to application version 0.1.68 and is the
+physical acceptance baseline. Packaging revision `0.1.68-2` adds desktop
+metadata and RPM build-macro integration without changing application code.
 
 ## Build and install a DEB
 
@@ -16,23 +18,29 @@ Run the build as an ordinary user from the repository root. The package is
 written to the parent directory; for amd64:
 
 ```sh
-dpkg-deb -I ../opticbook4800-book-scan_0.1.68-1_amd64.deb
-dpkg-deb -c ../opticbook4800-book-scan_0.1.68-1_amd64.deb
-sudo apt install ../opticbook4800-book-scan_0.1.68-1_amd64.deb
+dpkg-deb -I ../opticbook4800-book-scan_0.1.68-2_amd64.deb
+dpkg-deb -c ../opticbook4800-book-scan_0.1.68-2_amd64.deb
+sudo apt install ../opticbook4800-book-scan_0.1.68-2_amd64.deb
 ```
 
 Install the compatible backend separately (or supply both local `.deb` files
 to APT together). The backend is recommended rather than required by the
 package manager because a user may have installed the compatible driver
 from source. It must nevertheless be present to scan. Install this frontend
-before upgrading an old backend to the standard `Lineart` mode. Runtime
+before upgrading an old backend to the standard `Lineart` mode; the new
+backend package declares incompatibility with Book Scan older than 0.1.68.
+The frontend remains compatible with the legacy mode name, so no arbitrary
+minimum backend package version is imposed. Runtime
 shared-library dependencies are resolved by the Debian build tools; Qt
 platform and image-format plugins are explicit dependencies, including TIFF.
 No scanner access or group membership is managed by the frontend package.
 
 The package installs the executable under `/usr/bin`, the desktop launcher
 under `/usr/share/applications`, and both existing application icons in the
-hicolor theme. Start OpticBook 4800 Book Scan from the graphics menu, pin it
+hicolor theme, plus AppStream metadata in `/usr/share/metainfo` for
+software-center presentation. The metadata is licensed separately under
+FSFAP, as recommended for catalog redistribution; the application remains
+GPL-3.0-or-later. Start OpticBook 4800 Book Scan from the graphics menu, pin it
 as a favorite, or create a desktop shortcut using the desktop environment.
 The package does not write into any user's desktop or home directory.
 
@@ -47,10 +55,11 @@ sudo apt purge opticbook4800-book-scan
 ```
 
 This removes package files, not scans or user settings. The package build
-uses `BUILD_TESTING=OFF` because the full GUI and isolated SANE simulation
-suite requires the backend source tree. Run the existing documented CTest
-procedure separately before release; a successful package build is not a
-substitute for it.
+uses `BUILD_TESTING=OFF` to keep the binary packaging build separate from
+qualification. Unit and offline GUI tests can run without the backend source;
+only the isolated backend simulation scenarios need it. Run CTest separately
+before release; the planned CI must run the unit, offline and simulation
+suites. A successful package build is not a substitute for them.
 
 ## Debian acceptance
 
@@ -65,7 +74,11 @@ If necessary under Cinnamon/X11, use Alt+F2, enter `r`, then press Enter (or
 log out and back in). Do not restart the desktop from a package script.
 The specific package smoke test did not separately exercise every image
 format or scan mode; the existing application qualification remains relevant.
-RPM validation and automated release builds remain pending.
+On 8 December 2026, representative real color 300-dpi acquisitions also
+passed with `0.1.68-1` on fresh DEB installations on Mint 22.3, Debian 13 and
+Ubuntu 26.04.1 LTS (VirtualBox x86-64, USB passthrough). No dedicated scanner
+group enrollment was required with driver `0.1.0~pre1-2`. Automated release
+builds and acceptance of `0.1.68-2` remain pending.
 
 
 ## Build a binary RPM (Fedora or openSUSE)
@@ -82,7 +95,7 @@ Build all published packages from the reviewed public export instead.
 Fedora build dependencies:
 
 ```sh
-sudo dnf install git rpm-build gcc-c++ cmake make pkgconf-pkg-config sane-backends-devel qt6-qtbase-devel desktop-file-utils
+sudo dnf install git rpm-build gcc-c++ cmake cmake-rpm-macros make pkgconf-pkg-config sane-backends-devel qt6-qtbase-devel desktop-file-utils
 bash tools/build_rpm.sh
 ```
 
@@ -93,8 +106,9 @@ sudo zypper install git rpm-build gcc-c++ cmake make pkg-config sane-backends-de
 bash tools/build_rpm.sh
 ```
 
-The spec requires Qt 6.4 or newer and installs the same CMake payload under
-`/usr`. RPM generates shared-library requirements; the platform GUI and
+The spec requires Qt 6.4 or newer, uses the distribution's `%cmake`,
+`%cmake_build` and `%cmake_install` macros and installs the same CMake payload
+under `/usr`. RPM generates shared-library requirements; the platform GUI and
 image-format packages are explicit distribution-specific requirements.
 The build validates the installed `.desktop` file. Full CTest (including
 isolated SANE simulation) is separate from the package build. Inspect the
@@ -105,5 +119,11 @@ with `sudo dnf install ./FILE.rpm ...` or `sudo zypper install ./FILE.rpm ...`
 `sudo dnf remove opticbook4800-book-scan` or
 `sudo zypper remove opticbook4800-book-scan`. The application does not alter
 user membership, scans or settings. Check launch, icon, image-format plugins
-and acquisition on the target desktop. No real RPM build or installation has
-been executed yet; the recipe is a candidate pending distribution testing.
+and acquisition on the target desktop. On 7–8 December 2026, actual RPM
+builds, installation and representative color 300-dpi acquisitions with
+Book Scan `0.1.68-1` succeeded on Fedora 45 and openSUSE Tumbleweed in
+VirtualBox. On 8 December, both also scanned after the driver-only upgrade
+from `~pre1-1` to `~pre1-2`, without dedicated scanner group enrollment.
+The new RPM recipe (`0.1.68-2`) still needs native CI build and installation
+checks. AppStream validation and package-manager GUI installation are not yet
+verified.

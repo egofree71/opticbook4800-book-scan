@@ -52,7 +52,7 @@ The default tests need no scanner; see [Development](docs/DEVELOPMENT.md)
 for integration with the isolated simulation backend. TIFF requires its Qt
 image plugin. The application can also be installed with
 `sudo cmake --install build` for the default system prefix, including the
-desktop launcher and icons. For a user-writable prefix, configure with
+desktop launcher, icons and AppStream metadata. For a user-writable prefix, configure with
 `-DCMAKE_INSTALL_PREFIX=...` and install without `sudo`.
 The default destinations are `bin` and `share` under the prefix; CMake's
 `CMAKE_INSTALL_BINDIR` and `CMAKE_INSTALL_DATADIR` can customize them.

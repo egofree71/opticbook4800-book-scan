@@ -3,15 +3,18 @@
 
 Name:           opticbook4800-book-scan
 Version:        0.1.68
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Book scanning application for the Plustek OpticBook 4800
-License:        GPL-3.0-or-later
+License:        GPL-3.0-or-later AND FSFAP
 URL:            https://github.com/egofree71/opticbook4800-book-scan
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  gcc-c++
 BuildRequires:  /usr/bin/pkg-config
 BuildRequires:  cmake >= 3.20
+%if 0%{?fedora}
+BuildRequires:  cmake-rpm-macros
+%endif
 BuildRequires:  cmake(Qt6Widgets) >= 6.4
 BuildRequires:  pkgconfig(sane-backends)
 BuildRequires:  make
@@ -36,18 +39,19 @@ for scanning, and may be installed separately from source.
 %setup -q
 
 %build
-cmake -S . -B build-rpm -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=%{_prefix} -DBUILD_TESTING=OFF
-cmake --build build-rpm --parallel "$(nproc)"
+%cmake -DBUILD_TESTING=OFF
+%cmake_build
 
 %install
-DESTDIR=%{buildroot} cmake --install build-rpm
+%cmake_install
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/opticbook4800-book-scan.desktop
 
 %files
-%license LICENSE
+%license LICENSE LICENSES/FSFAP.txt
 %{_bindir}/opticbook4800-book-scan
 %{_datadir}/applications/opticbook4800-book-scan.desktop
+%{_datadir}/metainfo/io.github.egofree71.opticbook4800_book_scan.metainfo.xml
 %{_datadir}/icons/hicolor/96x96/apps/opticbook4800-book-scan.png
 %{_datadir}/icons/hicolor/scalable/apps/opticbook4800-book-scan.svg

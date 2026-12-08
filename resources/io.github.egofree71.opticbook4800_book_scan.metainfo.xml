@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Copyright 2026 Philippe De Pol
+SPDX-License-Identifier: FSFAP
+Copying and distribution of this file, with or without modification,
+are permitted in any medium without royalty provided the copyright
+notice and this notice are preserved. This file is offered as-is,
+without any warranty.
+-->
+<component type="desktop-application">
+  <id>io.github.egofree71.opticbook4800_book_scan</id>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>OpticBook 4800 Book Scan</name>
+  <summary>Scan books with the Plustek OpticBook 4800</summary>
+  <description>
+    <p>Scan book pages with the Plustek OpticBook 4800 using its compatible SANE backend. Preview pages, select a scan area and save images with automatic page numbering.</p>
+    <p>The scanner backend is installed separately.</p>
+  </description>
+  <launchable type="desktop-id">opticbook4800-book-scan.desktop</launchable>
+  <developer id="io.github.egofree71"><name>Philippe De Pol</name></developer>
+  <url type="homepage">https://github.com/egofree71/opticbook4800-book-scan</url>
+  <url type="bugtracker">https://github.com/egofree71/opticbook4800-book-scan/issues</url>
+  <releases><release version="0.1.68" date="2026-12-07"/></releases>
+</component>
