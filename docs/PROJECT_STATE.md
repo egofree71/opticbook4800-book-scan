@@ -1,7 +1,11 @@
 # Project state — OpticBook 4800 Book Scan
 
 **README illustration:** add the supplied illuminated-manuscript image to the
-README. Before public release, confirm the image provenance and applicable
+README, centered at 600 pixels of display width. The single documentation
+asset is `docs/images/book-scan-manuscript.webp`, resized to 900 × 900
+pixels and compressed as WebP (quality 85) from the supplied original PNG.
+Keep the source PNG and intermediate copies outside the repository.
+Before public release, confirm the image provenance and applicable
 license, record the asset metadata, and clarify whether this is an actual
 application screenshot or an illustrative reconstruction. No application or
 package behavior changed.
