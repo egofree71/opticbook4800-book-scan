@@ -6,6 +6,10 @@ with a persistent crop, automatic file naming and rotation, and immediate
 image feedback. The application uses Qt 6 Widgets and the SANE API directly;
 it is not a general-purpose scanner frontend.
 
+![OpticBook 4800 Book Scan interface with an illuminated manuscript](docs/images/book-scan-manuscript.webp)
+
+*Illustrative view of Book Scan with an illuminated manuscript.*
+
 ## Features
 
 - Color, grayscale and packed black-and-white scans with independent DPI settings.

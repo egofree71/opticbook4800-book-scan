@@ -1,5 +1,11 @@
 # Project state — OpticBook 4800 Book Scan
 
+**README illustration:** add the supplied illuminated-manuscript image to the
+README. Before public release, confirm the image provenance and applicable
+license, record the asset metadata, and clarify whether this is an actual
+application screenshot or an illustrative reconstruction. No application or
+package behavior changed.
+
 **Hosted package CI (8 December 2026, run #3, `cffc720`):** all four DEB
 jobs passed, including unit/offline GUI tests and installed-package checks.
 Both Fedora RPM builds succeeded but installation failed on generated
