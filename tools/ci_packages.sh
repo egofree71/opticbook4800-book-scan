@@ -98,6 +98,12 @@ PY
         [[ $(rpm -qp --queryformat '%{NAME}' "${packages[0]}") == "$component" ]]
         [[ $(rpm -qp --queryformat '%{RELEASE}' "${packages[0]}") == *".$target" ]]
         rpm -qpi "${packages[0]}" > /output/package-metadata.txt
+        rpm -qpR "${packages[0]}" > /output/package-requires.txt
+        # Private CMake targets must not become uninstalled runtime libraries.
+        if grep -E '^lib(scanner_core|page_core|scanner_ui)\.so' /output/package-requires.txt; then
+            echo 'Unexpected shared-library dependency on a private Book Scan target.' >&2
+            return 1
+        fi
     fi
     install -m 0644 "${packages[0]}" /output/
 }
@@ -106,7 +112,7 @@ if [[ $1 == build ]]; then
     case $family in
         deb) install_deps git ca-certificates build-essential debhelper dpkg-dev pkg-config python3 util-linux passwd binutils cmake qt6-base-dev libsane-dev qt6-image-formats-plugins qt6-qpa-plugins desktop-file-utils ;;
         fedora) install_deps git ca-certificates rpm-build gcc-c++ gcc make pkgconf-pkg-config python3 util-linux shadow-utils findutils coreutils binutils cmake cmake-rpm-macros qt6-qtbase-devel sane-backends-devel qt6-qtimageformats desktop-file-utils ;;
-        suse) install_deps git ca-certificates rpm-build gcc-c++ gcc make pkg-config python3 util-linux shadow findutils coreutils binutils cmake qt6-widgets-devel qt6-test-devel sane-backends-devel qt6-imageformats desktop-file-utils ;;
+        suse) install_deps git ca-certificates rpm-build gcc-c++ gcc make pkg-config python3 util-linux shadow findutils coreutils binutils cmake qt6-widgets-devel qt6-test-devel sane-backends-devel qt6-imageformats desktop-file-utils fontconfig dejavu-fonts ;;
     esac
     if [[ $target == deb13 ]]; then install_deps appstream; fi
     make_user
@@ -126,6 +132,13 @@ if [[ $1 == build ]]; then
         chown -R ciuser:ciuser /work/driver
         as_user git -C /work/driver rev-parse HEAD | tee /output/simulation-driver-commit.txt
         simulation=(-DOPTICBOOK4800_SIMULATION_DRIVER=/work/driver)
+    fi
+    # Tumbleweed's minimal image omits recommended desktop fonts. Pixel-based
+    # GUI tests need real glyphs, not a fontless offscreen environment.
+    if [[ $family == suse ]]; then
+        font_file=$(as_user fc-match --format '%{file}' sans-serif)
+        [[ -n $font_file ]] && as_user test -r "$font_file"
+        printf 'Offscreen test font: %s\n' "$font_file"
     fi
     as_user cmake -S . -B /tmp/bookscan-build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release "${simulation[@]}"
     as_user cmake --build /tmp/bookscan-build --parallel 2
@@ -161,7 +174,8 @@ case $family in
     fedora)
         package=(/output/"${component}"-*.x86_64.rpm)
         install_package() { dnf -y install "$@"; }
-        reinstall_package() { rpm -U --replacepkgs "$@"; }
+        # The unsigned local CI package has already passed its SHA256 check.
+        reinstall_package() { rpm -U --replacepkgs --nosignature "$@"; }
         remove_package() { rpm -e "$component"; }
         ;;
     suse)

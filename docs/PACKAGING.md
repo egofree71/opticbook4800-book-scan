@@ -26,7 +26,8 @@ libraries. No USB device, privileged container or self-hosted scanner runner
 is used. The source checkout is read-only inside the containers. No cache,
 external repository, signing key or release write token is needed.
 
-The workflow uploads the tested binary plus `SHA256SUMS`, exact source SHA,
+The workflow uploads an artifact named `opticbook4800-book-scan-<target>`
+with the tested binary plus `SHA256SUMS`, exact source SHA,
 image digest, compiler, OS and package metadata for seven days. DEB versions
 are suffixed in a disposable changelog (e.g. `0.1.68-2~deb13`); RPM releases
 use `.fc44`, `.fc45` or `.suse.tw`. Application/source version and shared
@@ -53,7 +54,19 @@ excluded; passing offline CI is not full frontend qualification. Paired
 installation using the two actual CI-produced packages, prior-version
 upgrade, package linting and release publication remain pending.
 
-For the current candidate, the first hosted run has not yet been executed.
+Hosted run #3 (`cffc720`, 8 December 2026) passed all four DEB targets.
+Fedora 44/45 built RPMs but their installation failed on private shared
+library requirements: the distribution CMake macros enabled shared builds
+for targets that were not installed. The private `scanner_core`,
+`page_core` and `scanner_ui` targets are now explicitly static; Qt and SANE
+remain dynamically linked. CI rejects any RPM requiring those private DSOs.
+Fedora's direct RPM reinstall test permits unsigned local CI packages only
+(after SHA256 verification), not a system-wide policy change.
+Tumbleweed failed six GUI scenarios, including the footer underscore pixel
+check. The build/test image now installs fontconfig and DejaVu fonts and
+records the selected font; missing fonts are a working hypothesis, not a
+confirmed diagnosis. The rendering assertion remains unchanged. Retest
+all three RPM targets before accepting the corrected candidate.
 
 ## Build and install a DEB
 

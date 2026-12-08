@@ -11,13 +11,15 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets)
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
 pkg_check_modules(SANE REQUIRED IMPORTED_TARGET sane-backends)
-add_library(scanner_core src/sane/Scanner.cpp)
+# Private implementation targets are linked into the executable, not installed.
+# Distribution CMake macros may enable BUILD_SHARED_LIBS globally.
+add_library(scanner_core STATIC src/sane/Scanner.cpp)
 target_include_directories(scanner_core PUBLIC src/sane)
 target_link_libraries(scanner_core PUBLIC PkgConfig::SANE)
-add_library(page_core src/session/Page.cpp src/session/Tone.cpp)
+add_library(page_core STATIC src/session/Page.cpp src/session/Tone.cpp)
 target_include_directories(page_core PUBLIC src/session)
 target_link_libraries(page_core PUBLIC scanner_core Qt6::Gui)
-add_library(scanner_ui
+add_library(scanner_ui STATIC
     src/ui/MainWindow.cpp
     src/ui/AboutDialog.cpp src/ui/FormatSettingsDialog.cpp src/ui/SettingsDialog.cpp
     src/ui/Appearance.cpp src/ui/FooterLabel.cpp src/ui/ActivitySpinner.cpp

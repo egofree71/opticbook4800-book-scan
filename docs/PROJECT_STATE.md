@@ -1,10 +1,24 @@
 # Project state — OpticBook 4800 Book Scan
 
+**Hosted package CI (8 December 2026, run #3, `cffc720`):** all four DEB
+jobs passed, including unit/offline GUI tests and installed-package checks.
+Both Fedora RPM builds succeeded but installation failed on generated
+requirements for private `page_core` and `scanner_ui` shared libraries.
+Tumbleweed failed six GUI scenarios; the visible failure is the footer
+underscore rendering check. The follow-up explicitly makes all three
+private CMake targets static, checks RPM requirements, installs DejaVu
+fonts and fontconfig in the Tumbleweed build/test container (font absence
+is a hypothesis, not yet confirmed), allows unsigned CI-only RPM
+reinstallation on Fedora after checksum verification, and shortens artifact
+names. No GUI assertion or application source changed. Retest the three
+RPM targets on the new commit; no hardware validation implied. Qt, RPM
+and Docker execution are unavailable locally. See [PACKAGING.md](PACKAGING.md).
+
 **About dialog (8 December 2026):** remove the redundant copyright footer;
 retain the creator row, license link, disclaimer and all other dialog content.
 Copyright notices in the repository remain unchanged. The existing GUI smoke
 check now expects exactly one creator-name label and no copyright footer.
-No scanning or packaging change; GUI execution pending a Qt 6 build.
+No scanning or packaging change; offline GUI execution passed on the four DEB targets in hosted run #3.
 
 **GitHub Actions package CI (8 December 2026, implementation candidate):**
 `.github/workflows/packages.yml` and `tools/ci_packages.sh` define seven
@@ -19,7 +33,7 @@ research tree; configure `CI_DRIVER_REF` after export (read-only token
 `CI_DRIVER_READ_TOKEN` only while that repository is private). Artifacts
 contain a target-suffixed package, checksum, source and image/compiler
 records. Local shell/YAML and mocked host orchestration checks only; Qt,
-Docker and native packaging unavailable here. First hosted run, cross-project
+Docker and native packaging unavailable here. Cross-project
 simulation, paired install, release signing and physical acceptance remain
 pending. See [PACKAGING.md](PACKAGING.md). No application/recipe change.
 
@@ -42,9 +56,8 @@ as Recommends, because manual compatible driver installations are supported;
 the driver package itself now rejects older packaged Book Scan versions.
 XML parsing, desktop launchable ID/name, version, license metadata, REUSE
 TOML parsing and CMake/RPM install references checked offline. CMake configure
-attempt blocked by missing Qt6 development dependencies. Native DEB/RPM
-builds, AppStream validator, CTest and GUI integration of the new candidate
-remain pending. Next: CI with unit/offline GUI tests and driver simulation,
+attempt blocked by missing Qt6 development dependencies. Hosted DEB builds, AppStream validation and offline CTest have now passed
+(see run #3 above); RPM acceptance of the new candidate remains pending. Next: CI with unit/offline GUI tests and driver simulation,
 distribution-specific packages and paired install smoke tests. The frontend
 repository stays private until reviewed and ready; the separate public driver
 will come from the reviewed `opticbook4800-sane` export.
