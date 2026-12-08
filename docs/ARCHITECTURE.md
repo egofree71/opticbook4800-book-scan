@@ -1,432 +1,286 @@
 # Architecture
 
-C++17, Qt 6 Widgets, CMake, libsane. There is no KDE dependency and no
-hardware-specific USB access in the frontend. The installed backend owns
-all hardware operations and scanner recovery.
+Book Scan is a dedicated Linux desktop application using C++17, Qt 6 Widgets,
+CMake and libsane. It has no KDE dependency or direct USB access. The backend
+owns all hardware operations, mechanical safety and recovery.
+
+This document describes the boundaries and invariants contributors must preserve.
+See [Requirements](REQUIREMENTS.md) for visible behavior and settings,
+[Development](DEVELOPMENT.md) for algorithms and testing, and
+[Project state](PROJECT_STATE.md) for validation evidence and limits.
 
 ## Components
 
-- `src/sane/Scanner`: a single SANE session, opened directly with
-  `sane_open("opticbook4800", ...)`. The SANE dll loader initializes only that
-  backend instead of enumerating all configured backends. This dedicated
-  application can open the installed backend even if omitted from `dll.conf`.
-  `INVAL` from opening means unavailable (including a missing library); other
-  statuses and compatibility failures remain errors. Options resolved by name,
-  typed access, single-frame RGB8,
-  Gray8 and packed MSB-first mono1 decoding. The platen bounds come from
-  the option descriptors. Preview is a full-platen Color 100 dpi request;
-  each scan reapplies its explicit mode, geometry and resolution. Binary mode
-  selects the advertised `Lineart` name or the legacy `Black & White` name;
-  the UI and stored mode remain independent of the SANE string. The worker
-  reports adaptive B&W capability at opening, including when its Boolean
-  descriptor is inactive in Color mode. For every binary scan, set mode first,
-  then the optional `adaptive-threshold` Boolean and finally `threshold` only
-  if manual is effective. Option absence permits manual fallback; a malformed
-  descriptor or failed write is an error. Color and preview never set binary
-  options. Unexpected option adjustments or frame layouts fail explicitly.
-  The backend standby capability uses the size-zero SANE BUTTON actions
-  `standby-arm` and `standby-disarm` (SET with a null value), with no GET, and
-  read-only `scanner-connection` (zero means absent). Older backends fall
-  back to open-handle behavior (no periodic SANE discovery)
-  and do not arm automatically. On open and new attachment Worker requests
-  explicit disarm when supported, logging failures without blocking the UI.
-- `src/session/Tone`: pure C++17 tonal curve (brightness, contrast, gamma
-  composed into a single 256-entry LUT, then optional RGB saturation).
-  Brightness uses the full 8-bit scale; contrast pivots at 128 and saturates
-  at the range endpoints. Gamma uses a one-level input floor only when
-  non-neutral, and the composed curve rounds at the end. Saturation uses
-  HSL lightness and a common gamut-limited gain, preserving hue up to
-  quantization. A neutral curve is a no-op; the application defaults are
-  separate from the neutral settings. The worker snapshots settings at request submission and
-  applies the curve once to each completed final RGB8/Gray8 row, before
-  progressive sampling. No hardware options or binary processing change.
-- `src/session/Page`: ownership transfer to QImage, rotation, file naming,
-  destination resolution and atomic no-replace publication. The worker
-  resolves the output path before acquisition and fixes it until save or
-  discard. Number discovery examines names, not image contents. The worker
-  owns one `LastPage` record; the GUI keeps display metadata and eligibility
-  only. Output changes invalidate the worker target, never infer one from files.
-  `Page` also provides regular-file checks and bounded decoding for
-  startup restoration.
-- `src/ui/Worker`: owns Scanner on a QThread; performs acquisition, rotation,
-  saving, manual rotation and deletion off the graphical thread.
-- `src/ui/MainWindow`: GUI-thread session controller. Serializes work, coordinates
-  user commands and physical buttons, owns QSettings and the operation state.
-  It creates and tracks each dialog, authorizes its opening, commits accepted
-  values and refreshes the main window. The dialog content components below do
-  not access its state, worker or persistent settings.
-- `src/ui/ImageView` paints a QImage directly and maps the selection between
-  display coordinates and millimeters. `LiveImage` builds the bounded
-  progressive snapshot and provides the shared corrected copy of a complete
-  preview. At startup MainWindow supplies a
-  black synthetic QImage with the 100-dpi geometry to the same ImageView
-  selection path; rawPreview_ remains null until a real scan, and
-  platenDisplayed_ indicates either kind of platen. The window uses the platen portrait
-  ratio for its initial viewport, and stores subsequent user geometry and
-  splitter position. The two main forms share a font-dependent label width.
-- `src/ui/SettingsDialog` builds the content of the tracked QDialog from
-  a snapshot of tone/threshold settings, adaptive capability and the real
-  preview (if available), including physical crop/bounds. Its private
-  TonePage creates the bounded comparison views and edits only local values.
-  The Settings dialog uses a QListWidget category selector and
-  QStackedWidget pages, keeping all edits local until OK. Switching pages
-  preserves pending edits; global Restore Defaults is also staged. A Settings
-  request without a currently displayed real platen preview starts the existing
-  serialized preview workflow, even after a final scan, then opens the modal
-  dialog after backend release. A recoverable
-  failure, cancellation or detected scanner absence opens Settings without a sample (after acknowledgment
-  of any error); shutdown takes precedence over the deferred dialog.
-- `src/ui/FormatSettingsDialog` stages the current encoder's JPEG quality or
-  TIFF compression in the caller's dialog; `src/ui/AboutDialog` populates the
-  project information, license, links and close button. Settings and Format
-  execute on the stack; About is parent-owned and opened asynchronously with
-  delete-on-close. MainWindow retains all interlock and completion handling.
-- The main window owns the fixed top `QToolBar` and right-hand command
-  controls. The toolbar uses 40-logical-pixel icons and owns twelve primary `QAction` objects for zoom, manual
-  quarter-turns, preview acquisition, scan modes, deletion and preferences,
-  plus the right-aligned About action. About is enabled in Ready regardless
-  of scanner availability and uses the same modal interlock and deferred
-  close path; it performs no acquisition. `updateControls()` remains the single
-  source of their eligibility. The supplied SVG artwork and raster fallbacks
-  are embedded through Qt resources. The right panel contains scan/output
-  settings, conditional Cancel and save recovery. `updateControls()` shows
-  Cancel only in Scanning, updates its label while cancellation is pending,
-  and enables a window-local Esc shortcut only when the button is enabled.
-  The compact directory chooser uses the
-  same embedded SVG/PNG icon loader as the toolbar. The three mode labels share
-  the Scan resolution (dpi) group title. `Appearance` applies the embedded
-  theme and application icon at startup, registers the toolbar resources
-  and shares the SVG/PNG fallback and dialog slider/value controls.
-  No cached-view switches; the preview context menu offers full-area selection. `ActivitySpinner` is a 64-logical-pixel
-  transparent child centered over the image, with 12 rounded segments and
-  its own GUI-thread timer (83 ms interval, stopped while hidden). The timer
-  requests only the small widget's repaint; it neither copies the image nor
-  schedules a worker operation. `FooterLabel` handles single-line elision,
-  hover text and unclipped descenders; MainWindow provides the operation name and
-  received-row progress during acquisition.
-  Operation errors use asynchronous modal dialogs.
+```mermaid
+flowchart TD
+    UI[MainWindow: session controller] -->|serialized requests| W[Worker: QThread]
+    W -->|results and immutable snapshots| UI
+    UI --> V[ImageView]
+    W --> L[LiveImage: progressive sampling]
+    UI -->|completed preview correction| L
+    UI --> D[Dialog content]
+    UI --> Q[QSettings]
+    W --> S[Scanner: SANE adapter]
+    W --> P[Page: image and file operations]
+    W --> T[Tone: pixel correction]
+    S --> B[Installed SANE backend]
+    B --> H[Physical scanner]
+    P --> F[Output filesystem]
+```
+
+| Component | Responsibility |
+| --- | --- |
+| `src/sane/Scanner` | Own one SANE handle; typed options by name; acquisition, frame validation, cancellation, presence and standby adapter. |
+| `src/session/Tone` | Pure C++17 tonal correction, independent of hardware and UI. |
+| `src/session/Page` | Image ownership transfer, rotation, filename discovery, safe publication and bounded decoding. |
+| `src/ui/Worker` | Own Scanner on a QThread; execute blocking work and own the eligible saved page and pending save. |
+| `src/ui/MainWindow` | GUI-thread session controller; command eligibility, dialogs, settings, scheduling and shutdown. |
+| `ImageView`, `LiveImage` | Display, coordinate mapping, bounded progressive sampling and corrected preview generation. |
+| `SettingsDialog`, `FormatSettingsDialog`, `AboutDialog` | Populate caller-owned dialogs; stage edits locally, with no access to the worker or persistent settings. |
+| `Appearance`, `ActivitySpinner`, `FooterLabel` | Embedded theme and icons, bounded animation repaint, single-line metadata/progress rendering. |
+
+### SANE boundary
+
+- Open `opticbook4800` directly with `sane_open`, without enumerating other
+  backends. This also works if the installed backend is omitted from `dll.conf`.
+  Opening `INVAL` means unavailable; other opening or compatibility errors are terminal.
+- Derive platen bounds from descriptors and explicitly set geometry, mode and
+  resolution for each request. Preview is full-platen Color at 100 dpi.
+- Choose advertised `Lineart` before legacy `Black & White`. UI mode and
+  stored preferences do not depend on the backend's spelling.
+- Discover adaptive capability even if its Boolean descriptor is inactive in
+  Color. For binary acquisition, set mode, then optional `adaptive-threshold`,
+  then `threshold` only when manual is effective. Absence permits manual
+  fallback; malformed descriptors or failed writes do not. Color and preview
+  never write binary options. Reject unexpected option adjustments or frames.
+- `scan-busy` is required; optional `last-cycle-failed`, `scanner-connection`
+  and `standby-arm` / `standby-disarm` extend the contract. Standby actions are
+  size-zero SANE BUTTON SETs with null values, never GETs.
 
 ## Concurrency and lifetime
 
-All SANE calls are serialized on the worker thread except `sane_cancel`,
-which is asynchronous under SANE 1.06 §4.3.11. Handle lifetime is guarded
-against concurrent cancellation. A cancellation flag also covers queued
-requests. While cancellation is pending, the GUI repeats the request at the
-poll interval to cover the start boundary; no cancelled image is committed.
-After EOF (or failure) the frontend calls `sane_cancel` as required by
-SANE 1.06 §4.4. Shutdown waits asynchronously for work to finish and closes
-the handle on the worker thread before the window exits. The main window
-opens immediately with the selectable synthetic black platen at nominal
-OpticBook 4800 bounds (215.9 × 297.18 mm rounded to SANE fixed point).
-If the saved series matches, the worker first restores the one recorded page
-asynchronously; otherwise the platen remains. The worker then opens SANE
-asynchronously. Until first successful opening,
-`sessionOpened_` is false, `scannerAvailable_` is false and scan, preview
-and toolbar Settings are disabled. Direct backend opening is retried approximately every
-2.5 seconds, outside modal dialogs; there is no startup wait dialog. On
-success actual SANE bounds replace the nominal display bounds if different,
-and the latest selection is constrained to them. Scan resolution, crop and
-output controls remain editable offline once any startup restoration has
-settled; toolbar Settings requires scanner
-availability. Actual option support is checked before acquisition.
-After opening, the existing attachment polling, disarm and idle policy
-are unchanged. Other opening failures remain terminal after acknowledgment;
-an error arriving during an offline dialog is deferred until it closes.
-The controller emits an exit request only after SANE shutdown (nonzero for
-terminal errors). The application does not rely on Qt's automatic last-window
-exit. Before Qt starts any
-threads, SIGINT, SIGTERM and SIGHUP are blocked and routed through a Linux
-`signalfd` and `QSocketNotifier` to the existing deferred close path. This
-keeps SANE cleanup on its owner thread and preserves the unsaved-page policy.
-Before MainWindow exists, the same notifier dismisses either startup error
-dialog; neither branch has a SANE session. The footer indicates deferred
-closure while saving, returning, removing or rotating.
-`beginDialog`/`endDialog` retain the shared modal interlock and track a
-`QPointer<QDialog>` for explicit close. Rejecting a dialog runs its normal
-completion path; staged changes and overwrite consent are not committed.
-The queued Settings reservation has no dialog yet and observes the close flag.
-Non-save errors during explicit exit are logged instead of opening another
-modal; automatic terminal errors still require acknowledgment. A save failure
-always retains the pending page until retry or explicit discard.
-Forced termination (SIGKILL) and power loss cannot be intercepted.
+All SANE calls run on the worker thread except asynchronous `sane_cancel`
+(SANE 1.06 §4.3.11). Handle lifetime is guarded against cancellation.
+A cancellation flag also covers queued requests; the GUI repeats cancellation
+at the poll interval across the start boundary. No cancelled image is committed.
+After EOF or failure the frontend calls `sane_cancel` (SANE 1.06 §4.4).
+There is no scan queue. A per-user lock prevents multiple application instances.
+
+Startup immediately displays a synthetic black platen at nominal bounds
+(215.9 × 297.18 mm, rounded to SANE fixed point). The worker restores one saved
+page if eligible, then opens the backend asynchronously. Absence is retried
+approximately every 2.5 seconds outside dialogs. Actual bounds constrain the
+crop on opening. Offline selection, resolution and output edits remain possible
+once restoration settles; acquisition requires availability.
+
+Shutdown rejects active dialogs and waits asynchronously for active work.
+Only worker completion permits final closure; terminal errors exit nonzero.
+Before Qt starts threads, SIGINT, SIGTERM and SIGHUP are blocked and delivered
+through Linux `signalfd` and `QSocketNotifier` to the same deferred close path
+(or dismiss either startup error dialog). SaveFailed always requires retry or
+explicit discard. Non-save errors during explicit exit are logged; automatic
+terminal errors require acknowledgment. Forced termination and power loss
+cannot be intercepted.
 
 ### Operation state and command eligibility
 
-The eight exclusive states are owned by MainWindow on the GUI thread;
-`updateControls()` is the source of widget eligibility and operation entry
-points recheck their guards. The table lists session-changing commands, not
-every detail of the view. A dialog or a close request disables ordinary
-Ready commands even when the base state remains Ready.
+The nine exclusive states belong to MainWindow on the GUI thread.
+`updateControls()` determines widget eligibility; operation entry points
+recheck their guards. Modal and close flags are additional interlocks.
 
-| State | Session-changing commands | Worker and transition |
-| --- | --- | --- |
-| Restoring | None; defer close until completion. | Decode the single matching saved page, then Ready and normal scanner opening. |
-| Ready | Resolution/output/crop editing, folder/About and JPEG/TIFF settings for the selected format; scan, Preview and Image settings only when available; delete eligible page, rotate only if its page view is shown. | Idle presence/standby and eligible sensor polling; startup retries before the first opening. |
-| Scanning | Cancel/Esc once, until cancellation or close is requested. | Prepare destination, acquire and deliver progress. Complete preview or failure/cancel enters Returning; complete final frame enters Saving. |
-| Saving | None; no cancellation of publication. | Commit enters Returning; failure retains pending pixels in SaveFailed. |
-| SaveFailed | Retry the frozen acquisition or explicitly discard (after error dialog). No new scan or file command. | Retry enters Saving, discard enters Returning; presence-only idle polls may continue. |
-| Returning | None. | Query scan-busy until false, then optional cycle outcome and Ready; status-read failure enters Stopping. |
-| Removing | None. | Delete the eligible file, then Ready; update the view only on success. |
-| Rotating | None. | Replace the eligible file from cached pixels, then Ready; update the view only on success. |
-| Stopping | None. | Terminal opening/status failure; acknowledge and shut down; never reopen. |
+| State | Commands / transition |
+| --- | --- |
+| Restoring | Decode one saved page; defer close, then Ready and open backend. |
+| Ready | Edit settings/crop; eligible file commands; scan/Preview/Settings only when available. Idle and sensor polling. |
+| Scanning | Cancel/Esc until requested. Preview, failure or cancel → Returning; final frame → Saving. |
+| Saving | No commands or cancellation of publication. Commit → Returning; failure → SaveFailed. |
+| SaveFailed | Retry frozen save or explicitly discard; presence-only idle polls may continue. |
+| Returning | No scan/file commands; wait for software release and optional outcome. |
+| Removing | Delete eligible page; update view only on success; then Ready. |
+| Rotating | Replace eligible page; update view only on success; then Ready. |
+| Stopping | Terminal opening/status failure; acknowledge and shut down, never reopen. |
 
-View navigation is separately derived from a cached page and interaction
-eligibility. It is suspended in Scanning, Saving and interrupted Returning;
-preview mode always fits and never permits zoom or pan. Crop editing and
-the full-area action require Ready without a modal/close interlock. The
-spinner covers active work and shutdown, but not the decision in SaveFailed.
+```mermaid
+stateDiagram-v2
+    [*] --> Restoring
+    Restoring --> Ready
+    Ready --> Scanning
+    Ready --> Rotating
+    Rotating --> Ready
+    Ready --> Removing
+    Removing --> Ready
+    Scanning --> Returning: preview / cancel / failure
+    Scanning --> Saving: complete final frame
+    Saving --> Returning: committed
+    Saving --> SaveFailed: write failure
+    SaveFailed --> Saving: retry
+    SaveFailed --> Returning: discard
+    Returning --> Ready: software release
+    Returning --> Stopping: status query failure
+    Ready --> Stopping: terminal open failure
+    Stopping --> [*]
+```
+
+The diagram summarizes operation policy, not all close paths. View navigation
+is separately derived: preview always fits; navigation is suspended during
+Scanning, Saving and interrupted Returning. Ordinary Returning allows page
+navigation. The spinner covers active work but stops during the save decision.
 
 ### Orthogonal flags and dialog lifecycle
 
-| Flags | Invariant |
+| Flags / records | Invariant |
 | --- | --- |
-| `sessionOpened_`, `scannerAvailable_` | First opening and current presence are distinct. Missing presence does not invalidate page/file commands. |
-| `modalOpen_`, `activeDialog_` | Set by beginDialog before populating the extracted content; QPointer tracks the real dialog. endDialog clears the interlock before applying accepted values or servicing close. |
-| `settingsAfterPreview_` | Request at most one automatic preview; once Ready and no error dialog remains, reserve the modal interlock with no dialog pointer, then open via a zero-delay queued callback. A close request wins. |
-| `closing_`, `explicitClose_`, `shutdownStarted_`, `shutdownComplete_` | Defer close during work; explicit exit rejects active dialogs and suppresses new non-save warnings. Only Ready/Stopping queues shutdown, exactly once; only worker completion permits the final close event. SaveFailed requires retry or discard. |
-| `previewRequest_`, `cancelRequested_`, `interruptedReturn_`, `returnError_` | Distinguish preview and final result; late cancellation discards pixels, repeats across sane_start and defers errors until backend release. Interrupted return locks navigation. |
-| `pollPending_`, `panelPollPending_`, `discardPanelResult_` | At most one queued open/idle/busy poll; distinguish sensor polling from presence. Mark overlapping sensor results obsolete when opening a dialog. |
-| `panelContinuityLost_`, `lastPanelPoll_` | Require the stale-event drain before listening again after a dialog; time the gap from completion of the last requested sensor poll. |
-| `lastPollError_`, `pollErrorShown_` | Log once per error episode and acknowledge separately; presence-only success cannot clear a sensor error. |
-| `lastPageEligible_`, `platenDisplayed_`, `page_`, `pending_`, `rawPreview_` | GUI eligibility, committed view and unsaved pixels are separate; worker owns the eligible path. Output-sequence changes invalidate eligibility, not necessarily the displayed page. |
-| `applyingSettings_` | Suppress persistence and output invalidation while restoring the complete settings snapshot. |
+| `sessionOpened_`, `scannerAvailable_` | First opening and current presence are distinct. Absence does not invalidate file commands. |
+| `modalOpen_`, `activeDialog_` | MainWindow owns modal admission and tracks the dialog with QPointer. |
+| `settingsAfterPreview_` | One deferred Settings request; reserve modal interlock before queuing opening. Close wins. |
+| `closing_`, `explicitClose_`, shutdown flags | Reject dialogs; queue shutdown exactly once from Ready/Stopping; wait for completion. |
+| Preview/cancellation/return flags | Discard late-cancelled pixels; defer errors until release; interrupted return locks navigation. |
+| Poll pending/discard flags | At most one queued open/idle/busy poll; discard obsolete panel results. |
+| Panel continuity and error flags | Drain retained presses; track error logging separately from acknowledgment. |
+| Page eligibility, committed view, pending pixels, raw preview | Distinct ownership; changing sequence invalidates eligibility, not necessarily display. |
+| `applyingSettings_` | Suppress persistence and invalidation while restoring the complete snapshot. |
 
-MainWindow creates dialogs with itself as parent. Settings, Format, folder
-selection and overwrite confirmation retain their synchronous `exec()`;
-About and operation warnings retain asynchronous `open()`. A queued Settings
-reservation is not itself a dialog; close during that reservation prevents
-its opening. The extracted components neither call these entry points nor
-apply edits. No scan queue. Physical button sensors are
-polled approximately every 220 ms while ready, with at most one queued poll.
-The backend owns its endpoint caching, stale-event draining and HOME return.
-The GUI suspends sensor polling while a dialog is active and discards any
-in-flight result that overlapped the dialog, even if it arrives after dismissal.
-On the current backend, a gap exceeding 3000 ms between successful sensor
-refreshes triggers a stale-event drain. After a short dialog, sensor polling
-therefore resumes no earlier than 3100 ms after completion of the last
-requested sensor poll (a conservative bound); ordinary GUI commands and
-presence/standby polling are not delayed. A press made before the drain may
-need to be repeated. No new backend option or hardware command is required.
-Polling-error logging and acknowledgment are tracked separately: a persistent
-error first encountered during a dialog can be shown later, but identical
-acknowledged errors remain suppressed until a successful sensor poll or a
-different error. Presence-only success cannot establish sensor recovery.
-After a cancelled or failed acquisition, a completed preview, successful save,
-or explicit discard after save failure, the GUI enters Returning, querying
-only software status: `scan-busy` until false, then optional `last-cycle-failed`.
-The spinner remains visible throughout Scanning,
-Saving and Returning, independently of the first live snapshot or EOF. A
-successful return has no extra message: scan and file commands remain disabled,
-while the image is visible and view navigation is available. On save failure,
-the spinner stops while the user decides whether to retry or discard; either
-choice resumes the existing interlock. A release indication is software worker
-activity, not a direct HOME sensor reading. It then re-enables controls (or displays the
-failure); status query failure closes the application after error acknowledgment
-rather than re-enabling commands or reconnecting. Recoverable acquisition
-errors retain the open session and preceding committed view. `scan-busy` is a software
-activity indicator, not a health check. A failed completed cycle can be
-reported even after successful EOF and page publication, without invalidating
-the page; the idle policy does not arm after that error. Ordinary cancellation
-is not a failed cycle. Backends without the optional status retain the previous
-behavior. No extra scan or USB poll is issued.
+**Dialogs.** MainWindow parents and tracks every dialog. Settings, Format,
+folder selection and overwrite confirmation use synchronous `exec()`; About
+and operation warnings use asynchronous `open()`. `beginDialog` reserves the
+interlock before content creation; `endDialog` clears it before applying
+accepted values or servicing close. Rejection never commits edits or overwrite
+approval. About is parent-owned, delete-on-close, and never scans.
+
+**Physical buttons.** Poll sensors approximately every 220 ms in Ready, at most
+one queued panel poll. The backend owns endpoint caching and stale-event draining.
+Suspend sensor polling during dialogs and discard any result overlapping them,
+even if received after dismissal. The backend drains retained events after a gap
+exceeding 3000 ms between successful refreshes. Resume no earlier than 3100 ms
+after completion of the last requested sensor poll. GUI commands and presence/
+standby polling need not wait; an early physical press may need repeating.
+
+**Polling errors.** Log once per error episode; defer display while a dialog
+is active. Suppress an identical acknowledged error until a successful sensor
+poll or a different error. Presence-only success cannot establish sensor recovery.
+
+**Backend release.** After every acquisition outcome (including a saved page
+or explicit discard), enter Returning. Query only `scan-busy` until false,
+then optional `last-cycle-failed`. Software release is not a HOME reading or
+health check. Status-read failure is terminal; never reopen or re-enable commands
+on that failure. Recoverable acquisition errors preserve the session and prior
+view. A late failed cycle can leave a valid published page intact but suppresses
+standby arming for that idle episode. Ordinary cancellation is not a failed
+cycle; pre-start refusal/cancellation must not replay an old outcome. No extra
+scan, USB poll or fixed return delay is issued.
 
 ### Standby and availability
 
-Availability is orthogonal to the operation state. The same serialized
-idle poll queries attachment identity via SANE, applies `StandbyPolicy`
-and, only when present and listening, polls the four buttons. No direct
-USB or new worker/thread/timer service. The policy uses steady-clock
-timestamps and issues an arm request once after five minutes of observed
-material inactivity. There is no live timer inspection: the remembered
-successful arm is only a UI hint. The policy is unconditional with a
-compatible backend; no user setting or preference-driven disarm. Admission
-in the backend disarms before movement. Only DEVICE_BUSY (before material
-changes) is retried: one arm retry after 30 s. Backend release and attachment
-changes cancel stale retries. Non-busy refusals are terminal for that episode.
-Automatic failures use a nonmodal footer notice and a warning log, not a
-scan-error dialog. Software interactions and panel polling do not
-reset the timestamp. Opening and a changed USB attachment request
-explicit best-effort disarm. The current backend can arm from recognized cold HOME without acquiring;
-older standby-capable backends may refuse cold arm until a scan.
+One serialized idle poll handles presence, `StandbyPolicy` and eligible buttons.
+Older backends lacking connection status use open-handle behavior, not periodic
+SANE discovery; without standby support they do not arm automatically.
 
-While absent, the GUI shows a right-aligned notice in the same full-width
-footer row as the left-aligned image metadata. Text remains single-line,
-with elision and a full-text tooltip if space is limited. Probable standby
-is indicated only when an arm was confirmed; USB absence alone does not
-prove the cause, so the notice remains conditional.
-Scan, preview and toolbar Settings require availability. Crop, output
-controls, page navigation, rotation and removal retain the existing operation
-and eligibility checks.
-Button polling is suspended while absent and the backend handles residual
-events on reattachment. No preview or scan is triggered by a wake during
-an existing session. When closing normally, the worker checks presence and
-software release before requesting idempotent arm;
-it does not repeat a permanent arm refusal or accelerate an arm retry,
-then closes SANE regardless of operation failure. Unsafe or unknown
-controller states remain subject to the backend's refusal. No host wake
-operation is attempted.
-Crop coordinates are persisted on mouse release, independently of other
-settings. The frontend shares a 12.7 mm minimum for both crop dimensions
-across mouse editing, preference restoration and SANE request validation.
-An intersecting undersized stored crop is expanded in place where possible,
-then shifted inside the platen; an empty intersection defaults to full area.
-Startup shows the synthetic black platen or the verified saved page without
-acquiring; explicit and
-Settings-triggered full-platen previews preserve the selection. Only
-real acquired pixels populate rawPreview_. The platen context action selects the entire platen and
-persists the crop without acquiring pixels. Failed or cancelled previews
-leave the previous selection and source intact. The preview footer shows
-live selection dimensions; final pages show file metadata. Preview always
-uses automatic fit, including on resize. `ImageView` rejects navigation in
-crop mode (including direct zoom calls, wheel and all pan gestures);
-`MainWindow::updateControls()` disables the four navigation actions without
-blocking ready-state crop edits. In page mode, two child `QScrollBar` widgets
-share the existing image transform. `updateViewport()` resolves bar visibility
-on both axes (including space consumed by the other bar); `syncScrollBars()`
-clamps offsets and updates ranges, page steps and values with signals blocked.
-The paint path clips to the drawable area and retains visible-source rendering;
-no extra image buffer is introduced. Transient acquisition hides the bars
-without changing the cached page transform. Text changes are coalesced.
-Directory discovery runs on the worker.
-The GUI ignores poll results when its state no longer permits a new action,
-including while a folder, preferences or error dialog is open.
-A per-user lock prevents concurrent instances of this application.
+- Arm once after five minutes of observed material inactivity; software activity
+  does not reset the timestamp. Firmware owns its countdown. A confirmed arm is
+  only a UI hint, not proof of physical standby.
+- Retry only DEVICE_BUSY, once after 30 seconds. Release or attachment change
+  cancels stale retries. Other refusals end the episode; report via footer/log.
+- On open or new attachment, disarm best-effort; the backend also disarms before
+  motion. Current cold initialization can arm without a scan; older drivers may refuse.
+- Absence disables acquisition and panel polling, not eligible file operations.
+  Wake does not request a scan. The backend handles residual events.
+- Normal close checks presence and release, requests idempotent arm where allowed,
+  never repeats a permanent refusal or accelerates a pending retry, then closes
+  SANE. No host wake, direct USB, daemon or extra worker is needed.
 
 ## Images and files
 
-The frame reader compares dimensions with the configured SANE parameters
-and validates stride, total byte count and EOF.
-It reads into one aligned, owned buffer and transfers that buffer to QImage.
-RGB888 and Gray8 avoid four-byte RGB expansion; mono1 remains packed.
-An optional synchronous row observer runs on the acquisition thread, only
-with completed rows and no reference escaping that call. The worker may
-modify only the newly completed row before publication; row padding and
-layout are unchanged. `LiveImage`
-creates a display-only RGB32 sample, at most 1200 pixels on either axis;
-unreceived rows are neutral gray. It samples each destination row once.
-The worker publishes immutable oriented snapshots no more often than every 100 ms
-with one queued snapshot outstanding (GUI acknowledgment is atomic and
-nonblocking). The GUI never reads the mutable full-resolution frame. A slow
-GUI drops intermediate updates rather than blocking the worker. No full-frame
-copy is made for progressive display; bounded thumbnail copies and rotations
-may occur. Final and live orientation use the same resolved angle, computed once from
-the prepared page number and policy;
-preview always stays in scanner orientation. The complete frame still requires
-exact byte count and explicit EOF. The temporary fitted view is separate from
-the prior cached image, crop and zoom/pan state. On failure/cancellation it
-is cleared, restoring the cached view; on success the complete oriented image
-is displayed, then committed as last page only after successful saving.
-Progress is based on delivered rows (0–99% before EOF), not carriage position.
-Alternating 180° rotation swaps pixels in place; 90° rotation can allocate
-another image. ImageView holds the displayed image. MainWindow retains the original RGB8
-full-platen preview while displayed (100 dpi, approximately 3 MB of pixels).
-For progressive preview, the worker applies the committed Color ToneCurve only
-to sampled display pixels, leaving the raw frame and the unreceived-row placeholder
-unchanged. A separate corrected image is generated from the raw frame on completion.
-Settings uses the same immutable source,
-sampling the current crop at at most 200 × 220 pixels for each comparison;
-for grayscale the green channel approximates the hardware grayscale. These
-small samples and the bounded 100-dpi preview correction run on the GUI thread.
-On OK, only a currently displayed preview is refreshed from the original; a
-saved page remains unchanged. No corrections accumulate across edits. The same
-ToneCurve handles comparisons, the completed preview and final acquisitions. Independent reference comparisons support the manual correction scales;
-no proprietary tonal mapping or smoothing is required. Adaptive B&W
-thresholding belongs exclusively to the backend. The GUI stores its desired
-method independently of the manual threshold and of backend capability;
-older drivers use manual without losing the desired method. Both choices
-are snapshotted with each request, including physical-button scans. There is
-no duplicate GUI kernel or adaptive preview. The raw preview is discarded when
-switching to the page view. The last saved page is retained for rotation and the existing
-save-discard fallback. The previous view remains available during acquisition
-for cancellation and error recovery. High-resolution memory and redraw performance
-must be checked on the target hardware.
+### Acquisition and presentation
 
-Before each final acquisition, the worker collects occupied positive numbers
-for the exact destination folder, prefix and selected format into a set, then
-selects the smallest missing number starting at one. Matching directory entries
-are counted regardless of number width or extension case, including JPEG and
-TIFF aliases. Sparse or oversized numbers do not hide lower gaps. No counter
-is persisted; external deletions between acquisitions are discovered automatically.
-Automatic numbering uses a minimum width of four digits; disabling it uses
-the literal name and the format extension. The GUI validates and confirms
-an existing regular destination before queuing a scan. The worker checks
-the destination again, including a best-effort write/search permission check
-and a filesystem lookup of the final name; a new destination is still
-published without replacement. This does not reserve the destination.
-An approved replacement uses the existing atomic replacement path and preserves
-permission bits. Fresh and restored pages use the same dedicated-folder policy.
-Alternating rotation is disabled without a page number. Save retries
-retain the prepared path, orientation and encoding settings. If the approved
-target is observed missing during replacement, the worker reports the
-failure and revokes approval; subsequent retries cannot replace a new entry.
+1. Prepare the destination and freeze request settings, crop, number and angle.
+2. Validate frame dimensions, format, depth, stride, total bytes and explicit EOF.
+   Read into one aligned owned buffer and transfer it to QImage. Preserve RGB888,
+   Gray8 and packed MSB-first mono1 layouts.
+3. A synchronous row observer may modify only newly completed rows; no reference
+   escapes the call. Apply the snapshotted Tone LUT once to final RGB/gray rows,
+   never binary pixels or padding.
+4. LiveImage samples a display-only RGB32 image (maximum 1200 pixels per axis),
+   with neutral gray for missing rows. Publish immutable oriented snapshots no
+   more often than every 100 ms, with one queued snapshot outstanding (atomic, nonblocking GUI acknowledgment).
+   A slow GUI
+   drops updates rather than blocking the worker; no mutable frame is shared.
+5. Final and live orientation agree; preview remains unrotated. Progress counts
+   delivered rows (0–99% before EOF), not carriage position. On failure/cancel,
+   restore the preceding cached view, crop and navigation state. Commit only on save.
 
-The writer encodes into a short, independent temporary name in the destination
-directory. Unbuffered encoding preserves the first write failure and device
-diagnostic even if the encoder reports a generic error. It flushes and
-synchronizes the file, and publishes with Linux `renameat2(RENAME_NOREPLACE)` or a
-hard-link fallback. Either primitive rejects a concurrently created target.
-If neither is supported, saving fails rather than using an unsafe rename.
-The temporary file is cleaned up on ordinary failures. This is atomic
-publication, not a full power-loss recovery journal. The file and directory
-are synchronized; failure to sync the directory after publication produces
-a warning rather than a retry (the file is already committed). New file mode
-is 0666 masked by the startup umask; rotation preserves existing mode bits.
-TIFF uses the persisted Qt compression choice (0 = none, 1 = LZW). The
-modal format settings are independent of the raw preview and staged until OK.
-JPEG quality uses the same slider/spin-box layout as the tonal controls.
-The TIFF checkbox maps directly onto the existing 0/1 compression setting.
+### Crop, preview and tone
 
-Manual rotation keeps the original page in memory until the rotated image has
-been encoded and published. The worker retains the path and format of the eligible saved file. Manual
-rotation uses the current JPEG quality or TIFF compression, passed by the GUI
-when the rotation is requested, for fresh and restored pages alike. Both use the path-based
-policy: non-regular targets and missing rotation targets are refused, while
-an already absent deletion target is removed logically. Replacement is atomic
-and encoded from cached pixels, avoiding repeated decode/re-encode during a
-session. The number and automatic rotation settings do not change. Do not edit
-or replace eligible files externally while the application is open.
+ImageView maps display coordinates to physical millimeters. The same 12.7 mm
+minimum applies to editing, restored geometry and request validation. Constrain
+undersized intersecting crops inside the platen; invalid/empty crops use full area.
+Persist crop on mouse release; the full-area action does not scan.
+
+Only real preview pixels populate `rawPreview_`. The 100-dpi raw source remains
+uncorrected while displayed. Live preview corrects only received sample pixels;
+completion generates a separate corrected copy. Settings samples the current
+crop (at most 200 × 220 pixels per comparison; green channel approximates gray).
+On OK, refresh the displayed preview from its original without accumulation.
+Saved pages are never reprocessed. If Settings needs a preview, use the same
+serialized acquisition and release path, then open the dialog; recoverable error
+or cancellation (including detected absence after the request) allows a sample-free
+dialog. Shutdown takes precedence.
+
+Page view supports zoom/pan; crop view does not, including direct navigation calls.
+Scrollbars share the image transform, resolve both axes together and update with
+signals blocked. Transient acquisition leaves the cached transform unchanged;
+visible-source painting requires no additional image buffer. The viewport initially fits a
+portrait platen; window/splitter geometry persists. See Requirements for UI
+behavior and Development for the tonal formula. The last page is retained for
+rotation and save-discard fallback. Raw preview is discarded on switching to
+page view. 180° rotation can be in-place; 90° may require another image.
+
+### Publication and file ownership
+
+Worker owns one `LastPage`; GUI holds display metadata and eligibility only.
+Discover the smallest free positive number in the exact output series from names,
+not contents (including extension aliases, case and varying digit widths).
+Literal names require confirmation for an existing regular target. Best-effort
+access checks do not reserve the path. Numbered mode never replaces a file.
+The prepared path, angle and encoder settings remain fixed through retry/discard.
+
+Encode to a short independent temporary name in the destination directory,
+retaining the first write failure. Synchronize and publish via Linux
+`renameat2(RENAME_NOREPLACE)` or hard-link fallback; fail if neither works.
+Explicit approved replacement and manual rotation use atomic replacement,
+preserving mode bits. New files use 0666 masked by the startup umask. A missing
+approved replacement target revokes approval; retries become no-replace only.
+Clean temporary files on ordinary failures. A directory-sync failure after
+publication warns rather than retries: the page is already committed. This is
+not a power-loss journal.
+
+Manual rotation encodes cached pixels with current encoder settings; retain the
+old image/file until success. Delete uses only the recorded eligible path, even
+from preview. An already absent deletion target counts as success; genuine
+failure retains eligibility. Refuse non-regular targets and missing rotation
+targets. Output changes invalidate eligibility without inferring a replacement.
+External edits between sessions are supported; do not edit eligible files while
+open. Path checks are not a security boundary against concurrent external changes.
 
 ### Startup session restoration
 
-After publication, Worker sends MainWindow one `lastSavedPage` QVariantMap
-for QSettings. It contains the absolute file and directory paths, prefix,
-format and accepted physical scan rectangle (before image rotation). The path
-identifies the page; filesystem metadata is deliberately not persisted.
-The accepted scan request is frozen on successful acquisition and kept through
-save retries; Scanner rejects backend-adjusted options and reapplies the same
-SANE fixed-point conversion. Preview and later crop edits never change this
-record. MainWindow synchronizes current preferences and the record after each
-successful save, including publication with a directory-sync warning. Successful
-deletion clears the record. Rotation does not change the record.
-No counter or prior-page list is persisted. A settings write error is logged;
-there is no cross-file transaction or recovery journal.
+After successful publication Worker sends one `lastSavedPage` QVariantMap to
+MainWindow: absolute file/directory paths, prefix, format and accepted physical
+crop before rotation. Synchronize preferences and record, including publication
+with directory-sync warning. Rotation leaves it unchanged; successful deletion
+clears it. No counter, directory search or page history; settings-write failure
+is logged (no cross-file transaction).
 
-At construction, the GUI restores its normal settings and nominal crop, then
-compares the output triplet with the record. A matching valid crop queues one
-worker decode in `Restoring`, disabling commands but leaving the event loop
-responsive. The reader opens the recorded path without following a final-component
-symlink and checks that the open descriptor refers to a regular file. External
-retouches between sessions and filesystem metadata changes do not prevent
-restoration; obsolete identity and encoder fields are ignored and removed on
-success. An already current record is not re-emitted. The decode is limited to
-600 MiB at four bytes per pixel and 20,000 pixels per dimension; the Qt reader
-allocation limit is raised to accommodate full-platen 1200-dpi images. The
-image is passed by implicit sharing to the GUI; no separate full-resolution
-preview is made. Decoder scratch allocations and total process memory are not
-bounded by the image limit. Full-platen startup and rotation memory measurements
-are recorded in PROJECT_STATE.md. On success, Worker establishes the eligible
-target, MainWindow restores the acquisition crop and ordinary Page view.
-On failure it retains the normal platen/crop;
-a failed decode of an existing file logs a warning without a dialog.
-Scanner opening follows this one startup operation; neither branch scans.
-Changing output during the session invalidates the worker target but does not
-replace the display or record. Actual scanner bounds still constrain the crop.
+At startup compare the restored output triplet and valid crop. Decode one
+matching recorded regular file off-thread, opening without following a final
+symlink and checking the descriptor. Limits: 600 MiB at four bytes per pixel,
+20,000 pixels per dimension; Qt allocation limit accommodates 1200 dpi, but
+scratch/total process memory is not bounded by this limit. Path, not filesystem
+identity, identifies the page. Ignore obsolete identity/encoder fields and remove
+on successful migration only; do not re-emit a current record.
 
-Both fresh and restored targets use the existing regular-file checks before
-unlink or replacement. Rotation uses cached pixels, not a new disk decode.
-The application does not monitor external changes; edits while it is open can
-be overwritten by rotation. These checks are not a security boundary against
-concurrent external file operations.
-Restored JPEGs necessarily start from decoded disk pixels; no additional JPEG
-loss occurs merely on opening, but manual rotation re-encodes those pixels.
-The original in-memory uncompressed acquisition cannot be recovered after exit.
+Success establishes eligibility and restores accepted crop and Page view via
+implicit sharing. Failure leaves the normal platen/crop; an existing undecodable
+file logs a warning, not a dialog. Scanner opening follows either branch, without
+acquisition. Actual bounds constrain the crop. A restored JPEG begins with decoded
+pixels; rotation may introduce another compression generation. The original
+uncompressed acquisition cannot be recovered after exit.

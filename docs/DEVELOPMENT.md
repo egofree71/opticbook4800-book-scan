@@ -56,6 +56,15 @@ inset for the footer.
 
 ## Installation layout checks
 
+Prefer native packages for ordinary installations. For a manual CMake install,
+`sudo cmake --install build` installs under the configured prefix (normally
+`/usr/local`); set `-DCMAKE_INSTALL_PREFIX=...` for a writable user prefix
+and install without sudo. Customize destinations with `CMAKE_INSTALL_BINDIR`
+and `CMAKE_INSTALL_DATADIR`. For removal, inspect that real build's
+`install_manifest.txt` and remove only its listed files with appropriate
+permissions. Never use a staged test manifest to remove a real installation
+or overwrite files owned by a native package.
+
 Use separate temporary build directories to preserve the installation
 manifest of any existing real installation. This checks the ordinary
 default layout and custom relative install directories without installing
@@ -79,8 +88,8 @@ desktop-file-validate "$stage/opt/opticbook-check/custom-data/applications/optic
 "$stage/opt/opticbook-check/custom-bin/opticbook4800-book-scan" --version
 ```
 
-Both layouts must contain the executable, desktop file and the scalable SVG
-and 96x96 PNG icons with the same application ID. The desktop file uses a
+Both layouts must contain the executable, desktop file, AppStream metainfo
+and the scalable SVG and 96x96 PNG icons with the same application ID. The desktop file uses a
 basename in Exec and Icon, so custom paths must be in PATH and the desktop
 data search path (normally XDG_DATA_DIRS). The embedded icon does not depend
 on installation. `desktop-file-validate` is an optional validation tool,
@@ -94,39 +103,17 @@ cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure
 ```
 
-The default CTest suite is independent of scanner hardware. `gui_offline.restore-page`
-exercises startup restoration with a published PNG fixture, output mismatches,
-invalid crop, missing/undecodable files, retouches between sessions, output edits,
-rotation from cached pixels across restarts, deletion and refusal of symlink
-targets. It also checks that legacy records are migrated once and current
-records are not re-emitted. `page_tests` checks decoding of color, grayscale and
-monochrome pages, retouch acceptance and symlink rejection.
-`simulation.resume-session` now verifies the restored Page view and direct scan
-without Preview, physical crop, save retry, numbering/alternating parity,
-deletion/rescan and subsequent Preview preserving the crop. These new checks
-must be run with the matching simulation backend before release.
-The `gui_offline.*` scenarios use isolated configurations and inject a missing
-backend before calling SANE's loader, so they run even without a simulation
-driver. `scanner_validation_tests` compiles the production Scanner source
-with intercepted SANE session and acquisition calls: it checks RGB, grayscale
-and packed mono payloads, short reads, backend padding and aligned rows.
-Invalid dimensions, format, depth, frame count, stride, allocation size,
-read lengths, incomplete/extra data and missing EOF are rejected. The tests
-also verify SANE status propagation, option adjustment, acquisition cleanup,
-no completed frame on failure and successful acquisition on the same handle.
-No real backend is opened by this test. Display sampling
-tests exercise RGB, Gray and packed mono, bounded dimensions, immutable
-snapshots and all rotation policies against full-resolution output. It also covers
-frame conversion, rotation and metadata, last-page deletion, Unix permissions and format-specific lowest-free-number discovery across prefixes, extension aliases, case and widths, including multiple gaps, oversized suffixes and occupied non-file names, path validation, file encoding and no-replace publication,
-including simultaneous attempts to publish the same path. Manual replacement
-tests cover repeated rotations, replacement of externally changed pages,
-missing rotation targets, already-absent deletion targets and non-regular
-targets, and preserving the original file if encoding fails. Regression
-coverage includes maximum-length names, destination permissions (non-root),
-real bounded-file write failure, injected file/directory fsync failures and
-invalid persisted crop geometry. Startup restoration regression coverage also
-checks manual rotation with current JPEG quality and optional TIFF compression,
-including preferences changed after restoration.
+The default suite is independent of scanner hardware. Run as an ordinary user
+for permission checks. The main coverage groups are:
+
+| Tests | Coverage |
+| --- | --- |
+| `scanner_validation_tests` | Intercepted SANE calls: RGB/gray/mono, short reads, padding, invalid dimensions/depth/stride/size/EOF, option adjustments, errors and same-handle recovery. No real backend. |
+| `page_tests` | Formats, bounded decoding, restoration, aliases and numbering gaps, no-replace races, cached rotation/deletion, permissions, maximum names, injected write/fsync failures and symlink refusal. |
+| `tone_tests`, `scan_preview_tests`, `image_view_tests` | Tonal scales, immutable bounded samples, rotation equivalence, crop and navigation. |
+| `standby_policy_tests` | Idle/attachment policy and bounded retries. |
+| `appearance_tests`, `gui_offline.*` | Widget geometry, rendering, dialogs, lifecycle and startup restoration with isolated settings and missing backend. |
+| `simulation.*` | Full SANE-loader integration, including resume-session, save retry, cancel, buttons, standby, shutdown and frame-parameter faults. |
 
 For integration with the separately supplied **simulation** backend:
 
@@ -150,35 +137,20 @@ bash tools/test_simulation.sh --run frame-parameters /path/to/opticbook4800-sane
 bash tools/test_simulation.sh --run restore-crop "" build
 ```
 
-CTest registers each offline GUI and simulation scenario independently from
-the script's manifest. The simulation preparation fixture runs once for
-the selected tests, rebuilding the driver's `build/simulation` library with
-`--simulation` even if it already exists, so tests use the current checkout.
-Without a configured driver, simulation
-scenarios return skip status 77. Each scenario has a separate process,
-isolated `dll.conf`, XDG configuration/data/cache/state/runtime locations,
-temporary directory, driver journal/lock and test files; inherited simulation
-fault settings are cleared. The direct full-suite command reports each
-result and continues after failures. Both runners have bounded scenario
-timeouts. The suite can run with two workers; each scenario owns its own temporary state. The offscreen
-Qt platform is used. The simulation backend cannot operate USB
-hardware. The application is linked against standard libsane; the loader
-selects the simulation backend through the isolated environment. Do not
-run the integration executables directly against a hardware backend. The
-robustness scenarios also verify both startup dialogs with all three
-termination signals, destination rejection before `sane_start`, revoked
-literal overwrite approval on retry, deferred close through save and return,
-and external deletion of an eligible page followed by same-number rescan.
-The `frame-parameters` scenario injects an inconsistent width after the real
-simulated start and verifies that no file is published, the previous page
-remains eligible and a subsequent scan succeeds in the same session.
+CTest registers scenarios independently from the script manifest. Preparation
+rebuilds the driver's simulation DSO once per selected suite using `--simulation`;
+no configured driver means skip status 77. Each scenario runs offscreen in its
+own process with isolated `dll.conf`, XDG directories, journal/lock and files;
+inherited fault settings are cleared. Timeouts are bounded and two-worker runs
+are supported. Direct full-suite execution continues after individual failures.
+**Never run integration executables directly against a hardware backend.**
+The isolated simulation cannot operate USB hardware.
 
-The full GUI and literal-retry scenarios hold a successful simulated
-`sane_start` return until the prepared destination directory or approved
-literal target has been removed. A bounded test-only barrier replaces
-assumptions about GUI/worker timing. The tests verify that the save fails,
-the pending page survives and the original path can be retried safely.
-The production application and the backend have no such test barrier.
+The `frame-parameters` scenario injects an inconsistent width after simulated
+start: no publication, prior eligibility retained, same-session recovery.
+The full GUI and literal-retry scenarios use a bounded test-only start barrier
+to remove the prepared destination or approved target, verifying pending-pixel
+retention and safe retry. Do not introduce this barrier into production.
 
 Run the full GUI scenario repeatedly when investigating scheduling-dependent
 failures, for example:
@@ -237,22 +209,10 @@ rights exist, without asserting individual copyright status. External Qt
 and SANE dependencies keep their own licenses. Check metadata with
 `reuse lint` when the optional REUSE tool is installed.
 
-The 7 December 2026 snapshot screening (91 files before documentation
-updates) found the expected GPL-3.0-or-later SPDX identifiers in all C/C++
-and shell sources and matching GPL texts. The 16 SVG and 21 PNG resources
-were confirmed by the owner as project-specific artwork (no
-third-party icon library reused); no PNG metadata was reported by Pillow.
-The asset attribution now matches the rest of the project in REUSE.toml. No obvious credential pattern was found in the targeted text scan.
-These checks are preliminary, not legal clearance or a complete audit.
-The independent 7 December audit passed REUSE lint before the attribution
-update and all 63 CTest tests with Qt and the real SANE loader. Repeat
-license and build checks on the final public export. Book Scan remains separate from the private
-backend research repository. Any public export must exclude private backend
-research and preserve only reviewed public history; validate its build and
-CTest suite from a clean export.
-
-Do not include proprietary research material, private logs, capture files,
-secrets or local build products in a distribution. Verify both tracked files
-and the history before publication. Keep this documentation focused on
-current behavior; Git records implementation history. See
-[Project state](PROJECT_STATE.md) for validation evidence and release gates.
+The owner confirms the original 16 SVG and 21 PNG resources are project-specific
+artwork. Keep the README illustration's provenance and license under review;
+see [Project state](PROJECT_STATE.md) for publication gates and audit evidence.
+Do not include private research, logs, captures, secrets or build products in
+public distributions. Review both tracked files and history, then build and
+run tests from the clean reviewed tree. Book Scan never requires access to the
+private backend research repository.

@@ -5,7 +5,8 @@ rules and standard Debian or RPM tooling. Build on the target distribution or in
 matching environment. Qt 6.4 or newer is required. The initial package
 version `0.1.68-1` corresponds to application version 0.1.68 and is the
 physical acceptance baseline. Packaging revision `0.1.68-2` adds desktop
-metadata and RPM build-macro integration without changing application code.
+metadata and RPM build-macro integration; subsequent CI fixes explicitly link
+private libraries statically. The application version is unchanged.
 
 
 ## Automated package CI
@@ -13,18 +14,17 @@ metadata and RPM build-macro integration without changing application code.
 In GitHub, open **Actions → Linux packages → Run workflow**, select `main`
 and choose `deb13` first. `all` starts the seven independent x86-64 targets:
 `deb12`, `deb13`, `ubuntu24.04`, `ubuntu26.04`, `fc44`, `fc45`, `suse.tw`.
-Mint 22.x uses the Ubuntu 24.04 candidate, subject to a final acceptance
-check of that exact binary. Debian 12 and Fedora 44 are new software-only
-candidates, not physically qualified platforms. The repositories are
-currently private; no push/PR automatically starts paid/quota-consuming jobs.
+Mint 22.x uses the Ubuntu 24.04 build; native Mint 22.3 acceptance of
+the CI package is recorded in [Project state](PROJECT_STATE.md). Debian 12
+and Fedora 44 are software-only candidates, not physically qualified platforms. The repositories are
+currently private; push/PR events can appear in Actions, but package jobs are skipped.
 Once public, pushes and pull requests to main run the full matrix.
 
 Each GitHub-hosted Ubuntu runner pulls the target container and runs a
 non-root native build. The same image ID starts a separate clean container
 for installation checks, so build dependencies cannot mask missing runtime
 libraries. No USB device, privileged container or self-hosted scanner runner
-is used. The source checkout is read-only inside the containers. No cache,
-external repository, signing key or release write token is needed.
+is used. The source checkout is read-only inside the containers. No cache, signing key or release write token is needed for independent builds.
 
 The workflow uploads an artifact named `opticbook4800-book-scan-<target>`
 with the tested binary plus `SHA256SUMS`, exact source SHA,
@@ -50,23 +50,16 @@ create an Actions secret `CI_DRIVER_READ_TOKEN` with read-only Contents
 access to that repository only. The workflow does not access the research
 repository; no secret is needed after the driver becomes public. With the
 SHA set, all CTest simulation scenarios run. Without it they are explicitly
-excluded; passing offline CI is not full frontend qualification. Paired
-installation using the two actual CI-produced packages, prior-version
-upgrade, package linting and release publication remain pending.
+excluded; passing offline CI is not full frontend qualification. Paired fresh-
+install and previous-release upgrade checks in CI, package linting and release publication remain pending. Native paired upgrade has
+been exercised on Mint (see Project state).
 
-Hosted run #3 (`cffc720`, 8 December 2026) passed all four DEB targets.
-Fedora 44/45 built RPMs but their installation failed on private shared
-library requirements: the distribution CMake macros enabled shared builds
-for targets that were not installed. The private `scanner_core`,
-`page_core` and `scanner_ui` targets are now explicitly static; Qt and SANE
-remain dynamically linked. CI rejects any RPM requiring those private DSOs.
-Fedora's direct RPM reinstall test permits unsigned local CI packages only
-(after SHA256 verification), not a system-wide policy change.
-Tumbleweed failed six GUI scenarios, including the footer underscore pixel
-check. The build/test image now installs fontconfig and DejaVu fonts and
-records the selected font; missing fonts are a working hypothesis, not a
-confirmed diagnosis. The rendering assertion remains unchanged. Retest
-all three RPM targets before accepting the corrected candidate.
+All seven targets have passed across the initial run and corrected RPM reruns
+(owner report, 8 December 2026; see Project state). Keep private CMake targets
+explicitly static and reject RPM requirements on their DSOs. Tumbleweed test
+images install fontconfig and DejaVu fonts for pixel-based GUI checks. Fedora's
+unsigned reinstall exception applies only to local CI packages after SHA256
+verification. Do not change the system signature policy.
 
 ## Build and install a DEB
 
@@ -115,32 +108,18 @@ manual and package-managed installations in the same prefix.
 sudo apt purge opticbook4800-book-scan
 ```
 
-This removes package files, not scans or user settings. The package build
-uses `BUILD_TESTING=OFF` to keep the binary packaging build separate from
-qualification. Unit and offline GUI tests can run without the backend source;
-only the isolated backend simulation scenarios need it. Run CTest separately
-before release; the planned CI must run the unit, offline and simulation
-suites. A successful package build is not a substitute for them.
+This removes package files, not scans or user settings. Package builds use
+`BUILD_TESTING=OFF`; CI runs the unit/offline suite separately.
+Only isolated simulation scenarios need the driver source. A successful
+package build is not a substitute for tests or physical acceptance.
 
 ## Debian acceptance
 
-On 7 December 2026, the owner built and inspected the `0.1.68-1` amd64 DEB
-on Linux Mint. APT installation, menu launch, physical scan, reinstall,
-purge, reinstall and final normal/cancelled acquisition succeeded. The
-executable disappeared on purge (Bash's cached path cleared with `hash -r`).
-The Cinnamon menu temporarily showed a generic gear after installation and
-reinstallation. The launcher and both hicolor icons were installed correctly;
-forcing the GTK icon cache alone did not resolve it. Restarting Cinnamon did.
-If necessary under Cinnamon/X11, use Alt+F2, enter `r`, then press Enter (or
-log out and back in). Do not restart the desktop from a package script.
-The specific package smoke test did not separately exercise every image
-format or scan mode; the existing application qualification remains relevant.
-On 8 December 2026, representative real color 300-dpi acquisitions also
-passed with `0.1.68-1` on fresh DEB installations on Mint 22.3, Debian 13 and
-Ubuntu 26.04.1 LTS (VirtualBox x86-64, USB passthrough). No dedicated scanner
-group enrollment was required with driver `0.1.0~pre1-2`. Automated release
-builds and acceptance of `0.1.68-2` remain pending.
-
+See [Project state](PROJECT_STATE.md) for physical acceptance and CI results.
+Cinnamon may temporarily show a generic gear after package installation despite
+correct desktop/icon files. If needed under Cinnamon/X11, Alt+F2, `r`, Enter
+(or log out and back in) refreshes the desktop. Do not restart it from package
+scripts. Bash may retain a removed executable path; `hash -r` clears it.
 
 ## Build a binary RPM (Fedora or openSUSE)
 
@@ -180,11 +159,5 @@ with `sudo dnf install ./FILE.rpm ...` or `sudo zypper install ./FILE.rpm ...`
 `sudo dnf remove opticbook4800-book-scan` or
 `sudo zypper remove opticbook4800-book-scan`. The application does not alter
 user membership, scans or settings. Check launch, icon, image-format plugins
-and acquisition on the target desktop. On 7–8 December 2026, actual RPM
-builds, installation and representative color 300-dpi acquisitions with
-Book Scan `0.1.68-1` succeeded on Fedora 45 and openSUSE Tumbleweed in
-VirtualBox. On 8 December, both also scanned after the driver-only upgrade
-from `~pre1-1` to `~pre1-2`, without dedicated scanner group enrollment.
-The new RPM recipe (`0.1.68-2`) still needs native CI build and installation
-checks. AppStream validation and package-manager GUI installation are not yet
-verified.
+and acquisition on the target desktop. See Project state for RPM acceptance
+and CI evidence. Graphical package-manager installation and final signed release acceptance are still pending.
