@@ -1,5 +1,11 @@
 # Project state — OpticBook 4800 Book Scan
 
+**About dialog (8 December 2026):** remove the redundant copyright footer;
+retain the creator row, license link, disclaimer and all other dialog content.
+Copyright notices in the repository remain unchanged. The existing GUI smoke
+check now expects exactly one creator-name label and no copyright footer.
+No scanning or packaging change; GUI execution pending a Qt 6 build.
+
 **GitHub Actions package CI (8 December 2026, implementation candidate):**
 `.github/workflows/packages.yml` and `tools/ci_packages.sh` define seven
 x86-64 native package targets (Debian 12/13, Ubuntu 24.04/26.04, Fedora

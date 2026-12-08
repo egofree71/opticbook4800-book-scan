@@ -97,9 +97,6 @@ void populateAboutDialog(QDialog* dialog, const QIcon& applicationIcon) {
         for (int row = 0; row < form->rowCount(); ++row)
             form->itemAt(row, QFormLayout::LabelRole)->widget()->setMinimumWidth(labelWidth);
     }
-    auto* copyright = new QLabel(QCoreApplication::translate("book::MainWindow", "Copyright © 2026 Philippe De Pol"), dialog);
-    copyright->setObjectName("aboutCopyright");
-    layout->addWidget(copyright);
     auto* disclaimer = new QLabel(QCoreApplication::translate("book::MainWindow", "This is an independent project and is not affiliated with or endorsed by Plustek."), dialog);
     disclaimer->setObjectName("aboutDisclaimer");
     disclaimer->setWordWrap(true);
