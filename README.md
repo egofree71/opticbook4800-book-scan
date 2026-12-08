@@ -6,13 +6,11 @@ with a persistent crop, automatic file naming and rotation, and immediate
 image feedback. The application uses Qt 6 Widgets and the SANE API directly;
 it is not a general-purpose scanner frontend.
 
-
 <p align="center">
   <img src="docs/images/book-scan-manuscript.webp"
        width="600"
        alt="OpticBook 4800 Book Scan interface with an illuminated manuscript">
 </p>
-
 
 ## Features
 
