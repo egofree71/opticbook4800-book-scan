@@ -1,5 +1,22 @@
 # Project state — OpticBook 4800 Book Scan
 
+**GitHub Actions package CI (8 December 2026, implementation candidate):**
+`.github/workflows/packages.yml` and `tools/ci_packages.sh` define seven
+x86-64 native package targets (Debian 12/13, Ubuntu 24.04/26.04, Fedora
+44/45, Tumbleweed). Manual dispatch only while private; automatic on main
+pushes/PRs when public. Run CTest unit and offline GUI scenarios, build the
+native package, then install it in a fresh runtime-only container and check
+its desktop files, version, offscreen startup, reinstall/removal/reinstall.
+The Debian 13 job validates AppStream 1.x metadata. Optional simulation
+requires an exact reviewed `opticbook4800-sane` commit, not the private
+research tree; configure `CI_DRIVER_REF` after export (read-only token
+`CI_DRIVER_READ_TOKEN` only while that repository is private). Artifacts
+contain a target-suffixed package, checksum, source and image/compiler
+records. Local shell/YAML and mocked host orchestration checks only; Qt,
+Docker and native packaging unavailable here. First hosted run, cross-project
+simulation, paired install, release signing and physical acceptance remain
+pending. See [PACKAGING.md](PACKAGING.md). No application/recipe change.
+
 **Multidistribution packaging acceptance (8 December 2026, owner report):**
 Book Scan `0.1.68-1` and driver `0.1.0~pre1-2` completed real representative
 color 300-dpi scans on Linux Mint 22.3, Debian 13, Ubuntu 26.04.1 LTS,

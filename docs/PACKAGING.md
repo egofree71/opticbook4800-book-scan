@@ -7,6 +7,54 @@ version `0.1.68-1` corresponds to application version 0.1.68 and is the
 physical acceptance baseline. Packaging revision `0.1.68-2` adds desktop
 metadata and RPM build-macro integration without changing application code.
 
+
+## Automated package CI
+
+In GitHub, open **Actions → Linux packages → Run workflow**, select `main`
+and choose `deb13` first. `all` starts the seven independent x86-64 targets:
+`deb12`, `deb13`, `ubuntu24.04`, `ubuntu26.04`, `fc44`, `fc45`, `suse.tw`.
+Mint 22.x uses the Ubuntu 24.04 candidate, subject to a final acceptance
+check of that exact binary. Debian 12 and Fedora 44 are new software-only
+candidates, not physically qualified platforms. The repositories are
+currently private; no push/PR automatically starts paid/quota-consuming jobs.
+Once public, pushes and pull requests to main run the full matrix.
+
+Each GitHub-hosted Ubuntu runner pulls the target container and runs a
+non-root native build. The same image ID starts a separate clean container
+for installation checks, so build dependencies cannot mask missing runtime
+libraries. No USB device, privileged container or self-hosted scanner runner
+is used. The source checkout is read-only inside the containers. No cache,
+external repository, signing key or release write token is needed.
+
+The workflow uploads the tested binary plus `SHA256SUMS`, exact source SHA,
+image digest, compiler, OS and package metadata for seven days. DEB versions
+are suffixed in a disposable changelog (e.g. `0.1.68-2~deb13`); RPM releases
+use `.fc44`, `.fc45` or `.suse.tw`. Application/source version and shared
+changelog are unchanged. A distro-to-distro upgrade is not guaranteed to
+select the new package automatically: install the correct target binary.
+These are CI artifacts, not published releases. The mutable distribution
+image tags and dependency repositories mean this records build provenance,
+not a guarantee of bit-for-bit reproducible builds.
+
+Every target runs unit and offline GUI tests using Qt offscreen. The Debian
+13 reference target also validates AppStream metadata (modern developer
+syntax). Installed-package checks cover the version, desktop files, Qt
+startup without a scanner, reinstall, removal and reinstall.
+
+Leave `driver_ref` empty for the first independent packaging run. After the
+reviewed `egofree71/opticbook4800-sane` export exists, set the repository
+Actions variable `CI_DRIVER_REF` to its exact 40-character commit SHA, or
+provide `driver_ref` for a manual run. While the reviewed driver is private,
+create an Actions secret `CI_DRIVER_READ_TOKEN` with read-only Contents
+access to that repository only. The workflow does not access the research
+repository; no secret is needed after the driver becomes public. With the
+SHA set, all CTest simulation scenarios run. Without it they are explicitly
+excluded; passing offline CI is not full frontend qualification. Paired
+installation using the two actual CI-produced packages, prior-version
+upgrade, package linting and release publication remain pending.
+
+For the current candidate, the first hosted run has not yet been executed.
+
 ## Build and install a DEB
 
 ```sh

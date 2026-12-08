@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Linux packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Distribution to build and test (all = full matrix)
+        type: choice
+        default: deb13
+        options:
+          - deb13
+          - deb12
+          - ubuntu24.04
+          - ubuntu26.04
+          - fc44
+          - fc45
+          - suse.tw
+          - all
+      driver_ref:
+        description: Optional exact reviewed driver commit SHA for simulation (40 hex characters)
+        type: string
+        default: ''
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # Configure a reviewed driver commit after the separate export is ready.
+  DRIVER_REF: ${{ inputs.driver_ref || vars.CI_DRIVER_REF || '' }}
+
+concurrency:
+  group: packages-${{ github.ref }}-${{ inputs.target || 'all' }}
+  cancel-in-progress: true
+
+jobs:
+  packages:
+    # Private repositories use explicit dispatch to conserve their runner quota.
+    if: github.event_name == 'workflow_dispatch' || github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        target: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.target != 'all' && format('["{0}"]', inputs.target) || '["deb12","deb13","ubuntu24.04","ubuntu26.04","fc44","fc45","suse.tw"]') }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+          path: source
+      - name: Validate optional simulation ref
+        if: env.DRIVER_REF != ''
+        run: '[[ "$DRIVER_REF" =~ ^[0-9a-f]{40}$ ]]'
+      - name: Check out simulation driver
+        if: env.DRIVER_REF != ''
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          repository: egofree71/opticbook4800-sane
+          ref: ${{ env.DRIVER_REF }}
+          token: ${{ (github.event.repository.private && secrets.CI_DRIVER_READ_TOKEN) || github.token }}
+          persist-credentials: false
+          path: driver
+      - name: Build and test in distribution containers
+        env:
+          TARGET: ${{ matrix.target }}
+        run: bash source/tools/ci_packages.sh run "$TARGET"
+      - name: Upload tested binary and build record
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: opticbook4800-book-scan-${{ matrix.target }}-${{ github.sha }}
+          path: ci-output/
+          if-no-files-found: error
+          retention-days: 7
