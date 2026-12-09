@@ -7,7 +7,7 @@ covers distribution. Git retains the detailed development and audit history.
 
 ## Scope and current implementation
 
-Application version **0.1.68**, packaging revision **0.1.68-2**. Dedicated
+Application version **0.1.68**, packaging revision **0.1.68-3**. Dedicated
 Linux x86-64 frontend using C++17, Qt 6 Widgets (minimum 6.4), CMake and libsane.
 No KDE dependency or direct USB. The separate backend owns hardware safety.
 `scan-busy` is required; progressive delivery, adaptive thresholding, presence,
@@ -38,12 +38,16 @@ hardware/desktop/filesystem combination. Earlier detailed results remain in Git.
 | 0.1.67 | Debian 13/Qt 6.8.2: 15 offline tests passed, 47 simulations skipped. Restore-record migration, gray/mono/JPEG restoration and invalid-decode warning covered. |
 | Independent 0.1.68 prepublication audit, 7 December 2026 | All 63 CTest entries passed (15 offline, 48 simulation setup/scenarios), with Qt 6.4 and the system SANE loader. Auditor matched final hardware backend build ID to XSane Lineart test. |
 
+The earlier 0.1.63 direct smoke exercised both legacy and updated simulated
+backends through a SANE 1.4.0 loader, including a complete image followed by
+an injected return failure. Later full 0.1.68 CTest supersedes the earlier
+incomplete GUI runs.
+
 Current tests include defensive SANE responses, storage failure and publication,
 restoration, rotation, modal interactions, standby, cancellation, buttons and
 shutdown. See Development for isolated scenario execution. The About cleanup
 removes only the duplicate copyright label; the creator row and legal metadata
-remain. Current hosted CI runs offline scenarios without driver simulation until
-the reviewed driver export is configured.
+remain. CI supports reviewed driver simulation; full release qualification requires it.
 
 ### Targeted physical evidence
 
@@ -78,71 +82,42 @@ the reviewed driver export is configured.
 
 ### Package CI
 
-Seven x86-64 targets: Debian 12/13, Ubuntu 24.04/26.04, Fedora 44/45 and
-Tumbleweed. Run #3 (`cffc720`, 8 December) passed all four DEB targets; Fedora
-RPM installs failed on private DSO dependencies and Tumbleweed failed six GUI
-checks. Follow-up explicitly static private targets, CI dependency guard,
-Tumbleweed fonts, CI-only unsigned Fedora reinstall and shorter artifact names.
-Owner reports all three corrected targets passed. Missing fonts were a working
-hypothesis, not independently established. The aggregate result spans runs;
-there is no claim of one final all-target run on one commit. CI branch builds remain manual
-while private; public main pushes/PRs are automatic. Simulation cross-check and
-paired fresh-install CI still pending. The manual **Prepare release** workflow
-requires the reviewed driver simulation and all seven targets, then creates
-a tag derived from the changelog on the tested commit and a draft release.
-Collector tests run before the matrix; all nine uploaded asset digests must
-match. The installed frontend version is checked against native package
-metadata. Public releases require `main`; enable immutability before public
-publication, after clearing private test runs, drafts/releases and access
-configuration.
-Private CI may select an internal simulation driver using `CI_DRIVER_REPOSITORY`,
-`CI_DRIVER_REF` and a read-only token; public CI uses the distribution driver
-only. Rebuild from reviewed sources before public release. Hosted validation
-and RPM signing remain pending.
+The candidate `0.1.68-3` builds a Debian 12 DEB and Fedora 44 RPM and
+installs the exact same reference bytes on Debian 13, Ubuntu 24.04/26.04,
+Fedora 45 and Tumbleweed. Source tests run on both reference builds and
+separately on Debian 13 and Tumbleweed. RPM Qt dependencies now allow
+Fedora/openSUSE naming alternatives; DEB t64 Provides compatibility and
+RPM cross-installation remain to be demonstrated by hosted CI. No
+application C++ or scanning behavior changed. Local release collector
+tests (9), shell/YAML syntax and mocked seven-target host orchestration
+passed; Qt/Docker/RPM tooling is unavailable locally, so actual native
+builds and runtime checks remain hosted work. `Prepare release` requires
+simulation with the reviewed driver SHA and all seven validation targets;
+it verifies four draft assets (two packages, SHA256SUMS, source-commit).
+No private draft may be published publicly. See Packaging for the private
+simulation configuration and public transition.
 
-### AppImage portability investigation (private only)
+Earlier per-distribution packages passed the initial and corrected RPM
+runs (owner report); these results do not qualify the new binaries. The
+owner's Mint 22.3 APT output on 9 December confirms upgrading the driver
+from `0.1.0~pre1-3~ubuntu24.04` to `0.1.0~pre1-4~deb12`, both vendor rules
+present, no old `/etc` rules, and scanner discovery without sudo. Book Scan
+remained at `0.1.68-2~ubuntu24.04`. Acquisition with the new driver and the
+new frontend package is not yet reported. Paired install, Wayland and
+physical release acceptance remain pending.
 
-The native package and release workflows remain unchanged. A temporary
-**Test AppImage portability** workflow builds a Debian 12 x86-64 prototype
-with Qt 6 and plugins bundled, and deliberately leaves libsane, the scanner
-backend, libusb and the system C/C++ runtime on the host. It checks the
-actual bundle, version, and offscreen startup with native libsane and
-bundled Qt in fresh Debian 12, Ubuntu 26.04, Fedora 45 and Arch containers.
-No physical scanner, real backend, desktop Wayland/X11 session or acquisition
-is exercised. The fixed linuxdeploy binary digest is checked; the fixed Qt
-plugin download hash is recorded (not independently verified here). Tool
-versions, source commit, image and checksum are captured. No new release is
-created; the artifact is experimental and must not be distributed publicly.
-The first hosted attempt (`ec973c1`) compiled and staged the application but
-stopped at the Qt plugin's argument parser: its pinned 2025-02-13 release
-accepts `--appdir`, not `--exclude-library`. The probe now invokes it without
-that unsupported option, removes any excluded host libraries it copied, and
-retains the exclusion list for linuxdeploy and the final extracted-image
-check. The next hosted run successfully built the AppImage but the final
-check falsely matched the documentation directory `usr/share/doc/libsystemd0`.
-The check now limits library patterns to regular files and symlinks, retaining
-license documentation and independently rejecting `sane.d` at any path.
-The next hosted build passed the host-library check but lacked the offscreen
-Qt platform plugin. The pinned Qt deployer now explicitly requests it through
-`EXTRA_PLATFORM_PLUGINS=libqoffscreen.so`. Required X11/offscreen and JPEG/TIFF
-plugins are checked in the build environment, staged AppDir and extracted
-image, reporting all missing entries together. Native Wayland support is not
-qualified by this probe. Hosted run at `6e556ce` completed the image build
-and all payload checks. The same image passed the Arch Linux offscreen smoke
-check as an unprivileged user, with host libsane and bundled Qt/offscreen
-confirmed by loader traces. Debian 12 and Ubuntu 26.04 stopped at the version
-check because `libOpenGL.so.0` was missing; Fedora 45 stopped before launch
-because `runuser` was missing. All four image checksums passed. The smoke
-setup now installs `libopengl0` on Debian/Ubuntu and `util-linux` plus
-`libglvnd-opengl` on Fedora; it also explicitly supplies host HarfBuzz on
-Debian/Ubuntu and X11 session/ICE libraries on both families, identified
-from the deployment log's system-library exclusions. No change to the image
-build or test assertions. These dependency changes still need hosted
-validation. If successful, exercise the image with the existing native
-driver on Mint before deciding whether to adopt it; review
-redistributed library licenses/source obligations and Qt security update
-maintenance before publication. Remove the temporary workflow and script
-when the investigation is concluded.
+### AppImage investigation (private only)
+
+The Debian 12 prototype bundles Qt but uses host SANE, libusb and C/C++
+runtime. Owner reported offscreen smoke success on Debian 12, Ubuntu 26.04,
+Fedora 45 and Arch and startup on Mint. Independent 9 December audit
+reports loading the actual backend from Ubuntu 24.04 in a scanner-free
+container. No physical scan from the image was reported. The audit found
+missing license texts/source provision, no native Wayland plugin, and no
+backend in the original CI smoke. Do not publish the prototype. Native
+mutualization is now preferred; keep the manual probe until the native
+matrix passes, then remove it from main (Git preserves the experiment).
+
 
 ## Performance and known limits
 
@@ -188,5 +163,3 @@ Use normal scanning feedback for practical regressions, not redundant tests.
   900 × 900, displayed centered at 600 px; keep original outside repo. Confirm
   provenance, whether reconstruction or actual capture, and asset license metadata
   before publication (current REUSE scope does not cover this image).
-
-No source or behavior changed by this documentation consolidation.

@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: prepare-release
@@ -131,9 +132,9 @@ jobs:
           [[ $tag_sha == "$GITHUB_SHA" ]]
           flags=()
           if [[ $VERSION == *-pre* ]]; then flags+=(--prerelease); fi
-          # Include both metadata files, not just the seven package digests.
+          # Include both metadata files, not just the two package digests.
           (cd release-assets && sha256sum -- *) | LC_ALL=C sort > expected-assets.txt
-          [[ $(wc -l < expected-assets.txt) == 9 ]]
+          [[ $(wc -l < expected-assets.txt) == 4 ]]
           trap 'echo "Release preparation failed. Do not publish any incomplete draft; inspect and delete only the failed draft before retrying." >&2' ERR
           gh release create "$VERSION" release-assets/* \
             --verify-tag --draft --generate-notes "${flags[@]}"
@@ -144,4 +145,4 @@ jobs:
             --jq '.[] | "\(if .state == "uploaded" and (.digest // "" | startswith("sha256:")) then .digest[7:] else "INVALID" end)  \(.name)"' \
             | LC_ALL=C sort > uploaded-assets.txt
           diff -u expected-assets.txt uploaded-assets.txt
-          printf 'Verified all nine draft assets for `%s`. Review before publication.\n' "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Verified all four draft assets for `%s`. Review before publication.\n' "$VERSION" >> "$GITHUB_STEP_SUMMARY"

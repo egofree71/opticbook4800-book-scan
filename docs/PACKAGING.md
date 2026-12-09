@@ -1,67 +1,73 @@
 # Linux package builds and installation
 
-The `opticbook4800-book-scan` binary package uses the existing CMake install
-rules and standard Debian or RPM tooling. Build on the target distribution or in a
-matching environment. Qt 6.4 or newer is required. The initial package
-version `0.1.68-1` corresponds to application version 0.1.68 and is the
-physical acceptance baseline. Packaging revision `0.1.68-2` adds desktop
-metadata and RPM build-macro integration; subsequent CI fixes explicitly link
-private libraries statically. The application version is unchanged.
-
+The `opticbook4800-book-scan` package uses CMake and native Debian/RPM
+packaging. Qt 6.4 or newer is required. Application version 0.1.68 is
+unchanged; packaging revision `0.1.68-3` is the mutualization candidate.
+The earlier per-distribution packages passed representative acceptance
+(see [Project state](PROJECT_STATE.md)); the new reference binaries are
+not yet qualified.
 
 ## Automated package CI
 
-In GitHub, open **Actions → Linux packages → Run workflow**, select `main`
-and choose `deb13` first. `all` starts the seven independent x86-64 targets:
-`deb12`, `deb13`, `ubuntu24.04`, `ubuntu26.04`, `fc44`, `fc45`, `suse.tw`.
-Mint 22.x uses the Ubuntu 24.04 build; native Mint 22.3 acceptance of
-the CI package is recorded in [Project state](PROJECT_STATE.md). Debian 12
-and Fedora 44 are software-only candidates, not physically qualified platforms. The repositories are
-currently private; ordinary branch push/PR events skip package jobs.
-The separate **Prepare release** workflow runs the full matrix on demand.
-Once public, pushes and pull requests to main also run the full matrix.
+Open **Actions → Linux packages → Run workflow**, select `main` and
+`all` to build both reference packages and exercise seven x86-64 targets.
+A single target builds the appropriate reference package and, if needed,
+installs it on the selected distribution.
 
-Each GitHub-hosted Ubuntu runner pulls the target container and runs a
-non-root native build. The same image ID starts a separate clean container
-for installation checks, so build dependencies cannot mask missing runtime
-libraries. No USB device, privileged container or self-hosted scanner runner
-is used. The source checkout is read-only inside the containers. No cache, signing key or release write token is needed for independent builds.
+| Reference build | Validation targets |
+| --- | --- |
+| Debian 12 (`deb12`) DEB | Debian 12/13, Ubuntu 24.04/26.04 |
+| Fedora 44 (`fc44`) RPM | Fedora 44/45, openSUSE Tumbleweed |
 
-The workflow uploads an artifact named `opticbook4800-book-scan-<target>`
-with the tested binary plus `SHA256SUMS`, exact source SHA,
-image digest, compiler, OS and package metadata for seven days. DEB versions
-are suffixed in a disposable changelog (e.g. `0.1.68-2~deb13`); RPM releases
-use `.fc44`, `.fc45` or `.suse.tw`. Application/source version and shared
-changelog are unchanged. A distro-to-distro upgrade is not guaranteed to
-select the new package automatically: install the correct target binary.
-These are CI artifacts, not published releases. The mutable distribution
-image tags and dependency repositories mean this records build provenance,
-not a guarantee of bit-for-bit reproducible builds.
+Mint 22.x uses the same DEB as Ubuntu 24.04. Private CI is manual; once
+public, pushes and pull requests to main run the full matrix. Each reference
+build runs non-root in a container, followed by installation in a fresh
+container of the same image ID. The other five targets retrieve the reference
+artifact from the same run, verify commit and SHA-256 and mount it read-only
+without rebuilding it. No physical USB, privileged container or signing key
+is used. Runtime-only checks verify package metadata, application version,
+desktop files, offscreen startup, reinstall, removal and reinstall. The
+reference package suffix (`~deb12` / `.fc44`) remains in native metadata;
+release download filenames omit it without changing the bytes.
 
-Every target runs unit and offline GUI tests using Qt offscreen. The Debian
-13 reference target also validates AppStream metadata (modern developer
-syntax). Installed-package checks cover the version, desktop files, Qt
-startup without a scanner, reinstall, removal and reinstall.
+Reference builds run unit and offline GUI tests. Debian 13 and Tumbleweed
+also run source-level tests in a separate development container, preserving
+coverage with newer Qt; Debian 13 validates AppStream metadata and Tumbleweed
+installs real fonts for pixel-based GUI tests. The other cross targets test
+the installed reference binary only. Private CMake targets remain static;
+Fedora's unsigned CI-only reinstall exception follows checksum verification.
+No global signature policy is changed. Artifacts include build image, OS,
+compiler, commit, package metadata and SHA256SUMS for seven days. Mutable
+image tags and repositories record provenance, not reproducible builds.
 
-Leave `driver_ref` empty for an independent packaging run. To run simulation,
-set the Actions variable `CI_DRIVER_REF` to the driver's exact 40-character
-commit SHA, or provide `driver_ref` for a manual run. The default driver
-repository is `egofree71/opticbook4800-sane`. While Book Scan is private,
-`CI_DRIVER_REPOSITORY` may select a private test driver repository (owner/name).
-For private driver access, set the Actions secret `CI_DRIVER_READ_TOKEN` with
-read-only Contents access to the selected repository only. Public Book Scan CI
-ignores the repository override and private token. With the SHA set, all CTest
-simulation scenarios run. Without it they are explicitly
-excluded; passing offline CI is not full frontend qualification. Paired fresh-
-install and previous-release upgrade checks in CI, package linting and hosted draft-release validation remain pending. Native paired upgrade has
-been exercised on Mint (see Project state).
+The DEB uses automatically generated Qt shared-library dependencies and
+relies on compatible packages/provides in newer distributions. The RPM uses
+boolean alternatives for Fedora/openSUSE Qt GUI and image-format package
+names. Dependency resolution, especially the t64 aliases and the RPM
+alternatives, must pass the hosted matrix before release.
 
-All seven targets have passed across the initial run and corrected RPM reruns
-(owner report, 8 December 2026; see Project state). Keep private CMake targets
-explicitly static and reject RPM requirements on their DSOs. Tumbleweed test
-images install fontconfig and DejaVu fonts for pixel-based GUI checks. Fedora's
-unsigned reinstall exception applies only to local CI packages after SHA256
-verification. Do not change the system signature policy.
+Leave `driver_ref` empty for an independent packaging run, unless the
+repository variable `CI_DRIVER_REF` is set. To enable simulation, set that
+variable or supply the exact 40-character driver commit SHA at dispatch.
+The default driver repository is `egofree71/opticbook4800-sane`. While Book
+Scan is private, `CI_DRIVER_REPOSITORY` may select a private test driver
+repository (owner/name); `CI_DRIVER_READ_TOKEN` must have read-only Contents
+access to that repository only. Public CI ignores the override and private
+token. All source-test jobs execute simulation if configured; otherwise they
+explicitly exclude it. Cross-installation checks verify the reference artifact's
+simulation commit when selected. The installed-binary startup checks do not
+require an installed hardware backend; paired package smoke with the actual
+backend, graphical desktop and physical acquisition remain separate checks.
+
+AppImage is an experimental fallback, not a release asset. Keep its existing
+manual probe only until the native mutualization decision is confirmed;
+archive it rather than maintain a parallel distribution path if successful.
+
+When a reference reaches end of support, review the reference images and
+matrix expressions in `packages.yml`, `TARGETS` and filename checks in the
+collector/tests, and the documented native suffixes. Revalidate the entire
+matrix. Existing releases need not be rebuilt merely because a reference
+image is retired.
 
 ## Draft releases
 
@@ -74,7 +80,7 @@ runs and pushed tags do not create releases.
 
 Before preparing Book Scan, set `CI_DRIVER_REF` to the exact reviewed
 simulation driver commit and, for private testing, configure the repository override and read-only token as described
-above. All seven builds must execute simulation with that driver revision;
+above. Both reference builds and the two additional source-test jobs must execute simulation with that driver revision;
 a missing or mismatched revision blocks release. The validated repository
 and commit are passed to the matrix and draft job. The release build record
 identifies the simulation repository and commit. Before making Book Scan
@@ -87,10 +93,10 @@ fresh public candidate. Do not publish an old private test draft.
 The request and collector tests run before the full seven-target matrix,
 which uses the existing `packages.yml` reusable workflow. After all jobs pass, a separate
 job downloads artifacts from that run, checks their source commit, version,
-distribution, architecture and original SHA-256, then collects the seven
-binary files, combined `SHA256SUMS` and `source-commit.txt`. Tildes in asset
-filenames are replaced by hyphens for GitHub; package bytes and native
-version metadata are unchanged. No source archives from the build or
+distribution, architecture and original SHA-256, then collects the two
+binary files, combined `SHA256SUMS` and `source-commit.txt`. Reference suffixes are omitted and tildes replaced
+by hyphens in asset filenames; package bytes and native version metadata
+are unchanged. No source archives from the build or
 private research records are uploaded. GitHub automatically offers the
 source archives of the tagged distribution tree.
 
@@ -100,7 +106,7 @@ existing matching tag), then creates the draft with the repository's
 built-in token. An existing release or a tag pointing elsewhere is rejected.
 The read-only validation job may not see existing drafts; the write job
 checks again.
-After upload, all nine custom asset names and SHA-256 digests reported by
+After upload, all four custom asset names and SHA-256 digests reported by
 GitHub must match the local files, including both metadata files. Only
 publish after a successful **Prepare release** run.
 Check the draft's assets, notes, source revision, licenses,
@@ -135,9 +141,9 @@ Run the build as an ordinary user from the repository root. The package is
 written to the parent directory; for amd64:
 
 ```sh
-dpkg-deb -I ../opticbook4800-book-scan_0.1.68-2_amd64.deb
-dpkg-deb -c ../opticbook4800-book-scan_0.1.68-2_amd64.deb
-sudo apt install ../opticbook4800-book-scan_0.1.68-2_amd64.deb
+dpkg-deb -I ../opticbook4800-book-scan_0.1.68-3_amd64.deb
+dpkg-deb -c ../opticbook4800-book-scan_0.1.68-3_amd64.deb
+sudo apt install ../opticbook4800-book-scan_0.1.68-3_amd64.deb
 ```
 
 Install the compatible backend separately (or supply both local `.deb` files
@@ -186,7 +192,7 @@ scripts. Bash may retain a removed executable path; `hash -r` clears it.
 
 ## Build a binary RPM (Fedora or openSUSE)
 
-Build on each target distribution, not on Mint and not in a newer unrelated
+For releases, build on Fedora 44 and validate the same RPM on Fedora 45 and Tumbleweed. For a local source package, use the target distribution, not a newer unrelated
 build environment. Use a committed checkout as an ordinary user. The helper
 `bash tools/build_rpm.sh` builds the committed `HEAD` with `rpmbuild -bb` in a
 private temporary directory, copies binary RPMs into `build/rpm/`, and

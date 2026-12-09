@@ -45,21 +45,20 @@ Book Scan before upgrading to a Lineart-only backend.
 
 Open the desired release and download its `.deb` or `.rpm` directly from
 **Assets**. No GitHub Actions download or ZIP extraction is required.
-Choose the x86-64 package whose filename ends with your distribution's suffix:
+Choose the x86-64 package format for your distribution:
 
-| Distribution | Filename suffix |
+| Distribution | Download |
 | --- | --- |
-| Debian 12 | `-deb12_amd64.deb` |
-| Debian 13 | `-deb13_amd64.deb` |
-| Ubuntu 24.04 / Linux Mint 22.x | `-ubuntu24.04_amd64.deb` |
-| Ubuntu 26.04 | `-ubuntu26.04_amd64.deb` |
-| Fedora 44 | `.fc44.x86_64.rpm` |
-| Fedora 45 | `.fc45.x86_64.rpm` |
-| openSUSE Tumbleweed | `.suse.tw.x86_64.rpm` |
+| Debian 12/13, Ubuntu 24.04/26.04, Linux Mint 22.x | `.deb` |
+| Fedora 44/45, openSUSE Tumbleweed | `.rpm` |
+
+The candidate release builds one DEB on Debian 12 and one RPM on Fedora 44.
+The same packages are intended for all listed systems; cross-installation
+and physical acceptance of this new candidate are pending.
 
 Pre-releases, when available, are listed on the same Releases page. If no
 release is published yet, use the source build instructions. The table lists
-build targets, not independent physical qualification of every distribution.
+intended compatibility targets, not independent physical qualification of every distribution.
 Download `SHA256SUMS` alongside the package if you wish to verify its bytes:
 `sha256sum --ignore-missing --check SHA256SUMS` (run in the download directory).
 Checksums are not package signatures. These initial RPMs are unsigned; use

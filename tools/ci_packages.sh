@@ -42,8 +42,34 @@ if [[ $1 == run ]]; then
     exit 0
 fi
 
+# Cross-install the exact reference package in a clean runtime environment.
+if [[ $1 == cross ]]; then
+    source=$(cd "$(dirname "$0")/.." && pwd)
+    workspace=$(dirname "$source")
+    output="$workspace/original"
+    (cd "$output" && sha256sum --strict --check SHA256SUMS)
+    docker pull --platform linux/amd64 "$image"
+    image_id=$(docker image inspect --format '{{.Id}}' "$image")
+    docker image inspect --format '{{json .RepoDigests}}' "$image"
+    if [[ $target == deb13 || $target == suse.tw ]]; then
+        # Keep source-level coverage with newer Qt, without another package.
+        mounts=(--mount "type=bind,src=$source,dst=/source,readonly")
+        if [[ -d "$workspace/driver/.git" ]]; then
+            mounts+=(--mount "type=bind,src=$workspace/driver,dst=/driver-source,readonly")
+        fi
+        docker run --rm --platform linux/amd64 "${mounts[@]}" "$image_id" \
+            bash /source/tools/ci_packages.sh check "$target"
+    fi
+    docker run --rm --platform linux/amd64 \
+        --mount "type=bind,src=$source,dst=/source,readonly" \
+        --mount "type=bind,src=$output,dst=/output,readonly" \
+        "$image_id" bash /source/tools/ci_packages.sh smoke "$target"
+    (cd "$output" && sha256sum --strict --check SHA256SUMS)
+    exit 0
+fi
+
 [[ $(id -u) == 0 && -f /.dockerenv ]] || {
-    echo 'The build and smoke phases must run inside a disposable Docker container.' >&2
+    echo 'The build, check and smoke phases must run inside a disposable Docker container.' >&2
     exit 1
 }
 # Never give a CI container access to the physical scanner.
@@ -108,7 +134,8 @@ PY
     install -m 0644 "${packages[0]}" /output/
 }
 
-if [[ $1 == build ]]; then
+if [[ $1 == build || $1 == check ]]; then
+    [[ $1 != check || $target == deb13 || $target == suse.tw ]] || exit 2
     case $family in
         deb) install_deps git ca-certificates build-essential debhelper dpkg-dev pkg-config python3 util-linux passwd binutils cmake qt6-base-dev libsane-dev qt6-image-formats-plugins qt6-qpa-plugins desktop-file-utils ;;
         fedora) install_deps git ca-certificates rpm-build gcc-c++ gcc make pkgconf-pkg-config python3 util-linux shadow-utils findutils coreutils binutils cmake cmake-rpm-macros qt6-qtbase-devel sane-backends-devel qt6-qtimageformats desktop-file-utils ;;
@@ -121,16 +148,20 @@ if [[ $1 == build ]]; then
     chown -R ciuser:ciuser /work
     cd /work/source
     # Check out exactly the input commit (the RPM helper archives HEAD).
-    as_user git rev-parse HEAD | tee /output/source-commit.txt
-    cp /etc/os-release /output/build-os-release.txt
-    g++ --version > /output/compiler.txt
+    if [[ $1 == build ]]; then
+        as_user git rev-parse HEAD | tee /output/source-commit.txt
+        cp /etc/os-release /output/build-os-release.txt
+        g++ --version > /output/compiler.txt
+    fi
     # No simulation is silently claimed when the separate driver is absent.
     simulation=()
     if [[ -d /driver-source/.git ]]; then
         mkdir /work/driver
         cp -a /driver-source/. /work/driver/
         chown -R ciuser:ciuser /work/driver
-        as_user git -C /work/driver rev-parse HEAD | tee /output/simulation-driver-commit.txt
+        if [[ $1 == build ]]; then
+            as_user git -C /work/driver rev-parse HEAD | tee /output/simulation-driver-commit.txt
+        fi
         simulation=(-DOPTICBOOK4800_SIMULATION_DRIVER=/work/driver)
     fi
     # Tumbleweed's minimal image omits recommended desktop fonts. Pixel-based
@@ -152,8 +183,8 @@ if [[ $1 == build ]]; then
     if [[ $target == deb13 ]]; then
         appstreamcli validate --no-net resources/*.metainfo.xml
     fi
+    if [[ $1 == check ]]; then exit 0; fi
     build_package
-    :
     if [[ $family == deb ]]; then
         (cd /output && sha256sum -- *.deb > SHA256SUMS)
     else
@@ -162,7 +193,7 @@ if [[ $1 == build ]]; then
     exit 0
 fi
 
-[[ $1 == smoke ]] || { echo 'Expected run, build or smoke.' >&2; exit 2; }
+[[ $1 == smoke ]] || { echo 'Expected run, cross, build, check or smoke.' >&2; exit 2; }
 case $family in
     deb)
         apt-get update
@@ -203,9 +234,12 @@ check_install() {
     local expected actual
     if [[ $family == deb ]]; then
         expected=$(dpkg-deb -f "${package[0]}" Version)
-        expected=${expected%~$target}
+        [[ $(dpkg-query -W -f='${Version}' "$component") == "$expected" ]]
+        # The native metadata keeps the reference suffix on every target.
+        expected=${expected%~deb12}
         expected=${expected%-*}
     else
+        [[ $(rpm -q --queryformat '%{VERSION}-%{RELEASE}' "$component") == $(rpm -qp --queryformat '%{VERSION}-%{RELEASE}' "${package[0]}") ]]
         expected=$(rpm -qp --queryformat '%{VERSION}' "${package[0]}")
     fi
     actual=$(as_user opticbook4800-book-scan --version)

@@ -3,7 +3,7 @@
 
 Name:           opticbook4800-book-scan
 Version:        0.1.68
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Book scanning application for the Plustek OpticBook 4800
 License:        GPL-3.0-or-later AND FSFAP
 URL:            https://github.com/egofree71/opticbook4800-book-scan
@@ -21,13 +21,8 @@ BuildRequires:  make
 BuildRequires:  coreutils
 BuildRequires:  desktop-file-utils
 Requires:       hicolor-icon-theme
-%if 0%{?suse_version}
-Requires:       libQt6Gui6 >= 6.4
-Requires:       qt6-imageformats
-%else
-Requires:       qt6-qtbase-gui >= 6.4
-Requires:       qt6-qtimageformats
-%endif
+Requires:       (qt6-qtbase-gui >= 6.4 or libQt6Gui6 >= 6.4)
+Requires:       (qt6-qtimageformats or qt6-imageformats)
 Recommends:     opticbook4800-sane
 
 %description

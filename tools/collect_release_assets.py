@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Collect the seven tested binary artifacts, without changing package bytes."""
+"""Collect the two tested reference packages, without changing package bytes."""
 import argparse
 import hashlib
 from pathlib import Path
 import re
 import shutil
 
-TARGETS = ("deb12", "deb13", "ubuntu24.04", "ubuntu26.04", "fc44", "fc45", "suse.tw")
+TARGETS = ("deb12", "fc44")
 COMPONENT = "opticbook4800-book-scan"
 FRONTEND = COMPONENT == "opticbook4800-book-scan"
 
@@ -29,7 +29,7 @@ def collect(artifacts, output, tag, commit, driver_ref):
     version = tag[1:].replace("-pre", "~pre")
     expected = {f"{COMPONENT}-{target}" for target in TARGETS}
     if {p.name for p in artifacts.iterdir()} != expected:
-        raise ValueError("Expected exactly the seven target artifact directories")
+        raise ValueError("Expected exactly the two reference artifact directories")
     records = []
     for target in TARGETS:
         directory = artifacts / f"{COMPONENT}-{target}"
@@ -47,7 +47,8 @@ def collect(artifacts, output, tag, commit, driver_ref):
         checksum = digest(package)
         if (directory / "SHA256SUMS").read_text().split() != [checksum, original]:
             raise ValueError(f"{target}: SHA256 mismatch")
-        filename = original.replace("~", "-")
+        filename = (f"{COMPONENT}_{tag[1:]}_amd64.deb" if deb else
+                    f"{COMPONENT}-{tag[1:]}.x86_64.rpm")
         records.append((package, filename, checksum))
     # Do not produce even a partial asset set until every input is verified.
     output.mkdir()

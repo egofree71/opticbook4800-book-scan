@@ -1,3 +1,10 @@
+opticbook4800-book-scan (0.1.68-3) unstable; urgency=medium
+
+  * Build one reference DEB and RPM for cross-distribution installation.
+  * Allow Fedora and openSUSE Qt runtime package names in the RPM.
+
+ -- Philippe De Pol <opticbook4800.linux@gmail.com>  Wed, 09 Dec 2026 20:45:00 +0000
+
 opticbook4800-book-scan (0.1.68-2) unstable; urgency=medium
 
   * Add AppStream metadata and desktop search keywords.

@@ -46,11 +46,12 @@ class ReleaseAssetsTests(unittest.TestCase):
 
     def test_complete_set(self):
         self.collect()
-        self.assertEqual(len(list(self.output.iterdir())), 9)
+        self.assertEqual(len(list(self.output.iterdir())), 4)
         checksums = dict((name, checksum) for checksum, name in
                          (line.split() for line in (self.output / "SHA256SUMS").read_text().splitlines()))
         for package in self.packages:
-            name = package.name.replace("~", "-")
+            name = (f"{release.COMPONENT}_{self.tag[1:]}_amd64.deb" if package.suffix == ".deb" else
+                    f"{release.COMPONENT}-{self.tag[1:]}.x86_64.rpm")
             self.assertEqual((self.output / name).read_bytes(), package.read_bytes())
             self.assertEqual(checksums[name], release.digest(package))
         self.assertIn(self.commit, (self.output / "source-commit.txt").read_text())
