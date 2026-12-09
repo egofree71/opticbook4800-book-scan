@@ -70,7 +70,12 @@ if [[ ${1:-} == build ]]; then
     [[ ${#result[@]} == 1 ]]
     # Verify the final image payload rather than just the intermediate AppDir.
     "${result[0]}" --appimage-extract > /dev/null
-    forbidden=$(find squashfs-root \( "${host_matches[@]}" -o -name 'sane.d' \) -print)
+    # Library-name patterns apply to files and symlinks, not documentation
+    # directories (e.g. usr/share/doc/libsystemd0). SANE configuration is
+    # forbidden independently, including a directory named sane.d.
+    forbidden=$(find squashfs-root \
+        \( \( \( -type f -o -type l \) \( "${host_matches[@]}" \) \) \
+        -o -name 'sane.d' \) -print)
     [[ -z $forbidden ]] || { printf 'Unexpected bundled host files:\n%s\n' "$forbidden" >&2; exit 1; }
     for plugin_name in libqxcb.so libqoffscreen.so libqjpeg.so libqtiff.so; do
         [[ -n $(find squashfs-root -name "$plugin_name" -print -quit) ]] || {

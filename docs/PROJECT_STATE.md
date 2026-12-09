@@ -118,8 +118,13 @@ stopped at the Qt plugin's argument parser: its pinned 2025-02-13 release
 accepts `--appdir`, not `--exclude-library`. The probe now invokes it without
 that unsupported option, removes any excluded host libraries it copied, and
 retains the exclusion list for linuxdeploy and the final extracted-image
-check. Corrected hosted execution is pending. If successful, exercise the image with the
-existing native driver on Mint before deciding whether to adopt it; review
+check. The next hosted run successfully built the AppImage but the final
+check falsely matched the documentation directory `usr/share/doc/libsystemd0`.
+The check now limits library patterns to regular files and symlinks, retaining
+license documentation and independently rejecting `sane.d` at any path.
+Synthetic regression checks pass; hosted portability smoke tests have not yet
+run. If successful, exercise the image with the existing native driver on Mint
+before deciding whether to adopt it; review
 redistributed library licenses/source obligations and Qt security update
 maintenance before publication. Remove the temporary workflow and script
 when the investigation is concluded.
