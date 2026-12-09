@@ -21,6 +21,20 @@ on:
         description: Optional exact reviewed driver commit SHA for simulation (40 hex characters)
         type: string
         default: ''
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        default: all
+      driver_ref:
+        type: string
+        default: ''
+      require_simulation:
+        type: boolean
+        default: false
+    secrets:
+      CI_DRIVER_READ_TOKEN:
+        required: false
   push:
     branches: [main]
   pull_request:
@@ -30,11 +44,13 @@ permissions:
   contents: read
 
 env:
-  # Configure a reviewed driver commit after the separate export is ready.
+  # A private test can select another private driver repository; public CI
+  # always uses the distribution repository and its public checkout token.
+  DRIVER_REPOSITORY: ${{ (github.event.repository.private && vars.CI_DRIVER_REPOSITORY) || 'egofree71/opticbook4800-sane' }}
   DRIVER_REF: ${{ inputs.driver_ref || vars.CI_DRIVER_REF || '' }}
 
 concurrency:
-  group: packages-${{ github.ref }}-${{ inputs.target || 'all' }}
+  group: packages-${{ github.workflow }}-${{ github.ref }}-${{ inputs.target || 'all' }}-${{ github.workflow == 'Prepare release' && github.run_id || 'ci' }}
   cancel-in-progress: true
 
 jobs:
@@ -54,6 +70,9 @@ jobs:
         with:
           persist-credentials: false
           path: source
+      - name: Require simulation for release preparation
+        if: inputs.require_simulation
+        run: '[[ "$DRIVER_REF" =~ ^[0-9a-f]{40}$ ]]'
       - name: Validate optional simulation ref
         if: env.DRIVER_REF != ''
         run: '[[ "$DRIVER_REF" =~ ^[0-9a-f]{40}$ ]]'
@@ -61,7 +80,7 @@ jobs:
         if: env.DRIVER_REF != ''
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
-          repository: egofree71/opticbook4800-sane
+          repository: ${{ env.DRIVER_REPOSITORY }}
           ref: ${{ env.DRIVER_REF }}
           token: ${{ (github.event.repository.private && secrets.CI_DRIVER_READ_TOKEN) || github.token }}
           persist-credentials: false
@@ -77,3 +96,5 @@ jobs:
           path: ci-output/
           if-no-files-found: error
           retention-days: 7
+          overwrite: true
+

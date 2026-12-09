@@ -12,6 +12,10 @@ it is not a general-purpose scanner frontend.
        alt="OpticBook 4800 Book Scan interface with an illuminated manuscript">
 </p>
 
+<p align="center">
+  <em>Illustrative view of Book Scan with an illuminated manuscript.</em>
+</p>
+
 ## Features
 
 - Scan successive pages using the scanner's buttons or the toolbar.
@@ -37,9 +41,48 @@ Book Scan before upgrading to a Lineart-only backend.
 
 ## Build and install
 
-Native DEB/RPM packages are built and tested in CI; public releases are not
-available yet. See [Packaging](docs/PACKAGING.md) for target distributions,
-package builds, installation and removal. Prefer native packages once available.
+**[Download installation packages](https://github.com/egofree71/opticbook4800-book-scan/releases)**
+
+Open the desired release and download its `.deb` or `.rpm` directly from
+**Assets**. No GitHub Actions download or ZIP extraction is required.
+Choose the x86-64 package whose filename ends with your distribution's suffix:
+
+| Distribution | Filename suffix |
+| --- | --- |
+| Debian 12 | `-deb12_amd64.deb` |
+| Debian 13 | `-deb13_amd64.deb` |
+| Ubuntu 24.04 / Linux Mint 22.x | `-ubuntu24.04_amd64.deb` |
+| Ubuntu 26.04 | `-ubuntu26.04_amd64.deb` |
+| Fedora 44 | `.fc44.x86_64.rpm` |
+| Fedora 45 | `.fc45.x86_64.rpm` |
+| openSUSE Tumbleweed | `.suse.tw.x86_64.rpm` |
+
+Pre-releases, when available, are listed on the same Releases page. If no
+release is published yet, use the source build instructions. The table lists
+build targets, not independent physical qualification of every distribution.
+Download `SHA256SUMS` alongside the package if you wish to verify its bytes:
+`sha256sum --ignore-missing --check SHA256SUMS` (run in the download directory).
+Checksums are not package signatures. These initial RPMs are unsigned; use
+only trusted releases and retain the system-wide signature policy.
+
+Download the [compatible driver package](https://github.com/egofree71/opticbook4800-sane/releases)
+for the same distribution first. Close all scanner clients and wait for
+physical rest before installing or upgrading. In the download directory,
+install the driver and Book Scan using your package manager (replace `DRIVER`
+and `BOOK_SCAN` with the downloaded filenames):
+
+```sh
+sudo apt install ./DRIVER.deb ./BOOK_SCAN.deb        # Debian/Ubuntu/Mint
+sudo dnf install ./DRIVER.rpm ./BOOK_SCAN.rpm        # Fedora
+sudo zypper install ./DRIVER.rpm ./BOOK_SCAN.rpm     # openSUSE
+```
+
+If openSUSE refuses an unsigned local RPM, after verifying both checksums,
+use `sudo zypper install --allow-unsigned-rpm ./DRIVER.rpm ./BOOK_SCAN.rpm`
+for these two explicitly trusted files only. Do not disable signature checks
+globally. If another verification error occurs, stop and report it.
+Launch Book Scan from the desktop application menu, without sudo.
+See [Packaging](docs/PACKAGING.md) for further details.
 
 To build from source on Debian, Ubuntu or Mint with Qt 6.4 or newer:
 

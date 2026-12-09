@@ -85,9 +85,15 @@ checks. Follow-up explicitly static private targets, CI dependency guard,
 Tumbleweed fonts, CI-only unsigned Fedora reinstall and shorter artifact names.
 Owner reports all three corrected targets passed. Missing fonts were a working
 hypothesis, not independently established. The aggregate result spans runs;
-there is no claim of one final all-target run on one commit. CI remains manual
-while private; automatic on public main pushes/PRs. Simulation cross-check and
-paired fresh-install CI still pending; published release automation/signing pending.
+there is no claim of one final all-target run on one commit. CI branch builds remain manual
+while private; public main pushes/PRs are automatic. Simulation cross-check and
+paired fresh-install CI still pending. The manual **Prepare release** workflow
+requires the reviewed driver simulation and all seven targets, then creates
+a tag on the tested commit and a draft release; no manual tagging is needed.
+Private CI may select an internal simulation driver using `CI_DRIVER_REPOSITORY`,
+`CI_DRIVER_REF` and a read-only token; public CI uses the distribution driver
+only. Rebuild from reviewed sources before public release. Hosted validation
+and RPM signing remain pending.
 
 ## Performance and known limits
 
@@ -119,7 +125,7 @@ Use normal scanning feedback for practical regressions, not redundant tests.
 
 - Finish normal book scanning and record any relevant regressions; acceptance
   of exact final published binaries remains separate from earlier evidence.
-- Complete paired install checks, reviewed-driver simulation, release workflow,
+- Complete paired install checks, reviewed-driver simulation, hosted draft-release validation,
   package lint/signing and distribution-specific user installation guide.
 - Public repositories: `egofree71/opticbook4800-book-scan` and
   `egofree71/opticbook4800-sane`. Private `opticbook4800-linux` research tree

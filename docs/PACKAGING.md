@@ -17,8 +17,9 @@ and choose `deb13` first. `all` starts the seven independent x86-64 targets:
 Mint 22.x uses the Ubuntu 24.04 build; native Mint 22.3 acceptance of
 the CI package is recorded in [Project state](PROJECT_STATE.md). Debian 12
 and Fedora 44 are software-only candidates, not physically qualified platforms. The repositories are
-currently private; push/PR events can appear in Actions, but package jobs are skipped.
-Once public, pushes and pull requests to main run the full matrix.
+currently private; ordinary branch push/PR events skip package jobs.
+The separate **Prepare release** workflow runs the full matrix on demand.
+Once public, pushes and pull requests to main also run the full matrix.
 
 Each GitHub-hosted Ubuntu runner pulls the target container and runs a
 non-root native build. The same image ID starts a separate clean container
@@ -42,16 +43,17 @@ Every target runs unit and offline GUI tests using Qt offscreen. The Debian
 syntax). Installed-package checks cover the version, desktop files, Qt
 startup without a scanner, reinstall, removal and reinstall.
 
-Leave `driver_ref` empty for the first independent packaging run. After the
-reviewed `egofree71/opticbook4800-sane` export exists, set the repository
-Actions variable `CI_DRIVER_REF` to its exact 40-character commit SHA, or
-provide `driver_ref` for a manual run. While the reviewed driver is private,
-create an Actions secret `CI_DRIVER_READ_TOKEN` with read-only Contents
-access to that repository only. The workflow does not access the research
-repository; no secret is needed after the driver becomes public. With the
-SHA set, all CTest simulation scenarios run. Without it they are explicitly
+Leave `driver_ref` empty for an independent packaging run. To run simulation,
+set the Actions variable `CI_DRIVER_REF` to the driver's exact 40-character
+commit SHA, or provide `driver_ref` for a manual run. The default driver
+repository is `egofree71/opticbook4800-sane`. While Book Scan is private,
+`CI_DRIVER_REPOSITORY` may select a private test driver repository (owner/name).
+For private driver access, set the Actions secret `CI_DRIVER_READ_TOKEN` with
+read-only Contents access to the selected repository only. Public Book Scan CI
+ignores the repository override and private token. With the SHA set, all CTest
+simulation scenarios run. Without it they are explicitly
 excluded; passing offline CI is not full frontend qualification. Paired fresh-
-install and previous-release upgrade checks in CI, package linting and release publication remain pending. Native paired upgrade has
+install and previous-release upgrade checks in CI, package linting and hosted draft-release validation remain pending. Native paired upgrade has
 been exercised on Mint (see Project state).
 
 All seven targets have passed across the initial run and corrected RPM reruns
@@ -60,6 +62,58 @@ explicitly static and reject RPM requirements on their DSOs. Tumbleweed test
 images install fontconfig and DejaVu fonts for pixel-based GUI checks. Fedora's
 unsigned reinstall exception applies only to local CI packages after SHA256
 verification. Do not change the system signature policy.
+
+## Draft releases
+
+Open **Actions → Prepare release → Run workflow**, select the reviewed
+source branch (normally `main`), enter the version `v0.1.68-2` for the
+current recipes, set the pre-release checkbox if appropriate, and click
+**Run workflow**. The version must match `debian/changelog`, including the
+packaging revision (`~pre` becomes `-pre` in the Git tag). No local tag or
+CLI command is needed. Ordinary **Linux packages** runs and pushed tags
+do not create releases.
+
+Before preparing Book Scan, set `CI_DRIVER_REF` to the exact reviewed
+simulation driver commit (or enter it in `driver_ref`) and, for private
+testing, configure the repository override and read-only token as described
+above. All seven builds must execute simulation with that driver revision;
+a missing or mismatched revision blocks release. The release build record
+identifies the simulation repository and commit. Before making Book Scan
+public, remove internal-only test drafts/releases and their private test
+references where applicable, clear the override and private token, set
+`CI_DRIVER_REF` to the reviewed distribution-driver commit, and build a
+fresh public candidate. Do not publish an old private test draft.
+
+The request is checked before starting the full seven-target matrix, using
+the existing `packages.yml` reusable workflow. After all jobs pass, a separate
+job downloads artifacts from that run, checks their source commit, version,
+distribution, architecture and original SHA-256, then collects the seven
+binary files, combined `SHA256SUMS` and `source-commit.txt`. Tildes in asset
+filenames are replaced by hyphens for GitHub; package bytes and native
+version metadata are unchanged. No source archives from the build or
+private research records are uploaded. GitHub automatically offers the
+source archives of the tagged distribution tree.
+
+Only the draft job has release-write permission. After asset verification,
+it creates a lightweight tag on the exact tested commit (or reuses an
+existing matching tag), then creates the draft with the repository's
+built-in token. An existing release or a tag pointing elsewhere is rejected.
+Check the draft's assets, notes, source revision, licenses,
+confidentiality, compatibility and native package acceptance before clicking
+**Publish release**. A private test draft may be inspected without publishing;
+review the prerelease flag for Book Scan. If a failed upload left a draft,
+delete only that
+draft before retrying on the same tested commit; an existing matching tag
+can be reused. Do not delete or overwrite a published release or move its
+tag. If artifacts have expired, rerun the whole workflow on that commit.
+The initial workflow does not sign packages or create an APT/RPM repository.
+The hosted draft workflow and exact published binaries still require validation.
+
+Local collector tests (no scanner or package build needed):
+
+```sh
+python3 -m unittest discover -s tools -p test_collect_release_assets.py -q
+```
 
 ## Build and install a DEB
 

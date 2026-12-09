@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release tag (e.g. v0.1.68-2)
+        type: string
+        required: true
+      prerelease:
+        description: Mark as a pre-release
+        type: boolean
+        default: false
+      driver_ref:
+        description: Optional exact reviewed driver SHA (defaults to CI_DRIVER_REF)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-release-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  PRERELEASE: ${{ inputs.prerelease }}
+  DRIVER_REPOSITORY: ${{ (github.event.repository.private && vars.CI_DRIVER_REPOSITORY) || 'egofree71/opticbook4800-sane' }}
+  DRIVER_REF: ${{ inputs.driver_ref || vars.CI_DRIVER_REF || '' }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out selected source
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate release request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ $GITHUB_REPOSITORY == egofree71/opticbook4800-book-scan ]]
+          [[ $GITHUB_REF_TYPE == branch ]] || { echo 'Select a source branch, not a tag.' >&2; exit 1; }
+          [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-pre[0-9]+)?-[0-9]+$ ]] || {
+            echo 'Expected vMAJOR.MINOR.PATCH[-preN]-REV.' >&2; exit 1;
+          }
+          read -r package native_version _ < debian/changelog
+          expected="v${native_version:1:-1}"
+          expected=${expected/\~pre/-pre}
+          [[ $VERSION == "$expected" ]] || {
+            echo "Requested $VERSION, but the package version requires $expected." >&2; exit 1;
+          }
+          [[ "$DRIVER_REF" =~ ^[0-9a-f]{40}$ ]] || {
+            echo 'Set CI_DRIVER_REF or supply the reviewed driver commit SHA.' >&2; exit 1;
+          }
+          # Include existing drafts in the collision check; fail closed on API errors.
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$VERSION\") | .id")
+          [[ -z $existing ]] || { echo 'Release already exists; do not overwrite it.' >&2; exit 1; }
+          if tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha); then
+            [[ $tag_sha == "$GITHUB_SHA" ]] || {
+              echo 'Existing tag does not point to the selected commit.' >&2; exit 1;
+            }
+          fi
+
+  packages:
+    needs: validate
+    uses: ./.github/workflows/packages.yml
+    with:
+      target: all
+      driver_ref: ${{ inputs.driver_ref || vars.CI_DRIVER_REF || '' }}
+      require_simulation: true
+    secrets:
+      CI_DRIVER_READ_TOKEN: ${{ secrets.CI_DRIVER_READ_TOKEN }}
+
+  draft-release:
+    needs: packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Check out tested source
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test release asset collector
+        run: python3 -m unittest discover -s tools -p test_collect_release_assets.py -q
+      - name: Collect and verify tested packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --pattern 'opticbook4800-book-scan-*' --dir artifacts
+          commit=$(git rev-parse HEAD)
+          [[ $commit == "$GITHUB_SHA" ]]
+          python3 tools/collect_release_assets.py artifacts release-assets "$VERSION" "$commit" --driver-ref "$DRIVER_REF"
+          printf 'Simulation driver repository: %s\n' "$DRIVER_REPOSITORY" >> release-assets/source-commit.txt
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Recheck repository eligibility before any write.
+          [[ $GITHUB_REPOSITORY == egofree71/opticbook4800-book-scan ]]
+          # Include existing drafts in the collision check; fail closed on API errors.
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$VERSION\") | .id")
+          [[ -z $existing ]] || { echo 'Release already exists; do not overwrite it.' >&2; exit 1; }
+          # Pin the tag to the tested commit. Never move or overwrite a tag.
+          if ! tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha); then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$VERSION" -f sha="$GITHUB_SHA" >/dev/null
+            tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$VERSION" --jq .object.sha)
+          fi
+          [[ $tag_sha == "$GITHUB_SHA" ]]
+          flags=()
+          if [[ $PRERELEASE == true || $VERSION == *-pre* ]]; then flags+=(--prerelease); fi
+          gh release create "$VERSION" release-assets/* \
+            --verify-tag --draft --generate-notes "${flags[@]}"
