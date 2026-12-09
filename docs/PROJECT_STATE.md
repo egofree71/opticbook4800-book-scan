@@ -100,6 +100,25 @@ Private CI may select an internal simulation driver using `CI_DRIVER_REPOSITORY`
 only. Rebuild from reviewed sources before public release. Hosted validation
 and RPM signing remain pending.
 
+### AppImage portability investigation (private only)
+
+The native package and release workflows remain unchanged. A temporary
+**Test AppImage portability** workflow builds a Debian 12 x86-64 prototype
+with Qt 6 and plugins bundled, and deliberately leaves libsane, the scanner
+backend, libusb and the system C/C++ runtime on the host. It checks the
+actual bundle, version, and offscreen startup with native libsane and
+bundled Qt in fresh Debian 12, Ubuntu 26.04, Fedora 45 and Arch containers.
+No physical scanner, real backend, desktop Wayland/X11 session or acquisition
+is exercised. The fixed linuxdeploy binary digest is checked; the fixed Qt
+plugin download hash is recorded (not independently verified here). Tool
+versions, source commit, image and checksum are captured. No new release is
+created; the artifact is experimental and must not be distributed publicly.
+Hosted execution is pending. If successful, exercise the image with the
+existing native driver on Mint before deciding whether to adopt it; review
+redistributed library licenses/source obligations and Qt security update
+maintenance before publication. Remove the temporary workflow and script
+when the investigation is concluded.
+
 ## Performance and known limits
 
 Earlier isolated simulation, full-platen color, process peak RSS:
