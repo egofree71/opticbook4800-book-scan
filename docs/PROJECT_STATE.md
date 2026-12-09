@@ -47,7 +47,8 @@ Current tests include defensive SANE responses, storage failure and publication,
 restoration, rotation, modal interactions, standby, cancellation, buttons and
 shutdown. See Development for isolated scenario execution. The About cleanup
 removes only the duplicate copyright label; the creator row and legal metadata
-remain. CI supports reviewed driver simulation; full release qualification requires it.
+remain. CI supports optional reviewed driver simulation; independent packaging
+and release preparation do not require a driver checkout.
 
 ### Targeted physical evidence
 
@@ -93,17 +94,22 @@ No application C++ or scanning behavior changed. Local release collector
 tests (9), shell/YAML syntax and mocked seven-target host orchestration
 passed. Actual native builds and runtime checks were subsequently
 exercised by the hosted run.
-`Prepare release #1` stopped in validation because it required a manually
-configured driver SHA. The updated workflow selects the most recently
-published driver release (including prereleases, excluding drafts), checks
-its lightweight tag against `source-commit.txt`, and passes that fixed SHA
-to all simulation jobs. It records repository, tag and SHA in the release
-provenance and verifies four draft assets (two packages, SHA256SUMS,
-source-commit). No manual `CI_DRIVER_REF` is needed. Local collector (9)
-and mocked driver-selection (9) tests pass; live private API access and the
-complete hosted release workflow remain unverified. No private draft may
-be published publicly. See Packaging for private simulation configuration
-and the public transition.
+`Prepare release #1` stopped because it required a manually configured
+driver SHA; #2 stopped with HTTP 404 while querying the default distribution
+driver repository (owner screenshots). Release preparation now runs the
+independent Book Scan tests and full native package matrix without any
+driver checkout, API query, release, or private token. The collector checks
+the Book Scan commit and package identities/digests and verifies four draft
+assets (two packages, SHA256SUMS, source-commit). The obsolete automatic
+selection script and its tests are removed. The 47 driver integration
+scenarios plus setup are unchanged and remain available in manually dispatched
+Linux packages runs using an exact driver SHA, or locally. Full integration
+is a separate qualification step before first public publication and for
+changes to the SANE contract or related frontend behavior. Local collector
+tests (9), shell/YAML syntax and mocked private release validation without
+driver settings pass; the scenario manifest still lists 8 offline GUI and
+47 integration scenarios. The hosted draft workflow still requires validation. No private test draft may be published
+publicly. See Packaging for optional private simulation and public transition.
 
 Earlier per-distribution packages passed the initial and corrected RPM
 runs (owner report); these results do not qualify the new binaries. The
@@ -157,7 +163,7 @@ Use normal scanning feedback for practical regressions, not redundant tests.
 
 - Finish normal book scanning and record any relevant regressions; acceptance
   of exact final published binaries remains separate from earlier evidence.
-- Complete paired install checks, published-driver simulation, hosted draft-release validation,
+- Complete paired install checks, separate driver integration qualification, hosted draft-release validation,
   package lint/signing and distribution-specific user installation guide.
 - Public repositories: `egofree71/opticbook4800-book-scan` and
   `egofree71/opticbook4800-sane`. Private `opticbook4800-linux` research tree

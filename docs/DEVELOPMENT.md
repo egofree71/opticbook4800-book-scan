@@ -115,6 +115,12 @@ for permission checks. The main coverage groups are:
 | `appearance_tests`, `gui_offline.*` | Widget geometry, rendering, dialogs, lifecycle and startup restoration with isolated settings and missing backend. |
 | `simulation.*` | Full SANE-loader integration, including resume-session, save retry, cancel, buttons, standby, shutdown and frame-parameter faults. |
 
+Release preparation runs the independent tests only. The full integration
+suite remains a separate qualification step before first public publication
+and after changes affecting SANE communication, acquisition, cancellation,
+buttons or standby. For hosted integration, manually dispatch **Linux
+packages** with `all` and the reviewed driver commit SHA (see Packaging).
+
 For integration with the separately supplied **simulation** backend:
 
 ```sh

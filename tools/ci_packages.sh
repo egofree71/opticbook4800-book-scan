@@ -177,7 +177,7 @@ if [[ $1 == build || $1 == check ]]; then
         as_user ctest --test-dir /tmp/bookscan-build --output-on-failure
     else
         as_user ctest --test-dir /tmp/bookscan-build --output-on-failure -LE simulation
-        echo 'Driver simulation not selected; required before a release.'
+        echo 'Driver integration tests not selected; independent Book Scan tests completed.'
     fi
     desktop-file-validate resources/opticbook4800-book-scan.desktop
     if [[ $target == deb13 ]]; then

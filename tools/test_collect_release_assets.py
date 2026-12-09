@@ -15,9 +15,8 @@ class ReleaseAssetsTests(unittest.TestCase):
         self.artifacts = self.root / "artifacts"
         self.output = self.root / "assets"
         self.artifacts.mkdir()
-        self.tag = "v0.1.68-2" if release.FRONTEND else "v0.1.0-pre1-3"
+        self.tag = "v0.1.68-3"
         self.commit = "a" * 40
-        self.driver_ref = "b" * 40 if release.FRONTEND else ""
         self.packages = []
         for target in release.TARGETS:
             directory = self.artifacts / f"{release.COMPONENT}-{target}"
@@ -32,12 +31,10 @@ class ReleaseAssetsTests(unittest.TestCase):
             checksum = hashlib.sha256(package.read_bytes()).hexdigest()
             (directory / "SHA256SUMS").write_text(f"{checksum}  {name}\n")
             (directory / "source-commit.txt").write_text(self.commit + "\n")
-            if release.FRONTEND:
-                (directory / "simulation-driver-commit.txt").write_text(self.driver_ref + "\n")
             self.packages.append(package)
 
     def collect(self):
-        release.collect(self.artifacts, self.output, self.tag, self.commit, self.driver_ref)
+        release.collect(self.artifacts, self.output, self.tag, self.commit)
 
     def reject(self):
         with self.assertRaises((ValueError, OSError)):
@@ -54,9 +51,8 @@ class ReleaseAssetsTests(unittest.TestCase):
                     f"{release.COMPONENT}-{self.tag[1:]}.x86_64.rpm")
             self.assertEqual((self.output / name).read_bytes(), package.read_bytes())
             self.assertEqual(checksums[name], release.digest(package))
-        self.assertIn(self.commit, (self.output / "source-commit.txt").read_text())
-        if release.FRONTEND:
-            self.assertIn(self.driver_ref, (self.output / "source-commit.txt").read_text())
+        self.assertEqual((self.output / "source-commit.txt").read_text(),
+                         f"Source commit: {self.commit}\n")
 
     def test_missing_target(self):
         self.packages[0].parent.rename(self.artifacts / "wrong-target")
@@ -83,12 +79,13 @@ class ReleaseAssetsTests(unittest.TestCase):
         (self.packages[0].parent / "extra.deb").touch()
         self.reject()
 
-    @unittest.skipUnless(release.FRONTEND, "frontend only")
-    def test_missing_simulation_ref(self):
-        self.driver_ref = ""
+    def test_invalid_source_commit(self):
+        self.commit = "main"
         self.reject()
 
-    @unittest.skipUnless(release.FRONTEND, "frontend only")
-    def test_mixed_simulation_ref(self):
-        (self.packages[0].parent / "simulation-driver-commit.txt").write_text("c" * 40)
-        self.reject()
+    def test_no_simulation_provenance_required(self):
+        for package in self.packages:
+            self.assertFalse((package.parent / "simulation-driver-commit.txt").exists())
+        self.collect()
+        self.assertEqual((self.output / "source-commit.txt").read_text(),
+                         f"Source commit: {self.commit}\n")

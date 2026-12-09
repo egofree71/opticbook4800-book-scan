@@ -26,18 +26,6 @@ on:
       target:
         type: string
         default: all
-      driver_ref:
-        type: string
-        default: ''
-      driver_repository:
-        type: string
-        default: ''
-      require_simulation:
-        type: boolean
-        default: false
-    secrets:
-      CI_DRIVER_READ_TOKEN:
-        required: false
   push:
     branches: [main]
   pull_request:
@@ -50,7 +38,8 @@ permissions:
 env:
   # A private test can select another private driver repository; public CI
   # always uses the distribution repository and its public checkout token.
-  DRIVER_REPOSITORY: ${{ (github.event.repository.private && (inputs.driver_repository || vars.CI_DRIVER_REPOSITORY)) || 'egofree71/opticbook4800-sane' }}
+  DRIVER_REPOSITORY: ${{ (github.event.repository.private && vars.CI_DRIVER_REPOSITORY) || 'egofree71/opticbook4800-sane' }}
+  # The reusable release entry point has no driver_ref input.
   DRIVER_REF: ${{ inputs.driver_ref || '' }}
 
 concurrency:
@@ -74,9 +63,6 @@ jobs:
         with:
           persist-credentials: false
           path: source
-      - name: Require simulation for release preparation
-        if: inputs.require_simulation
-        run: '[[ "$DRIVER_REF" =~ ^[0-9a-f]{40}$ ]]'
       - name: Validate optional simulation ref
         if: env.DRIVER_REF != ''
         run: '[[ "$DRIVER_REF" =~ ^[0-9a-f]{40}$ ]]'
@@ -118,9 +104,6 @@ jobs:
         with:
           persist-credentials: false
           path: source
-      - name: Require simulation for release preparation
-        if: inputs.require_simulation
-        run: '[[ "$DRIVER_REF" =~ ^[0-9a-f]{40}$ ]]'
       - name: Validate optional simulation ref
         if: (matrix.target == 'deb13' || matrix.target == 'suse.tw') && env.DRIVER_REF != ''
         run: '[[ "$DRIVER_REF" =~ ^[0-9a-f]{40}$ ]]'

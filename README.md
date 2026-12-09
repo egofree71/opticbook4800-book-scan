@@ -95,7 +95,9 @@ ctest --test-dir build --output-on-failure
 ```
 
 See [Development](docs/DEVELOPMENT.md) for CMake installation and isolated
-simulation tests. The default tests require no scanner.
+simulation tests. The default tests require no scanner or driver source.
+Release preparation is independent; driver integration tests can be run
+separately with a reviewed driver revision.
 
 ## Scan a book
 

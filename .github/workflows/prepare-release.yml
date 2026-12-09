@@ -12,25 +12,19 @@ concurrency:
   group: prepare-release
   cancel-in-progress: false
 
-env:
-  DRIVER_REPOSITORY: ${{ (github.event.repository.private && vars.CI_DRIVER_REPOSITORY) || 'egofree71/opticbook4800-sane' }}
-
 jobs:
   validate:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       version: ${{ steps.request.outputs.version }}
-      driver_ref: ${{ steps.driver.outputs.driver_ref }}
-      driver_tag: ${{ steps.driver.outputs.driver_tag }}
-      driver_repository: ${{ steps.request.outputs.driver_repository }}
     steps:
       - name: Check out selected source
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Test release asset collector and driver selection
+      - name: Test release asset collector
         run: python3 -m unittest discover -s tools -p "test_*.py" -q
       - name: Validate release request
         id: request
@@ -51,9 +45,6 @@ jobs:
           echo "Release tag: $VERSION"
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
           printf 'Release tag: `%s`\n' "$VERSION" >> "$GITHUB_STEP_SUMMARY"
-          [[ $DRIVER_REPOSITORY =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo 'Invalid simulation repository.' >&2; exit 1; }
-          [[ $private == true || $DRIVER_REPOSITORY == egofree71/opticbook4800-sane ]] || { echo 'Public releases require the distribution driver.' >&2; exit 1; }
-          printf 'driver_repository=%s\n' "$DRIVER_REPOSITORY" >> "$GITHUB_OUTPUT"
           # Read-only token may not see drafts; the write job checks again.
           existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
             --jq ".[] | select(.tag_name == \"$VERSION\") | .id")
@@ -64,36 +55,16 @@ jobs:
             }
           fi
 
-      - name: Resolve latest published driver release
-        id: driver
-        env:
-          GH_TOKEN: ${{ (github.event.repository.private && secrets.CI_DRIVER_READ_TOKEN) || github.token }}
-        run: |
-          set -euo pipefail
-          selected=$(python3 tools/resolve_driver_release.py "$DRIVER_REPOSITORY")
-          read -r tag commit <<< "$selected"
-          [[ $commit =~ ^[0-9a-f]{40}$ ]]
-          printf 'driver_tag=%s\ndriver_ref=%s\n' "$tag" "$commit" >> "$GITHUB_OUTPUT"
-          printf 'Simulation driver: `%s` / `%s` (`%s`)\n' "$DRIVER_REPOSITORY" "$tag" "$commit" | tee -a "$GITHUB_STEP_SUMMARY"
-
   packages:
     needs: validate
     uses: ./.github/workflows/packages.yml
     with:
       target: all
-      driver_ref: ${{ needs.validate.outputs.driver_ref }}
-      driver_repository: ${{ needs.validate.outputs.driver_repository }}
-      require_simulation: true
-    secrets:
-      CI_DRIVER_READ_TOKEN: ${{ secrets.CI_DRIVER_READ_TOKEN }}
 
   draft-release:
     needs: [validate, packages]
     env:
       VERSION: ${{ needs.validate.outputs.version }}
-      DRIVER_REF: ${{ needs.validate.outputs.driver_ref }}
-      DRIVER_TAG: ${{ needs.validate.outputs.driver_tag }}
-      DRIVER_REPOSITORY: ${{ needs.validate.outputs.driver_repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -113,8 +84,7 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --pattern 'opticbook4800-book-scan-*' --dir artifacts
           commit=$(git rev-parse HEAD)
           [[ $commit == "$GITHUB_SHA" ]]
-          python3 tools/collect_release_assets.py artifacts release-assets "$VERSION" "$commit" --driver-ref "$DRIVER_REF"
-          printf 'Simulation driver repository: %s\nSimulation driver release: %s\n' "$DRIVER_REPOSITORY" "$DRIVER_TAG" >> release-assets/source-commit.txt
+          python3 tools/collect_release_assets.py artifacts release-assets "$VERSION" "$commit"
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -125,10 +95,6 @@ jobs:
           private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
           [[ $GITHUB_REF_TYPE == branch ]] || { echo 'Select a source branch, not a tag.' >&2; exit 1; }
           [[ $private == true || $GITHUB_REF_NAME == main ]] || { echo 'Public releases must use main.' >&2; exit 1; }
-          # Do not publish private simulation provenance after a visibility change.
-          [[ $private == true || $DRIVER_REPOSITORY == egofree71/opticbook4800-sane ]] || {
-            echo 'Public releases require the distribution driver.' >&2; exit 1;
-          }
           # Include existing drafts in the collision check; fail closed on API errors.
           existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
             --jq ".[] | select(.tag_name == \"$VERSION\") | .id")

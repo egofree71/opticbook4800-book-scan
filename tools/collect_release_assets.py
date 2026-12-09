@@ -9,7 +9,6 @@ import shutil
 
 TARGETS = ("deb12", "fc44")
 COMPONENT = "opticbook4800-book-scan"
-FRONTEND = COMPONENT == "opticbook4800-book-scan"
 
 
 def digest(path):
@@ -17,15 +16,13 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def collect(artifacts, output, tag, commit, driver_ref):
+def collect(artifacts, output, tag, commit):
     # Tags include the native packaging revision. Replace Debian/RPM '~'
     # with '-' only in the downloadable filename, not the package metadata.
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-pre[0-9]+)?-[0-9]+", tag):
         raise ValueError("Expected vMAJOR.MINOR.PATCH[-preN]-REV tag")
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise ValueError("Invalid source commit")
-    if FRONTEND and not re.fullmatch(r"[0-9a-f]{40}", driver_ref):
-        raise ValueError("Release requires a reviewed simulation driver commit")
     version = tag[1:].replace("-pre", "~pre")
     expected = {f"{COMPONENT}-{target}" for target in TARGETS}
     if {p.name for p in artifacts.iterdir()} != expected:
@@ -35,8 +32,6 @@ def collect(artifacts, output, tag, commit, driver_ref):
         directory = artifacts / f"{COMPONENT}-{target}"
         if (directory / "source-commit.txt").read_text().strip() != commit:
             raise ValueError(f"{target}: source commit mismatch")
-        if FRONTEND and (directory / "simulation-driver-commit.txt").read_text().strip() != driver_ref:
-            raise ValueError(f"{target}: simulation driver commit mismatch")
         deb = target.startswith(("deb", "ubuntu"))
         original = (f"{COMPONENT}_{version}~{target}_amd64.deb" if deb else
                     f"{COMPONENT}-{version}.{target}.x86_64.rpm")
@@ -59,10 +54,7 @@ def collect(artifacts, output, tag, commit, driver_ref):
             raise ValueError(f"{filename}: copy checksum mismatch")
     (output / "SHA256SUMS").write_text("".join(
         f"{checksum}  {filename}\n" for _, filename, checksum in records))
-    provenance = f"Source commit: {commit}\n"
-    if FRONTEND:
-        provenance += f"Simulation driver commit: {driver_ref}\n"
-    (output / "source-commit.txt").write_text(provenance)
+    (output / "source-commit.txt").write_text(f"Source commit: {commit}\n")
 
 
 def main():
@@ -71,10 +63,9 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("tag")
     parser.add_argument("commit")
-    parser.add_argument("--driver-ref", default="")
     args = parser.parse_args()
     try:
-        collect(args.artifacts, args.output, args.tag, args.commit, args.driver_ref)
+        collect(args.artifacts, args.output, args.tag, args.commit)
     except (ValueError, OSError) as error:
         parser.exit(1, f"Release assets: {error}\n")
 

@@ -50,7 +50,8 @@ This does not establish physical acceptance or simulation qualification.
 
 Leave `driver_ref` empty for an independent packaging run. To enable
 simulation manually, supply the exact 40-character driver commit SHA at dispatch.
-`Prepare release` instead resolves the published driver automatically.
+`Prepare release` and automatic push/PR checks always run independently
+of the driver.
 The default driver repository is `egofree71/opticbook4800-sane`. While Book
 Scan is private, `CI_DRIVER_REPOSITORY` may select a private test driver
 repository (owner/name); `CI_DRIVER_READ_TOKEN` must have read-only Contents
@@ -80,28 +81,26 @@ The tag is derived from `debian/changelog`, including the packaging revision
 manual version, tag or CLI command is needed. Ordinary **Linux packages**
 runs and pushed tags do not create releases.
 
-Before preparing Book Scan, publish a verified driver release (a published
-prerelease is sufficient). For private testing, configure the repository
-override and read-only token once, as described above. No `CI_DRIVER_REF`
-repository variable is needed; any old value is ignored by both workflows
-and may be deleted.
+Release preparation needs only the Book Scan repository and its built-in
+GitHub token. No published driver release, driver source checkout, private
+access token or driver reference is required. The four source-test jobs run
+the independent tests; simulation is explicitly excluded. The release
+`source-commit.txt` records the tested Book Scan commit only.
 
-The validation job selects the most recently published driver release by
-`published_at`, including prereleases but excluding drafts. It resolves the
-release's lightweight tag to an exact commit and checks that commit against
-its `source-commit.txt` asset. If there is no published release, the API is
-unavailable, or the tag and provenance disagree, preparation stops before
-building; it never falls back to `main` or an older release. Both reference
-builds and the two additional source-test jobs execute simulation with the
-same fixed SHA, even if another driver release appears during the run.
-The run summary and final `source-commit.txt` identify the simulation
-repository, release tag and commit.
+Run the complete integration suite separately before the first public
+release and when changes affect the SANE contract, acquisition, cancellation,
+buttons, standby or related behavior. Use **Linux packages**, `all`, and
+an exact reviewed driver SHA, or run the isolated local suite described in
+[Development](DEVELOPMENT.md). Record the tested commits and result separately.
+A failed integration run must be investigated before releasing an affected
+change. There is no separate integration workflow or automatic release gate.
+The obsolete `CI_DRIVER_REF` variable can be deleted; the private repository
+override and token are useful only for optional hosted integration tests.
 
 Before making Book Scan public, remove internal-only test drafts/releases
 and workflow runs (their logs and artifacts become public with the
-repository), delete the private repository override and read token, publish
-a verified release of the public distribution driver, and build a fresh
-public candidate. Do not publish an old private test draft.
+repository), delete the private repository override and read token, and
+build a fresh public candidate. Do not publish an old private test draft.
 
 The request and collector tests run before the full seven-target matrix,
 which uses the existing `packages.yml` reusable workflow. After all jobs pass, a separate
@@ -137,7 +136,7 @@ The installed binary must also report the upstream version of its native
 package during the smoke test. The hosted draft workflow and exact
 published binaries still require validation.
 
-Local collector and driver selection tests (mock GitHub API; no scanner or package build needed):
+Local release collector tests (no scanner or package build needed):
 
 ```sh
 python3 -m unittest discover -s tools -p "test_*.py" -q
