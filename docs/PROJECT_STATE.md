@@ -108,19 +108,29 @@ is a separate qualification step before first public publication and for
 changes to the SANE contract or related frontend behavior. Local collector
 tests (9), shell/YAML syntax and mocked private release validation without
 driver settings pass; the scenario manifest still lists 8 offline GUI and
-47 integration scenarios. The hosted draft workflow still requires validation. No private test draft may be published
-publicly. See Packaging for optional private simulation and public transition.
+47 integration scenarios. **Prepare release #3** succeeded on 9 December
+2026 (commit `0a55c3a`, 8m 37s, owner screenshot): validation, two reference
+builds, five cross-installations and draft-release job all passed for
+`v0.1.68-3`. This validates the independent hosted release path, not the
+optional driver simulation or public release path. No private test draft may
+be published publicly. See Packaging for optional private simulation and
+public transition.
 
 Earlier per-distribution packages passed the initial and corrected RPM
 runs (owner report); these results do not qualify the new binaries. The
 owner's Mint 22.3 APT output on 9 December confirms upgrading the driver
 from `0.1.0~pre1-3~ubuntu24.04` to `0.1.0~pre1-4~deb12`, both vendor rules
 present, no old `/etc` rules, and scanner discovery without sudo. Book Scan
-remained at `0.1.68-2~ubuntu24.04`. Acquisition with the new driver and the
-new frontend package is not yet reported. Paired install, Wayland and
-physical release acceptance remain pending.
+was initially `0.1.68-2~ubuntu24.04`. After Prepare release #3, the owner
+supplied `dpkg -l` showing both packages installed (`ii`): Book Scan
+`0.1.68-3~deb12` and driver `0.1.0~pre1-4~deb12`, and confirmed successful
+physical scanning on Mint Live 22.3. This accepts the installed mutualized
+DEB pair for the reported use. Exact acquisition settings, button coverage,
+HOME logs, ACL/group details and artifact hashes were not supplied; do not
+infer an exhaustive qualification. Mutualized RPM physical acceptance,
+Wayland and final public artifact acceptance remain open.
 
-### AppImage investigation (private only)
+### Closed AppImage investigation (not distributed)
 
 The Debian 12 prototype bundles Qt but uses host SANE, libusb and C/C++
 runtime. Owner reported offscreen smoke success on Debian 12, Ubuntu 26.04,
@@ -129,8 +139,10 @@ reports loading the actual backend from Ubuntu 24.04 in a scanner-free
 container. No physical scan from the image was reported. The audit found
 missing license texts/source provision, no native Wayland plugin, and no
 backend in the original CI smoke. Do not publish the prototype. Native
-mutualization is now preferred; keep the manual probe until the native
-matrix passes, then remove it from main (Git preserves the experiment).
+mutualization passed CI and physical DEB scanning and is the chosen
+distribution strategy. The AppImage probe workflow and script are removed
+from main; Git preserves the experiment. Do not reopen it without a concrete
+need. No parallel distribution infrastructure is maintained.
 
 
 ## Performance and known limits
@@ -163,8 +175,12 @@ Use normal scanning feedback for practical regressions, not redundant tests.
 
 - Finish normal book scanning and record any relevant regressions; acceptance
   of exact final published binaries remains separate from earlier evidence.
-- Complete paired install checks, separate driver integration qualification, hosted draft-release validation,
-  package lint/signing and distribution-specific user installation guide.
+- Complete representative physical RPM acceptance (paired driver/frontend),
+  a targeted Wayland desktop check, and separate full driver integration
+  qualification on reviewed commits. Complete applicable package lint and
+  distribution-specific user installation instructions. Hosted private draft
+  preparation and physical DEB scanning passed; public artifact acceptance
+  remains separate. Signing/update repositories are deferred.
 - Public repositories: `egofree71/opticbook4800-book-scan` and
   `egofree71/opticbook4800-sane`. Private `opticbook4800-linux` research tree
   and history must stay private. Both future public repos remain private until

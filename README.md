@@ -54,8 +54,10 @@ Choose the x86-64 package format for your distribution:
 
 The candidate release builds one DEB on Debian 12 and one RPM on Fedora 44.
 Both reference packages passed cross-distribution CI on 9 December 2026
-(all seven Linux package jobs). Physical acceptance of this candidate,
-including Mint 22.x, remains pending.
+(all seven Linux package jobs). Book Scan 0.1.68-3 and driver pre1-4
+were installed together on Linux Mint 22.3, with successful physical
+scanning reported by the owner. Physical acceptance of the reference RPMs
+and fresh public release artifacts remains separate.
 
 Pre-releases, when available, are listed on the same Releases page. If no
 release is published yet, use the source build instructions. The table lists

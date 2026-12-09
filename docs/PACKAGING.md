@@ -3,9 +3,10 @@
 The `opticbook4800-book-scan` package uses CMake and native Debian/RPM
 packaging. Qt 6.4 or newer is required. Application version 0.1.68 is
 unchanged; packaging revision `0.1.68-3` is the mutualization candidate.
-The earlier per-distribution packages passed representative acceptance
-(see [Project state](PROJECT_STATE.md)); the new reference binaries are
-not yet qualified.
+The earlier per-distribution packages passed representative acceptance.
+The mutualized candidate passed the seven-target CI matrix and independent
+draft preparation; the DEB pair also passed an owner-reported physical scan
+on Mint 22.3. See [Project state](PROJECT_STATE.md) for evidence and limits.
 
 ## Automated package CI
 
@@ -59,12 +60,14 @@ access to that repository only. Public CI ignores the override and private
 token. All source-test jobs execute simulation if configured; otherwise they
 explicitly exclude it. Cross-installation checks verify the reference artifact's
 simulation commit when selected. The installed-binary startup checks do not
-require an installed hardware backend; paired package smoke with the actual
-backend, graphical desktop and physical acquisition remain separate checks.
+require an installed hardware backend. Physical acceptance of the paired
+DEBs on Mint is reported separately; mutualized RPM and Wayland acceptance
+remain open.
 
-AppImage is an experimental fallback, not a release asset. Keep its existing
-manual probe only until the native mutualization decision is confirmed;
-archive it rather than maintain a parallel distribution path if successful.
+Native DEB/RPM packages are the sole maintained distribution formats.
+The experimental AppImage workflow and build/smoke script have been removed;
+the prototype remains in Git history, not in release assets. Native Qt
+dependencies and desktop integration avoid maintaining bundled libraries.
 
 When a reference reaches end of support, review the reference images and
 matrix expressions in `packages.yml`, `TARGETS` and filename checks in the
@@ -230,7 +233,7 @@ bash tools/build_rpm.sh
 The spec requires Qt 6.4 or newer, uses the distribution's `%cmake`,
 `%cmake_build` and `%cmake_install` macros and installs the same CMake payload
 under `/usr`. RPM generates shared-library requirements; the platform GUI and
-image-format packages are explicit distribution-specific requirements.
+image-format packages are explicit boolean alternatives for Fedora/openSUSE.
 The build validates the installed `.desktop` file. Full CTest (including
 isolated SANE simulation) is separate from the package build. Inspect the
 actual output with `rpm -qpi FILE.rpm`, `rpm -qpl FILE.rpm` and
@@ -241,4 +244,7 @@ with `sudo dnf install ./FILE.rpm ...` or `sudo zypper install ./FILE.rpm ...`
 `sudo zypper remove opticbook4800-book-scan`. The application does not alter
 user membership, scans or settings. Check launch, icon, image-format plugins
 and acquisition on the target desktop. See Project state for RPM acceptance
-and CI evidence. Graphical package-manager installation and final signed release acceptance are still pending.
+and CI evidence. Physical acceptance of the mutualized RPMs is pending.
+Graphical package-manager installation is not yet qualified; signing and
+update repositories are optional follow-ups, not prerequisites for distributing
+local packages with verified checksums.
