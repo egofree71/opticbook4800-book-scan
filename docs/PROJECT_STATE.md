@@ -122,9 +122,14 @@ check. The next hosted run successfully built the AppImage but the final
 check falsely matched the documentation directory `usr/share/doc/libsystemd0`.
 The check now limits library patterns to regular files and symlinks, retaining
 license documentation and independently rejecting `sane.d` at any path.
-Synthetic regression checks pass; hosted portability smoke tests have not yet
-run. If successful, exercise the image with the existing native driver on Mint
-before deciding whether to adopt it; review
+The next hosted build passed the host-library check but lacked the offscreen
+Qt platform plugin. The pinned Qt deployer now explicitly requests it through
+`EXTRA_PLATFORM_PLUGINS=libqoffscreen.so`. Required X11/offscreen and JPEG/TIFF
+plugins are checked in the build environment, staged AppDir and extracted
+image, reporting all missing entries together. Native Wayland support is not
+qualified by this probe. Synthetic checks pass; hosted portability smoke
+tests have not yet run. If successful, exercise the image with the existing
+native driver on Mint before deciding whether to adopt it; review
 redistributed library licenses/source obligations and Qt security update
 maintenance before publication. Remove the temporary workflow and script
 when the investigation is concluded.

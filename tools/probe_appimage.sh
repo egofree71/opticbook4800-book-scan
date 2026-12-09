@@ -7,12 +7,30 @@ set -euo pipefail
 }
 export DEBIAN_FRONTEND=noninteractive
 
+# Report all missing plugins together, at the source, staging and final-image
+# boundaries. Qt discovers these dynamically rather than through ELF NEEDED.
+required_qt_plugins=(platforms/libqxcb.so platforms/libqoffscreen.so
+    imageformats/libqjpeg.so imageformats/libqtiff.so)
+check_qt_plugins() {
+    local root=$1 plugin_path found missing=0
+    for plugin_path in "${required_qt_plugins[@]}"; do
+        found=$(find "$root" -path "*/$plugin_path"             \( -type f -o -type l \) -print -quit)
+        if [[ -z $found || ! -f $found ]]; then
+            printf 'Missing required Qt plugin in %s: %s\n' "$root" "$plugin_path" >&2
+            missing=1
+        fi
+    done
+    return "$missing"
+}
+
 if [[ ${1:-} == build ]]; then
     apt-get -o Acquire::Retries=3 update
     apt-get install -y --no-install-recommends build-essential cmake pkg-config \
         qt6-base-dev qt6-svg-dev qt6-qpa-plugins qt6-image-formats-plugins \
         qt6-wayland qmake6 libsane-dev ca-certificates curl file patchelf \
         desktop-file-utils libfuse2
+    # Fail early if the build environment lacks a required Qt plugin.
+    check_qt_plugins "$(qmake6 -query QT_INSTALL_PLUGINS)"
     work=$(mktemp -d)
     cd "$work"
     cmake -S /source -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
@@ -37,6 +55,9 @@ if [[ ${1:-} == build ]]; then
     sha256sum "$deploy" "$plugin" > /output/tool-sha256.txt
     chmod +x "$deploy" "$plugin"
     export APPIMAGE_EXTRACT_AND_RUN=1 QMAKE=/usr/bin/qmake6 EXTRA_QT_MODULES=svg
+    # The Qt deployer includes xcb by default; offscreen is opt-in and
+    # required for scanner-free CI. Let it deploy the plugin's dependencies.
+    export EXTRA_PLATFORM_PLUGINS=libqoffscreen.so
     # Host SANE dynamically loads a host-built backend. Never shadow its
     # C/C++ runtime or low-level USB/udev libraries with our older copies.
     excludes=()
@@ -55,6 +76,7 @@ if [[ ${1:-} == build ]]; then
     # This pinned Qt plugin has no --exclude-library option. It can copy
     # host dependencies itself, so remove those copies before packaging.
     "./$plugin" --appdir AppDir
+    check_qt_plugins AppDir
     echo 'Removing any bundled host libraries introduced by the Qt plugin:'
     find AppDir \( -type f -o -type l \) \( "${host_matches[@]}" \) -print -delete
     # No physical backend, SANE config, or host-runtime shadowing in the image.
@@ -77,11 +99,7 @@ if [[ ${1:-} == build ]]; then
         \( \( \( -type f -o -type l \) \( "${host_matches[@]}" \) \) \
         -o -name 'sane.d' \) -print)
     [[ -z $forbidden ]] || { printf 'Unexpected bundled host files:\n%s\n' "$forbidden" >&2; exit 1; }
-    for plugin_name in libqxcb.so libqoffscreen.so libqjpeg.so libqtiff.so; do
-        [[ -n $(find squashfs-root -name "$plugin_name" -print -quit) ]] || {
-            echo "Missing required Qt plugin: $plugin_name" >&2; exit 1;
-        }
-    done
+    check_qt_plugins squashfs-root
     find squashfs-root -type f -o -type l | sort > /output/appdir-files.txt
     install -m 0755 "${result[0]}" "/output/BookScan-$version-x86_64.AppImage"
     (cd /output && sha256sum -- *.AppImage > SHA256SUMS)
