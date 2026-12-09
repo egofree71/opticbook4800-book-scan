@@ -44,11 +44,13 @@ The DEB uses automatically generated Qt shared-library dependencies and
 relies on compatible packages/provides in newer distributions. The RPM uses
 boolean alternatives for Fedora/openSUSE Qt GUI and image-format package
 names. Dependency resolution, especially the t64 aliases and the RPM
-alternatives, must pass the hosted matrix before release.
+alternatives, passed hosted **Linux packages #23** on 9 December 2026
+(commit `5f4920b`, all seven jobs successful, 8m 12s; owner screenshot).
+This does not establish physical acceptance or simulation qualification.
 
-Leave `driver_ref` empty for an independent packaging run, unless the
-repository variable `CI_DRIVER_REF` is set. To enable simulation, set that
-variable or supply the exact 40-character driver commit SHA at dispatch.
+Leave `driver_ref` empty for an independent packaging run. To enable
+simulation manually, supply the exact 40-character driver commit SHA at dispatch.
+`Prepare release` instead resolves the published driver automatically.
 The default driver repository is `egofree71/opticbook4800-sane`. While Book
 Scan is private, `CI_DRIVER_REPOSITORY` may select a private test driver
 repository (owner/name); `CI_DRIVER_READ_TOKEN` must have read-only Contents
@@ -78,17 +80,28 @@ The tag is derived from `debian/changelog`, including the packaging revision
 manual version, tag or CLI command is needed. Ordinary **Linux packages**
 runs and pushed tags do not create releases.
 
-Before preparing Book Scan, set `CI_DRIVER_REF` to the exact reviewed
-simulation driver commit and, for private testing, configure the repository override and read-only token as described
-above. Both reference builds and the two additional source-test jobs must execute simulation with that driver revision;
-a missing or mismatched revision blocks release. The validated repository
-and commit are passed to the matrix and draft job. The release build record
-identifies the simulation repository and commit. Before making Book Scan
-public, remove internal-only test drafts/releases and workflow runs (their
-logs and artifacts become public with the repository), delete the private
-repository override and read token, clear the old driver ref, then set
-`CI_DRIVER_REF` to the reviewed distribution-driver commit, and build a
-fresh public candidate. Do not publish an old private test draft.
+Before preparing Book Scan, publish a verified driver release (a published
+prerelease is sufficient). For private testing, configure the repository
+override and read-only token once, as described above. No `CI_DRIVER_REF`
+repository variable is needed; any old value is ignored by both workflows
+and may be deleted.
+
+The validation job selects the most recently published driver release by
+`published_at`, including prereleases but excluding drafts. It resolves the
+release's lightweight tag to an exact commit and checks that commit against
+its `source-commit.txt` asset. If there is no published release, the API is
+unavailable, or the tag and provenance disagree, preparation stops before
+building; it never falls back to `main` or an older release. Both reference
+builds and the two additional source-test jobs execute simulation with the
+same fixed SHA, even if another driver release appears during the run.
+The run summary and final `source-commit.txt` identify the simulation
+repository, release tag and commit.
+
+Before making Book Scan public, remove internal-only test drafts/releases
+and workflow runs (their logs and artifacts become public with the
+repository), delete the private repository override and read token, publish
+a verified release of the public distribution driver, and build a fresh
+public candidate. Do not publish an old private test draft.
 
 The request and collector tests run before the full seven-target matrix,
 which uses the existing `packages.yml` reusable workflow. After all jobs pass, a separate
@@ -124,10 +137,10 @@ The installed binary must also report the upstream version of its native
 package during the smoke test. The hosted draft workflow and exact
 published binaries still require validation.
 
-Local collector tests (no scanner or package build needed):
+Local collector and driver selection tests (mock GitHub API; no scanner or package build needed):
 
 ```sh
-python3 -m unittest discover -s tools -p test_collect_release_assets.py -q
+python3 -m unittest discover -s tools -p "test_*.py" -q
 ```
 
 ## Build and install a DEB

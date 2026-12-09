@@ -14,7 +14,6 @@ concurrency:
 
 env:
   DRIVER_REPOSITORY: ${{ (github.event.repository.private && vars.CI_DRIVER_REPOSITORY) || 'egofree71/opticbook4800-sane' }}
-  DRIVER_REF: ${{ vars.CI_DRIVER_REF || '' }}
 
 jobs:
   validate:
@@ -22,7 +21,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.request.outputs.version }}
-      driver_ref: ${{ steps.request.outputs.driver_ref }}
+      driver_ref: ${{ steps.driver.outputs.driver_ref }}
+      driver_tag: ${{ steps.driver.outputs.driver_tag }}
       driver_repository: ${{ steps.request.outputs.driver_repository }}
     steps:
       - name: Check out selected source
@@ -30,8 +30,8 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Test release asset collector
-        run: python3 -m unittest discover -s tools -p test_collect_release_assets.py -q
+      - name: Test release asset collector and driver selection
+        run: python3 -m unittest discover -s tools -p "test_*.py" -q
       - name: Validate release request
         id: request
         env:
@@ -51,12 +51,9 @@ jobs:
           echo "Release tag: $VERSION"
           printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
           printf 'Release tag: `%s`\n' "$VERSION" >> "$GITHUB_STEP_SUMMARY"
-          [[ "$DRIVER_REF" =~ ^[0-9a-f]{40}$ ]] || {
-            echo 'Set CI_DRIVER_REF to the reviewed driver commit SHA.' >&2; exit 1;
-          }
           [[ $DRIVER_REPOSITORY =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo 'Invalid simulation repository.' >&2; exit 1; }
           [[ $private == true || $DRIVER_REPOSITORY == egofree71/opticbook4800-sane ]] || { echo 'Public releases require the distribution driver.' >&2; exit 1; }
-          printf 'driver_ref=%s\ndriver_repository=%s\n' "$DRIVER_REF" "$DRIVER_REPOSITORY" >> "$GITHUB_OUTPUT"
+          printf 'driver_repository=%s\n' "$DRIVER_REPOSITORY" >> "$GITHUB_OUTPUT"
           # Read-only token may not see drafts; the write job checks again.
           existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
             --jq ".[] | select(.tag_name == \"$VERSION\") | .id")
@@ -66,6 +63,18 @@ jobs:
               echo 'Existing tag does not point to the selected commit.' >&2; exit 1;
             }
           fi
+
+      - name: Resolve latest published driver release
+        id: driver
+        env:
+          GH_TOKEN: ${{ (github.event.repository.private && secrets.CI_DRIVER_READ_TOKEN) || github.token }}
+        run: |
+          set -euo pipefail
+          selected=$(python3 tools/resolve_driver_release.py "$DRIVER_REPOSITORY")
+          read -r tag commit <<< "$selected"
+          [[ $commit =~ ^[0-9a-f]{40}$ ]]
+          printf 'driver_tag=%s\ndriver_ref=%s\n' "$tag" "$commit" >> "$GITHUB_OUTPUT"
+          printf 'Simulation driver: `%s` / `%s` (`%s`)\n' "$DRIVER_REPOSITORY" "$tag" "$commit" | tee -a "$GITHUB_STEP_SUMMARY"
 
   packages:
     needs: validate
@@ -83,6 +92,7 @@ jobs:
     env:
       VERSION: ${{ needs.validate.outputs.version }}
       DRIVER_REF: ${{ needs.validate.outputs.driver_ref }}
+      DRIVER_TAG: ${{ needs.validate.outputs.driver_tag }}
       DRIVER_REPOSITORY: ${{ needs.validate.outputs.driver_repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -104,7 +114,7 @@ jobs:
           commit=$(git rev-parse HEAD)
           [[ $commit == "$GITHUB_SHA" ]]
           python3 tools/collect_release_assets.py artifacts release-assets "$VERSION" "$commit" --driver-ref "$DRIVER_REF"
-          printf 'Simulation driver repository: %s\n' "$DRIVER_REPOSITORY" >> release-assets/source-commit.txt
+          printf 'Simulation driver repository: %s\nSimulation driver release: %s\n' "$DRIVER_REPOSITORY" "$DRIVER_TAG" >> release-assets/source-commit.txt
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}

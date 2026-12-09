@@ -53,8 +53,9 @@ Choose the x86-64 package format for your distribution:
 | Fedora 44/45, openSUSE Tumbleweed | `.rpm` |
 
 The candidate release builds one DEB on Debian 12 and one RPM on Fedora 44.
-The same packages are intended for all listed systems; cross-installation
-and physical acceptance of this new candidate are pending.
+Both reference packages passed cross-distribution CI on 9 December 2026
+(all seven Linux package jobs). Physical acceptance of this candidate,
+including Mint 22.x, remains pending.
 
 Pre-releases, when available, are listed on the same Releases page. If no
 release is published yet, use the source build instructions. The table lists

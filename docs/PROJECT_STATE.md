@@ -87,15 +87,23 @@ installs the exact same reference bytes on Debian 13, Ubuntu 24.04/26.04,
 Fedora 45 and Tumbleweed. Source tests run on both reference builds and
 separately on Debian 13 and Tumbleweed. RPM Qt dependencies now allow
 Fedora/openSUSE naming alternatives; DEB t64 Provides compatibility and
-RPM cross-installation remain to be demonstrated by hosted CI. No
-application C++ or scanning behavior changed. Local release collector
+RPM cross-installation passed **Linux packages #23** on 9 December 2026
+(commit `5f4920b`, 8m 12s, owner screenshot: all seven jobs successful).
+No application C++ or scanning behavior changed. Local release collector
 tests (9), shell/YAML syntax and mocked seven-target host orchestration
-passed; Qt/Docker/RPM tooling is unavailable locally, so actual native
-builds and runtime checks remain hosted work. `Prepare release` requires
-simulation with the reviewed driver SHA and all seven validation targets;
-it verifies four draft assets (two packages, SHA256SUMS, source-commit).
-No private draft may be published publicly. See Packaging for the private
-simulation configuration and public transition.
+passed. Actual native builds and runtime checks were subsequently
+exercised by the hosted run.
+`Prepare release #1` stopped in validation because it required a manually
+configured driver SHA. The updated workflow selects the most recently
+published driver release (including prereleases, excluding drafts), checks
+its lightweight tag against `source-commit.txt`, and passes that fixed SHA
+to all simulation jobs. It records repository, tag and SHA in the release
+provenance and verifies four draft assets (two packages, SHA256SUMS,
+source-commit). No manual `CI_DRIVER_REF` is needed. Local collector (9)
+and mocked driver-selection (9) tests pass; live private API access and the
+complete hosted release workflow remain unverified. No private draft may
+be published publicly. See Packaging for private simulation configuration
+and the public transition.
 
 Earlier per-distribution packages passed the initial and corrected RPM
 runs (owner report); these results do not qualify the new binaries. The
@@ -149,7 +157,7 @@ Use normal scanning feedback for practical regressions, not redundant tests.
 
 - Finish normal book scanning and record any relevant regressions; acceptance
   of exact final published binaries remains separate from earlier evidence.
-- Complete paired install checks, reviewed-driver simulation, hosted draft-release validation,
+- Complete paired install checks, published-driver simulation, hosted draft-release validation,
   package lint/signing and distribution-specific user installation guide.
 - Public repositories: `egofree71/opticbook4800-book-scan` and
   `egofree71/opticbook4800-sane`. Private `opticbook4800-linux` research tree
