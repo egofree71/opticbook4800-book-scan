@@ -40,17 +40,23 @@ if [[ ${1:-} == build ]]; then
     # Host SANE dynamically loads a host-built backend. Never shadow its
     # C/C++ runtime or low-level USB/udev libraries with our older copies.
     excludes=()
+    host_matches=()
     for pattern in 'libsane*' 'libusb-1.0*' 'libudev*' 'libsystemd*' \
         'libstdc++.so*' 'libgcc_s.so*' 'libc.so*' 'libm.so*' \
         'libpthread.so*' 'libdl.so*' 'librt.so*' 'ld-linux*'; do
         excludes+=(--exclude-library "$pattern")
+        if (( ${#host_matches[@]} )); then host_matches+=(-o); fi
+        host_matches+=(-name "$pattern")
     done
     "./$deploy" --appdir AppDir --executable "AppDir/usr/bin/$app" \
         --desktop-file "AppDir/usr/share/applications/$app.desktop" \
         --icon-file "AppDir/usr/share/icons/hicolor/96x96/apps/$app.png" \
         "${excludes[@]}"
-    # Invoke the Qt plugin directly so the same exclusion policy is explicit.
-    "./$plugin" --appdir AppDir "${excludes[@]}"
+    # This pinned Qt plugin has no --exclude-library option. It can copy
+    # host dependencies itself, so remove those copies before packaging.
+    "./$plugin" --appdir AppDir
+    echo 'Removing any bundled host libraries introduced by the Qt plugin:'
+    find AppDir \( -type f -o -type l \) \( "${host_matches[@]}" \) -print -delete
     # No physical backend, SANE config, or host-runtime shadowing in the image.
     cp /etc/os-release /output/build-os-release.txt
     export VERSION="$version" ARCH=x86_64
@@ -64,11 +70,7 @@ if [[ ${1:-} == build ]]; then
     [[ ${#result[@]} == 1 ]]
     # Verify the final image payload rather than just the intermediate AppDir.
     "${result[0]}" --appimage-extract > /dev/null
-    forbidden=$(find squashfs-root \( -name 'libsane*' -o -name 'libusb-1.0*' \
-        -o -name 'libudev*' -o -name 'libsystemd*' -o -name 'libstdc++.so*' \
-        -o -name 'libgcc_s.so*' -o -name 'libc.so*' -o -name 'libm.so*' \
-        -o -name 'libpthread.so*' -o -name 'libdl.so*' -o -name 'librt.so*' \
-        -o -name 'ld-linux*' -o -name 'sane.d' \) -print)
+    forbidden=$(find squashfs-root \( "${host_matches[@]}" -o -name 'sane.d' \) -print)
     [[ -z $forbidden ]] || { printf 'Unexpected bundled host files:\n%s\n' "$forbidden" >&2; exit 1; }
     for plugin_name in libqxcb.so libqoffscreen.so libqjpeg.so libqtiff.so; do
         [[ -n $(find squashfs-root -name "$plugin_name" -print -quit) ]] || {

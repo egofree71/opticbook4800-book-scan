@@ -113,7 +113,12 @@ is exercised. The fixed linuxdeploy binary digest is checked; the fixed Qt
 plugin download hash is recorded (not independently verified here). Tool
 versions, source commit, image and checksum are captured. No new release is
 created; the artifact is experimental and must not be distributed publicly.
-Hosted execution is pending. If successful, exercise the image with the
+The first hosted attempt (`ec973c1`) compiled and staged the application but
+stopped at the Qt plugin's argument parser: its pinned 2025-02-13 release
+accepts `--appdir`, not `--exclude-library`. The probe now invokes it without
+that unsupported option, removes any excluded host libraries it copied, and
+retains the exclusion list for linuxdeploy and the final extracted-image
+check. Corrected hosted execution is pending. If successful, exercise the image with the
 existing native driver on Mint before deciding whether to adopt it; review
 redistributed library licenses/source obligations and Qt security update
 maintenance before publication. Remove the temporary workflow and script
