@@ -127,9 +127,19 @@ Qt platform plugin. The pinned Qt deployer now explicitly requests it through
 `EXTRA_PLATFORM_PLUGINS=libqoffscreen.so`. Required X11/offscreen and JPEG/TIFF
 plugins are checked in the build environment, staged AppDir and extracted
 image, reporting all missing entries together. Native Wayland support is not
-qualified by this probe. Synthetic checks pass; hosted portability smoke
-tests have not yet run. If successful, exercise the image with the existing
-native driver on Mint before deciding whether to adopt it; review
+qualified by this probe. Hosted run at `6e556ce` completed the image build
+and all payload checks. The same image passed the Arch Linux offscreen smoke
+check as an unprivileged user, with host libsane and bundled Qt/offscreen
+confirmed by loader traces. Debian 12 and Ubuntu 26.04 stopped at the version
+check because `libOpenGL.so.0` was missing; Fedora 45 stopped before launch
+because `runuser` was missing. All four image checksums passed. The smoke
+setup now installs `libopengl0` on Debian/Ubuntu and `util-linux` plus
+`libglvnd-opengl` on Fedora; it also explicitly supplies host HarfBuzz on
+Debian/Ubuntu and X11 session/ICE libraries on both families, identified
+from the deployment log's system-library exclusions. No change to the image
+build or test assertions. These dependency changes still need hosted
+validation. If successful, exercise the image with the existing native
+driver on Mint before deciding whether to adopt it; review
 redistributed library licenses/source obligations and Qt security update
 maintenance before publication. Remove the temporary workflow and script
 when the investigation is concluded.

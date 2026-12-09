@@ -111,12 +111,16 @@ fi
 case ${2:-} in
     debian|ubuntu)
         apt-get -o Acquire::Retries=3 update
+        # Minimal containers lack some desktop libraries excluded by linuxdeploy.
         apt-get install -y --no-install-recommends libsane1 libstdc++6 libgl1 \
-            libegl1 libglx0 libx11-6 fontconfig fonts-dejavu-core passwd
+            libegl1 libglx0 libopengl0 libx11-6 libharfbuzz0b libsm6 libice6 \
+            fontconfig fonts-dejavu-core passwd
         ;;
     fedora)
+        # runuser belongs to util-linux, not shadow-utils, on Fedora.
         dnf -y install sane-backends-libs libstdc++ libglvnd-glx libglvnd-egl \
-            libX11 fontconfig dejavu-sans-fonts shadow-utils
+            libglvnd-opengl libX11 libSM libICE fontconfig dejavu-sans-fonts \
+            shadow-utils util-linux
         ;;
     arch)
         pacman -Syu --noconfirm --needed sane gcc-libs libglvnd libx11 \
