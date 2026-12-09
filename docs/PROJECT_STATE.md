@@ -89,7 +89,12 @@ there is no claim of one final all-target run on one commit. CI branch builds re
 while private; public main pushes/PRs are automatic. Simulation cross-check and
 paired fresh-install CI still pending. The manual **Prepare release** workflow
 requires the reviewed driver simulation and all seven targets, then creates
-a tag on the tested commit and a draft release; no manual tagging is needed.
+a tag derived from the changelog on the tested commit and a draft release.
+Collector tests run before the matrix; all nine uploaded asset digests must
+match. The installed frontend version is checked against native package
+metadata. Public releases require `main`; enable immutability before public
+publication, after clearing private test runs, drafts/releases and access
+configuration.
 Private CI may select an internal simulation driver using `CI_DRIVER_REPOSITORY`,
 `CI_DRIVER_REF` and a read-only token; public CI uses the distribution driver
 only. Rebuild from reviewed sources before public release. Hosted validation

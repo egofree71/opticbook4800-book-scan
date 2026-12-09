@@ -200,7 +200,20 @@ check_install() {
     [[ -x /usr/bin/opticbook4800-book-scan ]]
     [[ -f /usr/share/applications/opticbook4800-book-scan.desktop ]]
     [[ -f /usr/share/metainfo/io.github.egofree71.opticbook4800_book_scan.metainfo.xml ]]
-    as_user opticbook4800-book-scan --version
+    local expected actual
+    if [[ $family == deb ]]; then
+        expected=$(dpkg-deb -f "${package[0]}" Version)
+        expected=${expected%~$target}
+        expected=${expected%-*}
+    else
+        expected=$(rpm -qp --queryformat '%{VERSION}' "${package[0]}")
+    fi
+    actual=$(as_user opticbook4800-book-scan --version)
+    printf '%s\n' "$actual"
+    [[ $actual == "OpticBook 4800 Book Scan $expected" ]] || {
+        echo "Installed Book Scan version does not match package upstream version $expected." >&2
+        return 1
+    }
     # Offscreen launch checks the installed Qt plugins and dynamic libraries.
     # A normal timeout means the GUI stayed alive without a scanner.
     local status=0

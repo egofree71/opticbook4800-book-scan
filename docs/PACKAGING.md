@@ -66,26 +66,26 @@ verification. Do not change the system signature policy.
 ## Draft releases
 
 Open **Actions → Prepare release → Run workflow**, select the reviewed
-source branch (normally `main`), enter the version `v0.1.68-2` for the
-current recipes, set the pre-release checkbox if appropriate, and click
-**Run workflow**. The version must match `debian/changelog`, including the
-packaging revision (`~pre` becomes `-pre` in the Git tag). No local tag or
-CLI command is needed. Ordinary **Linux packages** runs and pushed tags
-do not create releases.
+source branch and click **Run workflow**. Public releases require `main`.
+The tag is derived from `debian/changelog`, including the packaging revision
+(`~pre` becomes `-pre` in the Git tag), and shown in the run summary. No
+manual version, tag or CLI command is needed. Ordinary **Linux packages**
+runs and pushed tags do not create releases.
 
 Before preparing Book Scan, set `CI_DRIVER_REF` to the exact reviewed
-simulation driver commit (or enter it in `driver_ref`) and, for private
-testing, configure the repository override and read-only token as described
+simulation driver commit and, for private testing, configure the repository override and read-only token as described
 above. All seven builds must execute simulation with that driver revision;
-a missing or mismatched revision blocks release. The release build record
+a missing or mismatched revision blocks release. The validated repository
+and commit are passed to the matrix and draft job. The release build record
 identifies the simulation repository and commit. Before making Book Scan
-public, remove internal-only test drafts/releases and their private test
-references where applicable, clear the override and private token, set
+public, remove internal-only test drafts/releases and workflow runs (their
+logs and artifacts become public with the repository), delete the private
+repository override and read token, clear the old driver ref, then set
 `CI_DRIVER_REF` to the reviewed distribution-driver commit, and build a
 fresh public candidate. Do not publish an old private test draft.
 
-The request is checked before starting the full seven-target matrix, using
-the existing `packages.yml` reusable workflow. After all jobs pass, a separate
+The request and collector tests run before the full seven-target matrix,
+which uses the existing `packages.yml` reusable workflow. After all jobs pass, a separate
 job downloads artifacts from that run, checks their source commit, version,
 distribution, architecture and original SHA-256, then collects the seven
 binary files, combined `SHA256SUMS` and `source-commit.txt`. Tildes in asset
@@ -98,16 +98,25 @@ Only the draft job has release-write permission. After asset verification,
 it creates a lightweight tag on the exact tested commit (or reuses an
 existing matching tag), then creates the draft with the repository's
 built-in token. An existing release or a tag pointing elsewhere is rejected.
+The read-only validation job may not see existing drafts; the write job
+checks again.
+After upload, all nine custom asset names and SHA-256 digests reported by
+GitHub must match the local files, including both metadata files. Only
+publish after a successful **Prepare release** run.
 Check the draft's assets, notes, source revision, licenses,
 confidentiality, compatibility and native package acceptance before clicking
 **Publish release**. A private test draft may be inspected without publishing;
 review the prerelease flag for Book Scan. If a failed upload left a draft,
-delete only that
-draft before retrying on the same tested commit; an existing matching tag
+delete only that draft before retrying on the same tested commit; an existing matching tag
 can be reused. Do not delete or overwrite a published release or move its
 tag. If artifacts have expired, rerun the whole workflow on that commit.
-The initial workflow does not sign packages or create an APT/RPM repository.
-The hosted draft workflow and exact published binaries still require validation.
+Never reuse a packaging revision for a different commit; increment it instead.
+Enable immutable releases in the public distribution repository before its
+first public release (Settings), but leave them disabled for private tests.
+The workflow does not sign packages or create an APT/RPM repository.
+The installed binary must also report the upstream version of its native
+package during the smoke test. The hosted draft workflow and exact
+published binaries still require validation.
 
 Local collector tests (no scanner or package build needed):
 

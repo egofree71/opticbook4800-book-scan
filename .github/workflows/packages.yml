@@ -29,6 +29,9 @@ on:
       driver_ref:
         type: string
         default: ''
+      driver_repository:
+        type: string
+        default: ''
       require_simulation:
         type: boolean
         default: false
@@ -46,7 +49,7 @@ permissions:
 env:
   # A private test can select another private driver repository; public CI
   # always uses the distribution repository and its public checkout token.
-  DRIVER_REPOSITORY: ${{ (github.event.repository.private && vars.CI_DRIVER_REPOSITORY) || 'egofree71/opticbook4800-sane' }}
+  DRIVER_REPOSITORY: ${{ (github.event.repository.private && (inputs.driver_repository || vars.CI_DRIVER_REPOSITORY)) || 'egofree71/opticbook4800-sane' }}
   DRIVER_REF: ${{ inputs.driver_ref || vars.CI_DRIVER_REF || '' }}
 
 concurrency:
