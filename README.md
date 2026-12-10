@@ -118,6 +118,9 @@ opticbook4800-book-scan
 
 Run as an ordinary user, without `sudo`.
 
+If Book Scan does not appear in the application menu immediately after
+installation, log out and back in, or restart your system.
+
 ## Scan a book
 
 1. Choose a dedicated existing output folder, prefix, format, rotation and DPI.
