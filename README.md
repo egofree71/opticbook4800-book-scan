@@ -36,7 +36,7 @@ it is not a general-purpose scanner frontend.
 - Qt 6.4 or newer, libsane and the Qt image plugins for JPEG/TIFF as needed.
 
 Run as an ordinary user. Close other scanner applications and button pollers.
-Book Scan 0.1.68 supports `Lineart` and legacy `Black & White`; update an older
+Book Scan 1.0.0 supports `Lineart` and legacy `Black & White`; update an older
 Book Scan before upgrading to a Lineart-only backend.
 
 ## Build and install
@@ -56,28 +56,27 @@ One DEB built on Debian 12 and one RPM built on Fedora 44 cover the
 listed targets. Earlier package and physical test results are described in
 [Validation](docs/VALIDATION.md).
 
-Pre-releases, when available, are listed on the same Releases page. If no
-release is published yet, use the source build instructions. The table lists
+If no release is published yet, use the source build instructions. The table lists
 intended compatibility targets, not independent physical qualification of every distribution.
-Download `SHA256SUMS` alongside the package if you wish to verify its bytes:
-`sha256sum --ignore-missing --check SHA256SUMS` (run in the download directory).
-Checksums are not package signatures. These initial RPMs are unsigned; use
-only trusted releases and retain the system-wide signature policy.
+To verify downloads, use each release's own `SHA256SUMS` file in a separate
+directory with its corresponding package: `sha256sum --ignore-missing --check SHA256SUMS`.
+The intended file must be reported OK. Checksums are not package signatures.
+These initial RPMs are unsigned; use only trusted releases and retain the
+system-wide signature policy.
 
 Download the [compatible driver package](https://github.com/egofree71/opticbook4800-sane/releases)
 for the same distribution first. Close all scanner clients and wait for
-physical rest before installing or upgrading. In the download directory,
-install the driver and Book Scan using your package manager (replace `DRIVER`
-and `BOOK_SCAN` with the downloaded filenames):
+physical rest before installing or upgrading. Open a terminal in the download
+directory containing both packages, with only one version of each:
 
 ```sh
-sudo apt install ./DRIVER.deb ./BOOK_SCAN.deb        # Debian/Ubuntu/Mint
-sudo dnf install ./DRIVER.rpm ./BOOK_SCAN.rpm        # Fedora
-sudo zypper install ./DRIVER.rpm ./BOOK_SCAN.rpm     # openSUSE
+sudo apt install ./opticbook4800-sane*.deb ./opticbook4800-book-scan*.deb        # Debian/Ubuntu/Mint
+sudo dnf install ./opticbook4800-sane*.rpm ./opticbook4800-book-scan*.rpm        # Fedora
+sudo zypper install ./opticbook4800-sane*.rpm ./opticbook4800-book-scan*.rpm     # openSUSE
 ```
 
 If openSUSE refuses an unsigned local RPM, after verifying both checksums,
-use `sudo zypper install --allow-unsigned-rpm ./DRIVER.rpm ./BOOK_SCAN.rpm`
+use `sudo zypper install --allow-unsigned-rpm ./opticbook4800-sane*.rpm ./opticbook4800-book-scan*.rpm`
 for these two explicitly trusted files only. Do not disable signature checks
 globally. If another verification error occurs, stop and report it.
 Launch Book Scan from the desktop application menu, without sudo.

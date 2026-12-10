@@ -1,16 +1,12 @@
 version = 1
 
-# C++ sources, tests and shell scripts retain SPDX license identifiers.
-# Copyright is centralized here; aggregate preserves any file-level notices.
-[[annotations]]
-path = ["src/**", "tests/**", "tools/**"]
-precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 Philippe De Pol"
-SPDX-License-Identifier = "GPL-3.0-or-later"
-
-# Other project files carry their metadata here.
+# Application, tools, tests, packaging, documentation and artwork.
+# Aggregate preserves file-level notices.
 [[annotations]]
 path = [
+    "src/**",
+    "tests/**",
+    "tools/**",
     ".gitignore",
     ".github/**",
     "CMakeLists.txt",
@@ -21,18 +17,15 @@ path = [
     "resources/*.desktop",
     "resources/*.qrc",
     "resources/styles/*.qss",
+    "resources/icons/*.svg",
+    "resources/icons/*.png",
+    "resources/styles/*.png",
 ]
+precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Philippe De Pol"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
-# Original project artwork; license any rights
-# held by the project without asserting copyright in each individual asset.
-[[annotations]]
-path = ["resources/icons/*.svg", "resources/icons/*.png", "resources/styles/*.png"]
-SPDX-FileCopyrightText = "2026 Philippe De Pol"
-SPDX-License-Identifier = "GPL-3.0-or-later"
-
-# AppStream requires a permissive metadata license, separate from application code.
+# AppStream metadata has a separate permissive license.
 [[annotations]]
 path = ["resources/*.metainfo.xml"]
 SPDX-FileCopyrightText = "2026 Philippe De Pol"

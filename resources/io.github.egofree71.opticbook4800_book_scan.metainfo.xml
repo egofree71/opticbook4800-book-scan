@@ -21,5 +21,8 @@ without any warranty.
   <developer id="io.github.egofree71"><name>Philippe De Pol</name></developer>
   <url type="homepage">https://github.com/egofree71/opticbook4800-book-scan</url>
   <url type="bugtracker">https://github.com/egofree71/opticbook4800-book-scan/issues</url>
-  <releases><release version="0.1.68" date="2026-12-07"/></releases>
+  <releases>
+    <release version="1.0.0" date="2026-12-10"/>
+    <release version="0.1.68" date="2026-12-07"/>
+  </releases>
 </component>
