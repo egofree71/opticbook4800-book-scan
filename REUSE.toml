@@ -37,3 +37,9 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 path = ["resources/*.metainfo.xml"]
 SPDX-FileCopyrightText = "2026 Philippe De Pol"
 SPDX-License-Identifier = "FSFAP"
+
+# Project-generated documentation illustration.
+[[annotations]]
+path = ["docs/images/**"]
+SPDX-FileCopyrightText = "2026 Philippe De Pol"
+SPDX-License-Identifier = "CC0-1.0"

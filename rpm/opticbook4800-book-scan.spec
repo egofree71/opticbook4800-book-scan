@@ -3,7 +3,7 @@
 
 Name:           opticbook4800-book-scan
 Version:        0.1.68
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Book scanning application for the Plustek OpticBook 4800
 License:        GPL-3.0-or-later AND FSFAP
 URL:            https://github.com/egofree71/opticbook4800-book-scan

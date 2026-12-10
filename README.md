@@ -13,7 +13,7 @@ it is not a general-purpose scanner frontend.
 </p>
 
 <p align="center">
-  <em>Illustrative view of Book Scan with an illuminated manuscript.</em>
+  <em>Illustrative view of Book Scan with a fictional, generated illuminated manuscript.</em>
 </p>
 
 ## Features
@@ -52,12 +52,9 @@ Choose the x86-64 package format for your distribution:
 | Debian 12/13, Ubuntu 24.04/26.04, Linux Mint 22.x | `.deb` |
 | Fedora 44/45, openSUSE Tumbleweed | `.rpm` |
 
-The candidate release builds one DEB on Debian 12 and one RPM on Fedora 44.
-Both reference packages passed cross-distribution CI on 9 December 2026
-(all seven Linux package jobs). Book Scan 0.1.68-3 and driver pre1-4
-were installed together on Linux Mint 22.3, with successful physical
-scanning reported by the owner. Physical acceptance of the reference RPMs
-and fresh public release artifacts remains separate.
+One DEB built on Debian 12 and one RPM built on Fedora 44 cover the
+listed targets. Earlier package and physical test results are described in
+[Validation](docs/VALIDATION.md).
 
 Pre-releases, when available, are listed on the same Releases page. If no
 release is published yet, use the source build instructions. The table lists
@@ -84,7 +81,10 @@ use `sudo zypper install --allow-unsigned-rpm ./DRIVER.rpm ./BOOK_SCAN.rpm`
 for these two explicitly trusted files only. Do not disable signature checks
 globally. If another verification error occurs, stop and report it.
 Launch Book Scan from the desktop application menu, without sudo.
-See [Packaging](docs/PACKAGING.md) for further details.
+To remove only Book Scan, use `sudo apt purge opticbook4800-book-scan`,
+`sudo dnf remove opticbook4800-book-scan` or
+`sudo zypper remove opticbook4800-book-scan`, as appropriate. This does not
+remove your scans or preferences.
 
 To build from source on Debian, Ubuntu or Mint with Qt 6.4 or newer:
 
@@ -162,12 +162,12 @@ are neutral. Preferences persist across launches.
 Full-platen color at 1200 dpi needs substantial memory: allow roughly 2 GiB
 available plus system headroom for rotation with a previous page retained.
 This is based on simulation and an estimated physical peak; see
-[Project state](docs/PROJECT_STATE.md) for measurements and qualification limits.
+[Validation](docs/VALIDATION.md) for measurements and qualification limits.
 
 Book Scan saves individual images, not PDFs; there is no OCR, gallery or document
 manager. Prefer a local Linux filesystem supporting atomic file publication.
 For hardware/access errors see the driver's instructions; report reproducible
-frontend issues via [GitHub Issues](https://github.com/egofree71/opticbook4800-book-scan/issues).
+frontend issues or suggestions via [GitHub Issues](https://github.com/egofree71/opticbook4800-book-scan/issues).
 
 ## Development
 
@@ -175,7 +175,7 @@ frontend issues via [GitHub Issues](https://github.com/egofree71/opticbook4800-b
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development and testing](docs/DEVELOPMENT.md)
 - [Packaging](docs/PACKAGING.md)
-- [Project state](docs/PROJECT_STATE.md)
+- [Validation](docs/VALIDATION.md)
 
 ## License
 
@@ -186,5 +186,6 @@ version 3.0 or (at your option) any later version (`GPL-3.0-or-later`). See
 [LICENSE](LICENSE). The software is provided without warranty.
 Source files carry SPDX license identifiers; copyright metadata is centralized
 in [REUSE.toml](REUSE.toml).
-External dependencies retain their own licenses. The license applies to
+The README illustration is available under [CC0-1.0](LICENSES/CC0-1.0.txt),
+to the extent rights exist. External dependencies retain their own licenses. The license applies to
 project materials to the extent that copyright rights exist and can be granted.

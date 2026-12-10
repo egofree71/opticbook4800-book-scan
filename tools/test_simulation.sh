@@ -169,7 +169,7 @@ case "${1:-}" in
             [[ -n ${1:-} ]] || { echo "Simulation driver path not configured"; exit 77; }
         fi
         if [[ $# -lt 1 || $# -gt 2 ]]; then
-            echo "Usage: $0 /path/to/opticbook4800-linux [application-build-directory]" >&2
+            echo "Usage: $0 /path/to/opticbook4800-sane [application-build-directory]" >&2
             exit 2
         fi
         prepare "$1"

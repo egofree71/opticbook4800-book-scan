@@ -2,8 +2,7 @@
 
 ## Scope
 
-Scan books efficiently with the Plustek OpticBook 4800. Book Pavilion is an
-ergonomic reference, not a clone target. Produce individual image files only;
+Scan books efficiently with the Plustek OpticBook 4800. Produce individual image files only;
 no gallery, document projects, PDF, OCR, email, automatic cropping, deskew or
 multiselection. Broader post-processing belongs in external tools such as
 ScanTailor. The initial interface is English; localization and multi-level undo

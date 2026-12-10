@@ -4,10 +4,10 @@ Book Scan is a dedicated Linux desktop application using C++17, Qt 6 Widgets,
 CMake and libsane. It has no KDE dependency or direct USB access. The backend
 owns all hardware operations, mechanical safety and recovery.
 
-This document describes the boundaries and invariants contributors must preserve.
+This document describes the boundaries and invariants the implementation preserves.
 See [Requirements](REQUIREMENTS.md) for visible behavior and settings,
 [Development](DEVELOPMENT.md) for algorithms and testing, and
-[Project state](PROJECT_STATE.md) for validation evidence and limits.
+[Validation](VALIDATION.md) for validation evidence and limits.
 
 ## Components
 

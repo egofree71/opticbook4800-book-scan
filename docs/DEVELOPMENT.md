@@ -48,8 +48,8 @@ content only; the QDialog owns their widgets. `FooterLabel` owns footer
 rendering. See [Architecture](ARCHITECTURE.md) for the session invariants.
 
 The About version is read from `QCoreApplication::applicationVersion()`.
-The project and driver links use the public repository names; the contact
-address must be verified before publication. The About tests check link
+The About dialog links to the project and driver repositories and lists
+the project contact address. The About tests check link
 values, license, icon, modality and shutdown behavior. Appearance tests
 protect deliberate relative geometry, without depending on a fixed theme
 inset for the footer.
@@ -215,10 +215,6 @@ rights exist, without asserting individual copyright status. External Qt
 and SANE dependencies keep their own licenses. Check metadata with
 `reuse lint` when the optional REUSE tool is installed.
 
-The owner confirms the original 16 SVG and 21 PNG resources are project-specific
-artwork. Keep the README illustration's provenance and license under review;
-see [Project state](PROJECT_STATE.md) for publication gates and audit evidence.
-Do not include private research, logs, captures, secrets or build products in
-public distributions. Review both tracked files and history, then build and
-run tests from the clean reviewed tree. Book Scan never requires access to the
-private backend research repository.
+The icons and style images are project-specific artwork. The illustrative
+README image depicts a fictional manuscript created for the project and is
+covered by CC0-1.0. See [Validation](VALIDATION.md) for test evidence and limits.
