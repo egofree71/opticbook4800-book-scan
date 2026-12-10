@@ -39,7 +39,9 @@ Run as an ordinary user. Close other scanner applications and button pollers.
 Book Scan 1.0.0 supports `Lineart` and legacy `Black & White`; update an older
 Book Scan before upgrading to a Lineart-only backend.
 
-## Build and install
+## Installation
+
+### From packages (recommended)
 
 **[Download installation packages](https://github.com/egofree71/opticbook4800-book-scan/releases)**
 
@@ -56,7 +58,7 @@ One DEB built on Debian 12 and one RPM built on Fedora 44 cover the
 listed targets. Earlier package and physical test results are described in
 [Validation](docs/VALIDATION.md).
 
-If no release is published yet, use the source build instructions. The table lists
+If no release is published yet, use the [source installation instructions](#from-source). The table lists
 intended compatibility targets, not independent physical qualification of every distribution.
 To verify downloads, use each release's own `SHA256SUMS` file in a separate
 directory with its corresponding package: `sha256sum --ignore-missing --check SHA256SUMS`.
@@ -79,26 +81,42 @@ If openSUSE refuses an unsigned local RPM, after verifying both checksums,
 use `sudo zypper install --allow-unsigned-rpm ./opticbook4800-sane*.rpm ./opticbook4800-book-scan*.rpm`
 for these two explicitly trusted files only. Do not disable signature checks
 globally. If another verification error occurs, stop and report it.
-Launch Book Scan from the desktop application menu, without sudo.
 To remove only Book Scan, use `sudo apt purge opticbook4800-book-scan`,
 `sudo dnf remove opticbook4800-book-scan` or
 `sudo zypper remove opticbook4800-book-scan`, as appropriate. This does not
 remove your scans or preferences.
 
-To build from source on Debian, Ubuntu or Mint with Qt 6.4 or newer:
+### From source
+
+Install the [compatible SANE backend](https://github.com/egofree71/opticbook4800-sane)
+first. On Debian, Ubuntu or Linux Mint with Qt 6.4 or newer, download and
+extract the source archive (or clone this repository), then open a terminal
+in the extracted source directory. Close Book Scan before updating it.
+If Book Scan was installed from a package, remove that package first
+with `sudo apt purge opticbook4800-book-scan`.
 
 ```sh
 sudo apt install build-essential cmake pkg-config qt6-base-dev libsane-dev qt6-image-formats-plugins
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build build -j"$(nproc)"
-ctest --test-dir build --output-on-failure
-./build/opticbook4800-book-scan
+sudo cmake --install build
 ```
 
-See [Development](docs/DEVELOPMENT.md) for CMake installation and isolated
-simulation tests. The default tests require no scanner or driver source.
-Release preparation is independent; driver integration tests can be run
-separately with a reviewed driver revision.
+The default installation is under `/usr/local` and includes the desktop
+launcher and icons. Keep `build/install_manifest.txt` to
+[remove a source installation](docs/DEVELOPMENT.md#installation-layout-checks).
+See [Development](docs/DEVELOPMENT.md) for builds with tests and simulation.
+
+## Launch Book Scan
+
+After either installation method, open **OpticBook 4800 Book Scan** from
+the desktop application menu, or run from a terminal:
+
+```sh
+opticbook4800-book-scan
+```
+
+Run as an ordinary user, without `sudo`.
 
 ## Scan a book
 

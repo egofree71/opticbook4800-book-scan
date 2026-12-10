@@ -2,7 +2,8 @@
 
 ## Build and compatibility
 
-See the [README](../README.md) for dependencies and build instructions.
+See the [README](../README.md#from-source) for dependencies and ordinary
+source installation (without test targets).
 The frontend uses C++17, CMake 3.20+, Qt Widgets and Test (when tests are
 built), and libsane. It includes no driver headers and uses no direct USB
 access. `BUILD_TESTING=OFF` builds the application without test targets.
@@ -22,7 +23,7 @@ set. This is not a guarantee across compiler or Qt versions.
 
 ```sh
 export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build build -j"$(nproc)"
 ```
 
@@ -98,10 +99,12 @@ not an application dependency.
 ## Offline tests
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build build -j"$(nproc)"
 ctest --test-dir build --output-on-failure
 ```
+
+To run the application without installing it: `./build/opticbook4800-book-scan`.
 
 The default suite is independent of scanner hardware. Run as an ordinary user
 for permission checks. The main coverage groups are:
@@ -124,7 +127,7 @@ packages** with `all` and the reviewed driver commit SHA (see Packaging).
 For integration with the separately supplied **simulation** backend:
 
 ```sh
-cmake -S . -B build -DOPTICBOOK4800_SIMULATION_DRIVER=/path/to/opticbook4800-sane
+cmake -S . -B build -DBUILD_TESTING=ON -DOPTICBOOK4800_SIMULATION_DRIVER=/path/to/opticbook4800-sane
 cmake --build build
 ctest --test-dir build --output-on-failure
 # Individual tests and the simulation group:
