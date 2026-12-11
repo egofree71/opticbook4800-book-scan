@@ -29,10 +29,12 @@ it is not a general-purpose scanner frontend.
 
 ## Requirements
 
-- Linux and a Plustek OpticBook 4800 with the separately installed
+- Linux and a Plustek OpticBook 4800 (USB ID `07b3:1301`) with the separately installed
   [OpticBook 4800 SANE backend](https://github.com/egofree71/opticbook4800-sane).
   The backend must expose `scan-busy`; use the current compatible driver for
   progressive display, adaptive thresholding, presence and standby.
+  The variant identified as OpticBook 4800 New (USB ID `07b3:1823`) is
+  not supported or tested with this driver. Run `lsusb` to check your scanner.
 - Qt 6.4 or newer, libsane and the Qt image plugins for JPEG/TIFF as needed.
 
 Run as an ordinary user. Close other scanner applications and button pollers.
