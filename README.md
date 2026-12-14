@@ -79,11 +79,12 @@ sudo dnf install ./opticbook4800-sane*.rpm ./opticbook4800-book-scan*.rpm       
 sudo zypper install ./opticbook4800-sane*.rpm ./opticbook4800-book-scan*.rpm     # openSUSE
 ```
 
-**APT note (Debian, Ubuntu, Linux Mint):** When installing a local DEB, APT
-may report `Download is performed unsandboxed as root` because the `_apt`
-system user cannot access the downloaded file. If installation completes
-successfully, no action is needed. Do not create a new `_apt` account or
-change your home directory permissions just to remove this warning.
+**APT note (Debian, Ubuntu, Linux Mint):** APT may print
+`N: Download is performed unsandboxed as root` when its existing system account
+`_apt` cannot access a local DEB in your private home folder. This is an
+informational notice, not an installation error. If installation completes
+successfully, no action is needed. Do not run `adduser` or change your home
+folder permissions because of this message.
 
 If openSUSE refuses an unsigned local RPM, after verifying both checksums,
 use `sudo zypper install --allow-unsigned-rpm ./opticbook4800-sane*.rpm ./opticbook4800-book-scan*.rpm`
